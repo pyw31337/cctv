@@ -6,25 +6,26 @@
   },
   "cache": {
     "z3": {
-      "actual_cache_age_hours": 9.52,
-      "age_hours": 9.52,
+      "actual_cache_age_hours": 17.69,
+      "age_hours": 17.69,
       "entries": 11187,
       "fetched": "2026-11-28T03:03:19Z",
       "missing_cctvips": 298,
       "missing_ratio": 0.0319,
       "severity": "danger",
       "status": "STALE_ACTUAL_CACHE",
-      "status_file_age_hours": 4.97
+      "status_file_age_hours": 14.63
     }
   },
   "canary": {
     "degraded_regions": [],
     "impact_regions": [
+      "대전",
       "독도"
     ],
     "regions": {
       "daejeon": {
-        "avg_ok_ms": 852,
+        "avg_ok_ms": 705,
         "candidate_ids": [
           "DAEJEON_CCTV19",
           "DAEJEON_CCTV49",
@@ -41,7 +42,7 @@
         ],
         "checked": 12,
         "dominant_failure": "network_error",
-        "failed": 10,
+        "failed": 11,
         "failed_ids": [
           "DAEJEON_CCTV19",
           "DAEJEON_CCTV49",
@@ -52,46 +53,49 @@
           "DAEJEON_CCTV26",
           "DAEJEON_CCTV46",
           "DAEJEON_CCTV08",
-          "DAEJEON_CCTV29"
+          "DAEJEON_CCTV29",
+          "E911021"
         ],
         "failure_categories": {
-          "network_error": 10
+          "network_error": 11
         },
         "fallback_rate": 0.0,
         "fallback_used": 0,
         "key": "daejeon",
         "label": "대전",
         "min_ok": 2,
-        "passed": 2,
+        "passed": 1,
         "passed_ids": [
-          "E914668",
-          "E911021"
+          "E914668"
         ],
-        "recommended_action": "정상 후보가 확보되었습니다.",
+        "recommended_action": "대전은 소스 혼합 장애 가능성이 큽니다. UTIC, KBS, GITS를 분리 점검하고 정상 후보를 우선 노출하세요.",
         "recovery_plan": {
           "actions": [
             "catalog_preserve",
             "downrank_failed_candidates",
-            "prefer_recent_success_candidates"
+            "prefer_recent_success_candidates",
+            "run_daejeon_canary_recovery"
           ],
           "delete_policy": "never_delete_for_transient_failure",
           "failed_resolvers": {
-            "direct": 10
+            "direct": 10,
+            "oracle_z3": 1
           },
           "failed_sources": {
-            "DAEJEON_ITS": 10
+            "DAEJEON_ITS": 10,
+            "UTIC": 1
           },
           "primary_failure": "network_error",
-          "status": "OK"
+          "status": "IMPACT"
         },
         "results": [
           {
             "category": "network_error",
-            "checked_at": "2026-11-28T12:30:50Z",
+            "checked_at": "2026-11-28T20:41:04Z",
             "content_type": null,
             "detail": "HTTPSConnectionPool(host='tportal.daejeon.go.kr', port=37084): Max retries exceeded with url: /01/media/CTV0019/CTV0019_20261116.095400.000.mp4 (Caused by ConnectTimeoutError(<HTTP",
             "distance_km": 0.706,
-            "elapsed_ms": 3229,
+            "elapsed_ms": 2994,
             "http_status": null,
             "id": "DAEJEON_CCTV19",
             "issue_type": "upstream_outage",
@@ -111,11 +115,11 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-11-28T12:30:59Z",
+            "checked_at": "2026-11-28T20:41:09Z",
             "content_type": null,
             "detail": "HTTPSConnectionPool(host='tportal.daejeon.go.kr', port=37084): Max retries exceeded with url: /01/media/CTV0049/CTV0049_20261116.095400.000.mp4 (Caused by ConnectTimeoutError(<HTTP",
             "distance_km": 1.542,
-            "elapsed_ms": 2680,
+            "elapsed_ms": 2790,
             "http_status": null,
             "id": "DAEJEON_CCTV49",
             "issue_type": "upstream_outage",
@@ -135,11 +139,11 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-11-28T12:31:02Z",
+            "checked_at": "2026-11-28T20:41:18Z",
             "content_type": null,
             "detail": "HTTPSConnectionPool(host='tportal.daejeon.go.kr', port=37084): Max retries exceeded with url: /01/media/CTV0048/CTV0048_20261116.095400.000.mp4 (Caused by ConnectTimeoutError(<HTTP",
             "distance_km": 1.678,
-            "elapsed_ms": 2775,
+            "elapsed_ms": 2827,
             "http_status": null,
             "id": "DAEJEON_CCTV48",
             "issue_type": "upstream_outage",
@@ -159,11 +163,11 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-11-28T12:31:06Z",
+            "checked_at": "2026-11-28T20:41:22Z",
             "content_type": null,
             "detail": "HTTPSConnectionPool(host='tportal.daejeon.go.kr', port=37084): Max retries exceeded with url: /01/media/CTV0001/CTV0001_20261116.095400.000.mp4 (Caused by ConnectTimeoutError(<HTTP",
             "distance_km": 4.807,
-            "elapsed_ms": 2860,
+            "elapsed_ms": 2797,
             "http_status": null,
             "id": "DAEJEON_CCTV01",
             "issue_type": "upstream_outage",
@@ -183,11 +187,11 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-11-28T12:31:15Z",
+            "checked_at": "2026-11-28T20:41:26Z",
             "content_type": null,
             "detail": "HTTPSConnectionPool(host='tportal.daejeon.go.kr', port=37084): Max retries exceeded with url: /01/media/CTV0011/CTV0011_20261116.095400.000.mp4 (Caused by ConnectTimeoutError(<HTTP",
             "distance_km": 3.436,
-            "elapsed_ms": 2859,
+            "elapsed_ms": 2985,
             "http_status": null,
             "id": "DAEJEON_CCTV11",
             "issue_type": "upstream_outage",
@@ -207,11 +211,11 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-11-28T12:31:25Z",
+            "checked_at": "2026-11-28T20:41:35Z",
             "content_type": null,
             "detail": "HTTPSConnectionPool(host='tportal.daejeon.go.kr', port=37084): Max retries exceeded with url: /01/media/CTV0036/CTV0036_20261116.095400.000.mp4 (Caused by ConnectTimeoutError(<HTTP",
             "distance_km": 4.342,
-            "elapsed_ms": 2868,
+            "elapsed_ms": 2508,
             "http_status": null,
             "id": "DAEJEON_CCTV36",
             "issue_type": "upstream_outage",
@@ -231,11 +235,11 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-11-28T12:31:29Z",
+            "checked_at": "2026-11-28T20:41:40Z",
             "content_type": null,
             "detail": "HTTPSConnectionPool(host='tportal.daejeon.go.kr', port=37084): Max retries exceeded with url: /01/media/CTV0026/CTV0026_20261116.095400.000.mp4 (Caused by ConnectTimeoutError(<HTTP",
             "distance_km": 4.646,
-            "elapsed_ms": 2868,
+            "elapsed_ms": 2981,
             "http_status": null,
             "id": "DAEJEON_CCTV26",
             "issue_type": "upstream_outage",
@@ -255,11 +259,11 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-11-28T12:31:38Z",
+            "checked_at": "2026-11-28T20:41:44Z",
             "content_type": null,
             "detail": "HTTPSConnectionPool(host='tportal.daejeon.go.kr', port=37084): Max retries exceeded with url: /01/media/CTV0046/CTV0046_20261116.095400.000.mp4 (Caused by ConnectTimeoutError(<HTTP",
             "distance_km": 5.045,
-            "elapsed_ms": 2509,
+            "elapsed_ms": 2847,
             "http_status": null,
             "id": "DAEJEON_CCTV46",
             "issue_type": "upstream_outage",
@@ -279,10 +283,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:31:48Z",
+            "checked_at": "2026-11-28T20:41:54Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 6.423,
-            "elapsed_ms": 908,
+            "elapsed_ms": 705,
             "http_status": 200,
             "id": "E914668",
             "issue_type": "healthy",
@@ -295,7 +299,7 @@
               },
               "resolver": "oracle_z3",
               "source": "UTIC",
-              "z3_cache_age_hours": 9.474915494444446
+              "z3_cache_age_hours": 17.64314373527778
             },
             "name": "[호남지선]북대전쉼터(논산)",
             "ok": true,
@@ -309,11 +313,11 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-11-28T12:31:51Z",
+            "checked_at": "2026-11-28T20:41:57Z",
             "content_type": null,
             "detail": "HTTPSConnectionPool(host='tportal.daejeon.go.kr', port=37084): Max retries exceeded with url: /01/media/CTV0008/CTV0008_20261116.095400.000.mp4 (Caused by ConnectTimeoutError(<HTTP",
             "distance_km": 5.786,
-            "elapsed_ms": 2953,
+            "elapsed_ms": 2508,
             "http_status": null,
             "id": "DAEJEON_CCTV08",
             "issue_type": "upstream_outage",
@@ -333,11 +337,11 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-11-28T12:31:55Z",
+            "checked_at": "2026-11-28T20:42:06Z",
             "content_type": null,
             "detail": "HTTPSConnectionPool(host='tportal.daejeon.go.kr', port=37084): Max retries exceeded with url: /01/media/CTV0029/CTV0029_20261116.095400.000.mp4 (Caused by ConnectTimeoutError(<HTTP",
             "distance_km": 6.122,
-            "elapsed_ms": 2779,
+            "elapsed_ms": 2507,
             "http_status": null,
             "id": "DAEJEON_CCTV29",
             "issue_type": "upstream_outage",
@@ -356,29 +360,25 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:31:59Z",
-            "content_type": "application/vnd.apple.mpegurl",
+            "category": "network_error",
+            "checked_at": "2026-11-28T20:42:15Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=6.0)",
             "distance_km": 7.942,
-            "elapsed_ms": 796,
-            "http_status": 200,
+            "elapsed_ms": 6412,
+            "http_status": null,
             "id": "E911021",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "260",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "application/octet-stream",
-                "depth": 1
-              },
               "resolver": "oracle_z3",
               "source": "UTIC",
-              "z3_cache_age_hours": 9.477898099166666
+              "z3_cache_age_hours": 17.64891836888889
             },
             "name": "[대전남부선]구봉",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://158.179.194.163.sslip.io/utic/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "daejeon",
             "region_label": "대전",
             "resolver": "oracle_z3",
@@ -386,10 +386,10 @@
             "status": "active"
           }
         ],
-        "severity": "ok",
+        "severity": "danger",
         "shared_incident": null,
-        "status": "OK",
-        "success_rate": 0.167
+        "status": "IMPACT",
+        "success_rate": 0.083
       },
       "dokdo": {
         "avg_ok_ms": null,
@@ -451,10 +451,10 @@
         "results": [
           {
             "category": "auth_or_token",
-            "checked_at": "2026-11-28T12:34:06Z",
+            "checked_at": "2026-11-28T20:44:16Z",
             "content_type": "text/html; charset=utf-8",
             "distance_km": 0.0,
-            "elapsed_ms": 1810,
+            "elapsed_ms": 1230,
             "http_status": 403,
             "id": "KBS_9957",
             "issue_type": "upstream_outage",
@@ -475,10 +475,10 @@
           },
           {
             "category": "html_or_frame",
-            "checked_at": "2026-11-28T12:34:11Z",
+            "checked_at": "2026-11-28T20:44:20Z",
             "content_type": "text/html",
             "distance_km": 0.425,
-            "elapsed_ms": 1256,
+            "elapsed_ms": 829,
             "http_status": 200,
             "id": "ULLEUNG_47",
             "issue_type": "upstream_outage",
@@ -498,10 +498,10 @@
           },
           {
             "category": "html_or_frame",
-            "checked_at": "2026-11-28T12:34:12Z",
+            "checked_at": "2026-11-28T20:44:21Z",
             "content_type": "text/html",
             "distance_km": 0.425,
-            "elapsed_ms": 965,
+            "elapsed_ms": 886,
             "http_status": 200,
             "id": "ULLEUNG_48",
             "issue_type": "upstream_outage",
@@ -521,10 +521,10 @@
           },
           {
             "category": "html_or_frame",
-            "checked_at": "2026-11-28T12:34:13Z",
+            "checked_at": "2026-11-28T20:44:22Z",
             "content_type": "text/html",
             "distance_km": 0.425,
-            "elapsed_ms": 950,
+            "elapsed_ms": 864,
             "http_status": 200,
             "id": "ULLEUNG_56",
             "issue_type": "upstream_outage",
@@ -544,10 +544,10 @@
           },
           {
             "category": "auth_or_token",
-            "checked_at": "2026-11-28T12:34:14Z",
+            "checked_at": "2026-11-28T20:44:23Z",
             "content_type": "text/html; charset=utf-8",
             "distance_km": 89.045,
-            "elapsed_ms": 953,
+            "elapsed_ms": 905,
             "http_status": 403,
             "id": "KBS_9987",
             "issue_type": "upstream_outage",
@@ -568,10 +568,10 @@
           },
           {
             "category": "html_or_frame",
-            "checked_at": "2026-11-28T12:34:19Z",
+            "checked_at": "2026-11-28T20:44:27Z",
             "content_type": "text/html",
             "distance_km": 88.437,
-            "elapsed_ms": 969,
+            "elapsed_ms": 550,
             "http_status": 200,
             "id": "ULLEUNG_52",
             "issue_type": "upstream_outage",
@@ -591,10 +591,10 @@
           },
           {
             "category": "html_or_frame",
-            "checked_at": "2026-11-28T12:34:20Z",
+            "checked_at": "2026-11-28T20:44:27Z",
             "content_type": "text/html",
             "distance_km": 89.178,
-            "elapsed_ms": 897,
+            "elapsed_ms": 853,
             "http_status": 200,
             "id": "ULLEUNG_53",
             "issue_type": "upstream_outage",
@@ -614,10 +614,10 @@
           },
           {
             "category": "html_or_frame",
-            "checked_at": "2026-11-28T12:34:21Z",
+            "checked_at": "2026-11-28T20:44:28Z",
             "content_type": "text/html",
             "distance_km": 89.991,
-            "elapsed_ms": 922,
+            "elapsed_ms": 538,
             "http_status": 200,
             "id": "ULLEUNG_51",
             "issue_type": "upstream_outage",
@@ -642,7 +642,7 @@
         "success_rate": 0.0
       },
       "guri": {
-        "avg_ok_ms": 1256,
+        "avg_ok_ms": 1180,
         "candidate_ids": [
           "GITS_6741",
           "GITS_7356",
@@ -694,10 +694,10 @@
         "results": [
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:02Z",
+            "checked_at": "2026-11-28T20:42:22Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 0.454,
-            "elapsed_ms": 1162,
+            "elapsed_ms": 1130,
             "http_status": 200,
             "id": "GITS_6741",
             "issue_type": "healthy",
@@ -723,10 +723,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:06Z",
+            "checked_at": "2026-11-28T20:42:25Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 0.703,
-            "elapsed_ms": 1094,
+            "elapsed_ms": 943,
             "http_status": 200,
             "id": "GITS_7356",
             "issue_type": "healthy",
@@ -752,10 +752,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:09Z",
+            "checked_at": "2026-11-28T20:42:30Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 0.719,
-            "elapsed_ms": 1067,
+            "elapsed_ms": 1046,
             "http_status": 200,
             "id": "GITS_6740",
             "issue_type": "healthy",
@@ -781,10 +781,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:13Z",
+            "checked_at": "2026-11-28T20:42:33Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 0.897,
-            "elapsed_ms": 1036,
+            "elapsed_ms": 1110,
             "http_status": 200,
             "id": "GITS_9608",
             "issue_type": "healthy",
@@ -810,10 +810,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:17Z",
+            "checked_at": "2026-11-28T20:42:37Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 5.302,
-            "elapsed_ms": 1350,
+            "elapsed_ms": 1195,
             "http_status": 200,
             "id": "SPATIC_439",
             "issue_type": "healthy",
@@ -838,10 +838,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:23Z",
+            "checked_at": "2026-11-28T20:42:42Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.637,
-            "elapsed_ms": 1358,
+            "elapsed_ms": 1402,
             "http_status": 200,
             "id": "SPATIC_113",
             "issue_type": "healthy",
@@ -866,10 +866,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:28Z",
+            "checked_at": "2026-11-28T20:42:47Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.823,
-            "elapsed_ms": 1713,
+            "elapsed_ms": 1405,
             "http_status": 200,
             "id": "SPATIC_464",
             "issue_type": "healthy",
@@ -894,10 +894,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:34Z",
+            "checked_at": "2026-11-28T20:42:53Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 3.638,
-            "elapsed_ms": 1409,
+            "elapsed_ms": 1527,
             "http_status": 200,
             "id": "TOPIS_1044",
             "issue_type": "healthy",
@@ -922,10 +922,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:39Z",
+            "checked_at": "2026-11-28T20:42:57Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 5.084,
-            "elapsed_ms": 1432,
+            "elapsed_ms": 1213,
             "http_status": 200,
             "id": "SPATIC_294",
             "issue_type": "healthy",
@@ -950,10 +950,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:44Z",
+            "checked_at": "2026-11-28T20:43:02Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.093,
-            "elapsed_ms": 941,
+            "elapsed_ms": 828,
             "http_status": 200,
             "id": "L180224",
             "issue_type": "healthy",
@@ -983,7 +983,7 @@
         "success_rate": 1.0
       },
       "highway_seoul": {
-        "avg_ok_ms": 1368,
+        "avg_ok_ms": 1150,
         "candidate_ids": [
           "SPATIC_210",
           "SPATIC_243",
@@ -1035,10 +1035,10 @@
         "results": [
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:19Z",
+            "checked_at": "2026-11-28T20:43:32Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 0.493,
-            "elapsed_ms": 1360,
+            "elapsed_ms": 1389,
             "http_status": 200,
             "id": "SPATIC_210",
             "issue_type": "healthy",
@@ -1063,10 +1063,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:24Z",
+            "checked_at": "2026-11-28T20:43:37Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 3.536,
-            "elapsed_ms": 1532,
+            "elapsed_ms": 1064,
             "http_status": 200,
             "id": "SPATIC_243",
             "issue_type": "healthy",
@@ -1091,10 +1091,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:29Z",
+            "checked_at": "2026-11-28T20:43:41Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.201,
-            "elapsed_ms": 1167,
+            "elapsed_ms": 1228,
             "http_status": 200,
             "id": "SPATIC_338",
             "issue_type": "healthy",
@@ -1119,10 +1119,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:34Z",
+            "checked_at": "2026-11-28T20:43:46Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.429,
-            "elapsed_ms": 1355,
+            "elapsed_ms": 1220,
             "http_status": 200,
             "id": "SPATIC_336",
             "issue_type": "healthy",
@@ -1147,10 +1147,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:38Z",
+            "checked_at": "2026-11-28T20:43:50Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.629,
-            "elapsed_ms": 1331,
+            "elapsed_ms": 1217,
             "http_status": 200,
             "id": "SPATIC_225",
             "issue_type": "healthy",
@@ -1175,10 +1175,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:43Z",
+            "checked_at": "2026-11-28T20:43:55Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.96,
-            "elapsed_ms": 1317,
+            "elapsed_ms": 909,
             "http_status": 200,
             "id": "SPATIC_559",
             "issue_type": "healthy",
@@ -1203,10 +1203,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:47Z",
+            "checked_at": "2026-11-28T20:43:59Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 5.066,
-            "elapsed_ms": 1353,
+            "elapsed_ms": 1218,
             "http_status": 200,
             "id": "SPATIC_315",
             "issue_type": "healthy",
@@ -1231,10 +1231,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:53Z",
+            "checked_at": "2026-11-28T20:44:04Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 5.299,
-            "elapsed_ms": 1905,
+            "elapsed_ms": 922,
             "http_status": 200,
             "id": "SPATIC_319",
             "issue_type": "healthy",
@@ -1259,10 +1259,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:58Z",
+            "checked_at": "2026-11-28T20:44:08Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 5.49,
-            "elapsed_ms": 1365,
+            "elapsed_ms": 1092,
             "http_status": 200,
             "id": "SPATIC_523",
             "issue_type": "healthy",
@@ -1287,10 +1287,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:34:02Z",
+            "checked_at": "2026-11-28T20:44:12Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 5.546,
-            "elapsed_ms": 999,
+            "elapsed_ms": 1238,
             "http_status": 200,
             "id": "SPATIC_529",
             "issue_type": "healthy",
@@ -1320,7 +1320,7 @@
         "success_rate": 1.0
       },
       "jeju": {
-        "avg_ok_ms": 4905,
+        "avg_ok_ms": 4323,
         "candidate_ids": [
           "NOWJEJU_10",
           "NOWJEJU_11",
@@ -1383,10 +1383,10 @@
         "results": [
           {
             "category": "hls_playlist_error",
-            "checked_at": "2026-11-28T12:29:56Z",
+            "checked_at": "2026-11-28T20:40:16Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 0.381,
-            "elapsed_ms": 740,
+            "elapsed_ms": 708,
             "http_status": 404,
             "id": "NOWJEJU_10",
             "issue_type": "upstream_outage",
@@ -1410,10 +1410,10 @@
           },
           {
             "category": "hls_playlist_error",
-            "checked_at": "2026-11-28T12:29:58Z",
+            "checked_at": "2026-11-28T20:40:18Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 3.082,
-            "elapsed_ms": 688,
+            "elapsed_ms": 675,
             "http_status": 404,
             "id": "NOWJEJU_11",
             "issue_type": "upstream_outage",
@@ -1437,10 +1437,10 @@
           },
           {
             "category": "hls_playlist_error",
-            "checked_at": "2026-11-28T12:29:59Z",
+            "checked_at": "2026-11-28T20:40:19Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 6.21,
-            "elapsed_ms": 675,
+            "elapsed_ms": 671,
             "http_status": 404,
             "id": "NOWJEJU_14",
             "issue_type": "upstream_outage",
@@ -1464,10 +1464,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:30:01Z",
+            "checked_at": "2026-11-28T20:40:21Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 14.095,
-            "elapsed_ms": 5619,
+            "elapsed_ms": 5199,
             "http_status": 200,
             "id": "NOWJEJU_5",
             "issue_type": "healthy",
@@ -1492,10 +1492,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:30:08Z",
+            "checked_at": "2026-11-28T20:40:28Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 17.295,
-            "elapsed_ms": 6132,
+            "elapsed_ms": 4689,
             "http_status": 200,
             "id": "NOWJEJU_1",
             "issue_type": "healthy",
@@ -1520,10 +1520,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:30:16Z",
+            "checked_at": "2026-11-28T20:40:34Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 17.456,
-            "elapsed_ms": 6236,
+            "elapsed_ms": 4341,
             "http_status": 200,
             "id": "NOWJEJU_2",
             "issue_type": "healthy",
@@ -1548,10 +1548,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:30:23Z",
+            "checked_at": "2026-11-28T20:40:39Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 22.465,
-            "elapsed_ms": 3761,
+            "elapsed_ms": 5104,
             "http_status": 200,
             "id": "NOWJEJU_9",
             "issue_type": "healthy",
@@ -1576,10 +1576,10 @@
           },
           {
             "category": "hls_playlist_error",
-            "checked_at": "2026-11-28T12:30:29Z",
+            "checked_at": "2026-11-28T20:40:46Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 1.744,
-            "elapsed_ms": 740,
+            "elapsed_ms": 593,
             "http_status": 404,
             "id": "NOWJEJU_12",
             "issue_type": "upstream_outage",
@@ -1603,10 +1603,10 @@
           },
           {
             "category": "hls_playlist_error",
-            "checked_at": "2026-11-28T12:30:30Z",
+            "checked_at": "2026-11-28T20:40:47Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.555,
-            "elapsed_ms": 657,
+            "elapsed_ms": 738,
             "http_status": 404,
             "id": "NOWJEJU_13",
             "issue_type": "upstream_outage",
@@ -1630,10 +1630,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:30:32Z",
+            "checked_at": "2026-11-28T20:40:49Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 14.019,
-            "elapsed_ms": 5776,
+            "elapsed_ms": 5619,
             "http_status": 200,
             "id": "NOWJEJU_4",
             "issue_type": "healthy",
@@ -1658,10 +1658,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:30:39Z",
+            "checked_at": "2026-11-28T20:40:56Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 39.093,
-            "elapsed_ms": 6205,
+            "elapsed_ms": 4671,
             "http_status": 200,
             "id": "NOWJEJU_8",
             "issue_type": "healthy",
@@ -1686,10 +1686,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:30:46Z",
+            "checked_at": "2026-11-28T20:41:01Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 16.952,
-            "elapsed_ms": 606,
+            "elapsed_ms": 640,
             "http_status": 200,
             "id": "NOWJEJU_15",
             "issue_type": "healthy",
@@ -1719,7 +1719,7 @@
         "success_rate": 0.583
       },
       "jindo": {
-        "avg_ok_ms": 1098,
+        "avg_ok_ms": 1050,
         "candidate_ids": [
           "E900976",
           "E905427",
@@ -1734,29 +1734,29 @@
         ],
         "checked": 10,
         "dominant_failure": "network_error",
-        "failed": 4,
+        "failed": 6,
         "failed_ids": [
-          "E905427",
+          "E900985",
           "E900986",
+          "E900982",
           "E900987",
-          "E900984"
+          "E900984",
+          "E900965"
         ],
         "failure_categories": {
-          "network_error": 4
+          "network_error": 6
         },
         "fallback_rate": 0.0,
         "fallback_used": 0,
         "key": "jindo",
         "label": "진도",
         "min_ok": 1,
-        "passed": 6,
+        "passed": 4,
         "passed_ids": [
           "E900976",
-          "E900985",
-          "E900982",
+          "E905427",
           "E900981",
-          "E900980",
-          "E900965"
+          "E900980"
         ],
         "recommended_action": "정상 후보가 확보되었습니다.",
         "recovery_plan": {
@@ -1767,10 +1767,10 @@
           ],
           "delete_policy": "never_delete_for_transient_failure",
           "failed_resolvers": {
-            "oracle_z3": 4
+            "oracle_z3": 6
           },
           "failed_sources": {
-            "UTIC": 4
+            "UTIC": 6
           },
           "primary_failure": "network_error",
           "status": "OK"
@@ -1778,10 +1778,10 @@
         "results": [
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:29:04Z",
+            "checked_at": "2026-11-28T20:39:37Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 12.217,
-            "elapsed_ms": 1075,
+            "elapsed_ms": 898,
             "http_status": 200,
             "id": "E900976",
             "issue_type": "healthy",
@@ -1794,7 +1794,7 @@
               },
               "resolver": "oracle_z3",
               "source": "UTIC",
-              "z3_cache_age_hours": 9.42925285111111
+              "z3_cache_age_hours": 17.605012034166666
             },
             "name": "[국도18호선]신동교차로인근",
             "ok": true,
@@ -1807,42 +1807,16 @@
             "status": "active"
           },
           {
-            "category": "network_error",
-            "checked_at": "2026-11-28T12:29:08Z",
-            "content_type": null,
-            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=6.0)",
-            "distance_km": 20.225,
-            "elapsed_ms": 6473,
-            "http_status": null,
-            "id": "E905427",
-            "issue_type": "upstream_outage",
-            "meta": {
-              "cctvip": "74581",
-              "resolver": "oracle_z3",
-              "source": "UTIC",
-              "z3_cache_age_hours": 9.430551013055556
-            },
-            "name": "[국도77호선]무고리마을인근",
-            "ok": false,
-            "probe_url": "https://158.179.194.163.sslip.io/utic/…",
-            "reason": "request_error",
-            "region_key": "jindo",
-            "region_label": "진도",
-            "resolver": "oracle_z3",
-            "source": "UTIC",
-            "status": "active"
-          },
-          {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:29:15Z",
+            "checked_at": "2026-11-28T20:39:42Z",
             "content_type": "application/vnd.apple.mpegurl",
-            "distance_km": 3.005,
-            "elapsed_ms": 947,
+            "distance_km": 20.225,
+            "elapsed_ms": 960,
             "http_status": 200,
-            "id": "E900985",
+            "id": "E905427",
             "issue_type": "healthy",
             "meta": {
-              "cctvip": "73605",
+              "cctvip": "74581",
               "hls_segment": {
                 "bytes": 4096,
                 "content_type": "text/vnd.trolltech.linguist",
@@ -1850,9 +1824,9 @@
               },
               "resolver": "oracle_z3",
               "source": "UTIC",
-              "z3_cache_age_hours": 9.432349361111111
+              "z3_cache_age_hours": 17.606618444166667
             },
-            "name": "[국도18호선]진도터미널인근",
+            "name": "[국도77호선]무고리마을인근",
             "ok": true,
             "probe_url": "https://158.179.194.163.sslip.io/utic/…",
             "reason": "HLS playlist and recent media segment reachable",
@@ -1864,11 +1838,37 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-11-28T12:29:19Z",
+            "checked_at": "2026-11-28T20:39:47Z",
             "content_type": null,
-            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=6.0)",
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.ssli', port=443): Max retries exceeded with url: / (Caused by NameResolutionError(\"HTTPSConnection(host='158.179.194.163.ssli', port=443):",
+            "distance_km": 3.005,
+            "elapsed_ms": 2862,
+            "http_status": null,
+            "id": "E900985",
+            "issue_type": "upstream_outage",
+            "meta": {
+              "cctvip": "73605",
+              "resolver": "oracle_z3",
+              "source": "UTIC",
+              "z3_cache_age_hours": 17.607918502222223
+            },
+            "name": "[국도18호선]진도터미널인근",
+            "ok": false,
+            "probe_url": "https://158.179.194.163.sslip.io/utic/…",
+            "reason": "request_error",
+            "region_key": "jindo",
+            "region_label": "진도",
+            "resolver": "oracle_z3",
+            "source": "UTIC",
+            "status": "active"
+          },
+          {
+            "category": "network_error",
+            "checked_at": "2026-11-28T20:39:50Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.ssli', port=443): Max retries exceeded with url: / (Caused by NameResolutionError(\"HTTPSConnection(host='158.179.194.163.ssli', port=443):",
             "distance_km": 3.626,
-            "elapsed_ms": 6509,
+            "elapsed_ms": 2727,
             "http_status": null,
             "id": "E900986",
             "issue_type": "upstream_outage",
@@ -1876,7 +1876,7 @@
               "cctvip": "73606",
               "resolver": "oracle_z3",
               "source": "UTIC",
-              "z3_cache_age_hours": 9.433504975
+              "z3_cache_age_hours": 17.608713685833333
             },
             "name": "[국도18호선]진도향토문화회관",
             "ok": false,
@@ -1889,29 +1889,25 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:29:26Z",
-            "content_type": "application/vnd.apple.mpegurl",
+            "category": "network_error",
+            "checked_at": "2026-11-28T20:39:53Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.ssli', port=443): Max retries exceeded with url: / (Caused by NameResolutionError(\"HTTPSConnection(host='158.179.194.163.ssli', port=443):",
             "distance_km": 4.423,
-            "elapsed_ms": 1873,
-            "http_status": 200,
+            "elapsed_ms": 2981,
+            "http_status": null,
             "id": "E900982",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "73582",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/vnd.trolltech.linguist",
-                "depth": 1
-              },
               "resolver": "oracle_z3",
               "source": "UTIC",
-              "z3_cache_age_hours": 9.435313221944444
+              "z3_cache_age_hours": 17.60947141
             },
             "name": "[국도18호선]진도고교앞교차로",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://158.179.194.163.sslip.io/utic/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "jindo",
             "region_label": "진도",
             "resolver": "oracle_z3",
@@ -1920,11 +1916,11 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-11-28T12:29:31Z",
+            "checked_at": "2026-11-28T20:39:56Z",
             "content_type": null,
-            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=6.0)",
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.ssli', port=443): Max retries exceeded with url: / (Caused by NameResolutionError(\"HTTPSConnection(host='158.179.194.163.ssli', port=443):",
             "distance_km": 2.814,
-            "elapsed_ms": 6466,
+            "elapsed_ms": 2569,
             "http_status": null,
             "id": "E900987",
             "issue_type": "upstream_outage",
@@ -1932,7 +1928,7 @@
               "cctvip": "73604",
               "resolver": "oracle_z3",
               "source": "UTIC",
-              "z3_cache_age_hours": 9.436915979444445
+              "z3_cache_age_hours": 17.610299624722224
             },
             "name": "[국도18호선]포산삼거리",
             "ok": false,
@@ -1946,10 +1942,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:29:38Z",
+            "checked_at": "2026-11-28T20:39:58Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 5.337,
-            "elapsed_ms": 945,
+            "elapsed_ms": 1137,
             "http_status": 200,
             "id": "E900981",
             "issue_type": "healthy",
@@ -1962,7 +1958,7 @@
               },
               "resolver": "oracle_z3",
               "source": "UTIC",
-              "z3_cache_age_hours": 9.438712365
+              "z3_cache_age_hours": 17.611013507777777
             },
             "name": "[국도18호선]정거럼재삼거리인근",
             "ok": true,
@@ -1976,10 +1972,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:29:42Z",
+            "checked_at": "2026-11-28T20:40:03Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 6.091,
-            "elapsed_ms": 908,
+            "elapsed_ms": 1205,
             "http_status": 200,
             "id": "E900980",
             "issue_type": "healthy",
@@ -1992,7 +1988,7 @@
               },
               "resolver": "oracle_z3",
               "source": "UTIC",
-              "z3_cache_age_hours": 9.439887890277777
+              "z3_cache_age_hours": 17.612385803055556
             },
             "name": "[국도18호선]월가리마을회관인근",
             "ok": true,
@@ -2006,11 +2002,11 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-11-28T12:29:46Z",
+            "checked_at": "2026-11-28T20:40:08Z",
             "content_type": null,
             "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=6.0)",
             "distance_km": 8.956,
-            "elapsed_ms": 6515,
+            "elapsed_ms": 6350,
             "http_status": null,
             "id": "E900984",
             "issue_type": "upstream_outage",
@@ -2018,7 +2014,7 @@
               "cctvip": "73608",
               "resolver": "oracle_z3",
               "source": "UTIC",
-              "z3_cache_age_hours": 9.440945642777777
+              "z3_cache_age_hours": 17.613696301666668
             },
             "name": "[국도18호선]진도터널입구",
             "ok": false,
@@ -2031,29 +2027,25 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:29:52Z",
-            "content_type": "application/vnd.apple.mpegurl",
+            "category": "network_error",
+            "checked_at": "2026-11-28T20:40:14Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.ssli', port=443): Max retries exceeded with url: / (Caused by NameResolutionError(\"HTTPSConnection(host='158.179.194.163.ssli', port=443):",
             "distance_km": 7.771,
-            "elapsed_ms": 838,
-            "http_status": 200,
+            "elapsed_ms": 2311,
+            "http_status": null,
             "id": "E900965",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "73584",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/vnd.trolltech.linguist",
-                "depth": 1
-              },
               "resolver": "oracle_z3",
               "source": "UTIC",
-              "z3_cache_age_hours": 9.442755429722222
+              "z3_cache_age_hours": 17.615460256111113
             },
             "name": "[국도18호선]군내교차로인근",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://158.179.194.163.sslip.io/utic/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "jindo",
             "region_label": "진도",
             "resolver": "oracle_z3",
@@ -2064,10 +2056,10 @@
         "severity": "ok",
         "shared_incident": null,
         "status": "OK",
-        "success_rate": 0.6
+        "success_rate": 0.4
       },
       "namyangju": {
-        "avg_ok_ms": 1010,
+        "avg_ok_ms": 834,
         "candidate_ids": [
           "L180076",
           "L180075",
@@ -2119,10 +2111,10 @@
         "results": [
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:47Z",
+            "checked_at": "2026-11-28T20:43:05Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 11.952,
-            "elapsed_ms": 911,
+            "elapsed_ms": 854,
             "http_status": 200,
             "id": "L180076",
             "issue_type": "healthy",
@@ -2147,10 +2139,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:50Z",
+            "checked_at": "2026-11-28T20:43:08Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 3.697,
-            "elapsed_ms": 891,
+            "elapsed_ms": 827,
             "http_status": 200,
             "id": "L180075",
             "issue_type": "healthy",
@@ -2175,10 +2167,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:53Z",
+            "checked_at": "2026-11-28T20:43:10Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 9.173,
-            "elapsed_ms": 891,
+            "elapsed_ms": 849,
             "http_status": 200,
             "id": "L180196",
             "issue_type": "healthy",
@@ -2203,10 +2195,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:32:56Z",
+            "checked_at": "2026-11-28T20:43:13Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 9.173,
-            "elapsed_ms": 916,
+            "elapsed_ms": 837,
             "http_status": 200,
             "id": "L180195",
             "issue_type": "healthy",
@@ -2231,10 +2223,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:00Z",
+            "checked_at": "2026-11-28T20:43:16Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 1.611,
-            "elapsed_ms": 916,
+            "elapsed_ms": 830,
             "http_status": 200,
             "id": "L180230",
             "issue_type": "healthy",
@@ -2259,10 +2251,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:03Z",
+            "checked_at": "2026-11-28T20:43:18Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 3.216,
-            "elapsed_ms": 891,
+            "elapsed_ms": 818,
             "http_status": 200,
             "id": "L180203",
             "issue_type": "healthy",
@@ -2287,10 +2279,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:06Z",
+            "checked_at": "2026-11-28T20:43:21Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.289,
-            "elapsed_ms": 918,
+            "elapsed_ms": 849,
             "http_status": 200,
             "id": "L180199",
             "issue_type": "healthy",
@@ -2315,10 +2307,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:09Z",
+            "checked_at": "2026-11-28T20:43:24Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 5.924,
-            "elapsed_ms": 1941,
+            "elapsed_ms": 817,
             "http_status": 200,
             "id": "L180065",
             "issue_type": "healthy",
@@ -2343,10 +2335,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:13Z",
+            "checked_at": "2026-11-28T20:43:26Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 8.051,
-            "elapsed_ms": 927,
+            "elapsed_ms": 823,
             "http_status": 200,
             "id": "L180041",
             "issue_type": "healthy",
@@ -2371,10 +2363,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-11-28T12:33:16Z",
+            "checked_at": "2026-11-28T20:43:29Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 8.593,
-            "elapsed_ms": 899,
+            "elapsed_ms": 839,
             "http_status": 200,
             "id": "L180144",
             "issue_type": "healthy",
@@ -2408,7 +2400,7 @@
     "severity": "danger",
     "status": "SERVICE_IMPACT"
   },
-  "generated_at": "2026-11-28T12:34:21Z",
+  "generated_at": "2026-11-28T20:44:28Z",
   "policy": {
     "catalog_preservation": "카메라는 삭제하지 않고 품질/카나리/실사용 데이터로 후순위 처리합니다.",
     "green_confidence": "녹색은 카메라 단위 실사용 성공 또는 카나리/품질 데이터가 충분할 때만 강하게 표시합니다.",
@@ -2416,8 +2408,8 @@
   },
   "quality_summary": {
     "camera_count": 21834,
-    "generated_at": "2026-11-28T09:02:35Z",
-    "region_count": 30,
+    "generated_at": "2026-11-28T12:34:21Z",
+    "region_count": 29,
     "source_count": 20
   },
   "regional_health": {
@@ -2428,12 +2420,12 @@
   "service_status": "SERVICE_IMPACT",
   "severity": "danger",
   "time": {
-    "generated_at": "2026-11-28T12:34:21Z",
-    "normalized_at": "2026-11-28T12:34:22Z",
+    "generated_at": "2026-11-28T20:44:28Z",
+    "normalized_at": "2026-11-28T20:44:29Z",
     "schema": "cctv-quality-time-v1",
-    "served_at": "2026-11-28T12:34:22Z",
+    "served_at": "2026-11-28T20:44:29Z",
     "source": "github-canary",
     "source_age_minutes_at_normalization": 0.02,
-    "source_updated_at": "2026-11-28T12:34:21Z"
+    "source_updated_at": "2026-11-28T20:44:28Z"
   }
 }
