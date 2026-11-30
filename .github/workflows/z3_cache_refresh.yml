@@ -23,15 +23,43 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Respect the primary collector's published cache
+        id: freshness
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python3 - <<'PYCODE'
+          import json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          fresh = False
+          if os.environ["EVENT_NAME"] != "workflow_dispatch":
+              try:
+                  data = json.loads(Path("data/z3_cache.json").read_text())
+                  fetched = datetime.strptime(data["fetched"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                  age = (datetime.now(timezone.utc) - fetched).total_seconds()
+                  fresh = 0 <= age < 45 * 60 and bool(data["data"])
+              except (KeyError, OSError, TypeError, ValueError):
+                  pass
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"refresh={str(not fresh).lower()}\n")
+          if fresh:
+              print("Primary cache is fresh; scheduled fallback skipped.")
+          PYCODE
+
       - name: Set up Python
+        if: steps.freshness.outputs.refresh == 'true'
         uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
       - name: Install dependencies
+        if: steps.freshness.outputs.refresh == 'true'
         run: pip install --disable-pip-version-check --no-cache-dir -r requirements.txt
 
       - name: Refresh and audit Z3 cache
+        if: steps.freshness.outputs.refresh == 'true'
         run: >
           python scripts/refresh_z3_cache.py
           --max-age-minutes 10
@@ -40,10 +68,11 @@ jobs:
           --fallback-cache-url https://158.179.194.163.sslip.io/z3-cache.json
 
       - name: Normalize dashboard timestamps
-        if: always()
+        if: always() && steps.freshness.outputs.refresh == 'true'
         run: python3 scripts/standardize_quality_times.py --source github-z3-refresh || true
 
       - name: Commit and push if changed
+        if: steps.freshness.outputs.refresh == 'true'
         run: |
           # Own only Z3 cache artifacts. Other health snapshots may have been
           # refreshed after checkout and must never be replayed from this job.

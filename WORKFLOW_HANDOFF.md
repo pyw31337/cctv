@@ -14,3 +14,6 @@ The authoritative workflow files remain in this repository under `.github/workfl
 - `update_cctv.yml`: Validation step safely rolls back to previous snapshot if validation encounters issues, preventing unhandled step exits.
 
 The Mac mini playback-address launchd job runs `ops/refresh-playback-addresses.sh` from a disposable operations checkout every 30 minutes. The job records its PID in `refresh.lock/pid` and removes stale locks after an interrupted process so a crash cannot permanently suppress future refreshes. It only publishes `data/z3_cache.json` and `data/cache_status.json`; it does not alter the developer checkout.
+
+### 2026-11-30 playback collector assignment
+The Mac mini or configured operations host stays the primary local collector. The GitHub fallback at `:17` every third hour UTC skips the upstream request and commit when the published map is less than 45 minutes old and populated. Manual dispatch still forces a refresh. If the guard must be rolled back, revert the fallback workflow change while leaving the local owner's schedule in place.
