@@ -202,6 +202,32 @@ def fetch_its_data():
         record_source_issue("ITS", f"request failed: {type(e).__name__}", category="upstream")
         return []
 
+def valid_utic_position(record):
+    try:
+        lat = float(record.get("lat"))
+        lng = float(record.get("lng"))
+    except (TypeError, ValueError):
+        return False
+    return 33 <= lat <= 39.5 and 124 <= lng <= 132
+
+
+def recover_utic_positions(records, previous):
+    accepted = []
+    recovered = rejected = 0
+    for record in records:
+        if record.get("source") == "UTIC" and not valid_utic_position(record):
+            prior = previous.get(record.get("id")) or {}
+            if prior.get("source") != "UTIC" or not valid_utic_position(prior):
+                rejected += 1
+                continue
+            record = {**record, "lat": float(prior["lat"]), "lng": float(prior["lng"])}
+            recovered += 1
+        accepted.append(record)
+    if recovered or rejected:
+        print(f"UTIC 좌표 검증: 기존 좌표 복원 {recovered}개, 확인 대기 {rejected}개")
+    return accepted
+
+
 def process_utic_item(item, utic_api_key, proxy_base):
     """
     Process a single UTIC item: construct BASE URL from UTIC API.
@@ -574,6 +600,7 @@ def main():
         priority_map=PIPELINE_PRIORITY,
         override_file="cctv_overrides.json",
     )
+    final_merged = recover_utic_positions(final_merged, existing_data_map)
     final_merged = sanitize_utic_payload(final_merged)
 
     print(f"Total entries combined: {len(final_merged)}")

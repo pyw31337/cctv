@@ -92,12 +92,18 @@ jobs:
           fi
 
       - name: Validate persisted data hygiene
+        id: hygiene
         if: steps.validate.outputs.validation_passed == 'true' && steps.preservation.outputs.preservation_passed == 'true'
         run: python scripts/validate_static_data.py cctv_data.json
 
       - name: Publish observability ledger
-        if: always()
-        run: python scripts/record_observability.py
+        if: always() && steps.plan.outputs.due_full_refresh == 'true'
+        env:
+          REFRESH_ACCEPTED: ${{ steps.full_refresh.outcome == 'success' && steps.validate.outputs.validation_passed == 'true' && steps.preservation.outputs.preservation_passed == 'true' && steps.hygiene.outcome == 'success' }}
+        run: |
+          result=rejected
+          if [[ "$REFRESH_ACCEPTED" == "true" ]]; then result=accepted; fi
+          python scripts/record_observability.py --refresh-result "$result"
 
       - name: Record catalog playability change
         if: steps.validate.outputs.validation_passed == 'true' && steps.preservation.outputs.preservation_passed == 'true'
