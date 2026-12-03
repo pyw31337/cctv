@@ -29,8 +29,10 @@ jobs:
       - name: Install dependencies
         run: python -m pip install --disable-pip-version-check -r requirements.txt -r server/requirements.txt
 
-      - name: Run daily quality maintenance
-        run: python scripts/run_daily_quality_maintenance.py
+      - name: Run daily quality maintenance & 30d TTL retention
+        run: |
+          python scripts/run_daily_quality_maintenance.py
+          python scripts/enforce_retention_ttl.py
 
       - name: Write operator summary
         run: |
@@ -46,8 +48,9 @@ jobs:
 
       - name: Commit daily report
         run: |
-          if git diff --quiet -- data/daily_quality_report.json; then
+          TTL_PATHS="data/daily_quality_report.json data/canary_history.json data/catalog_playability_history.json data/utic_audit_history.json data/quality_operations_log.json data/quality_group_history.json"
+          if git diff --quiet -- $TTL_PATHS; then
             echo "No daily report change"
           else
-            scripts/commit_and_push_changes.sh "chore(data): record daily quality maintenance [skip ci]" data/daily_quality_report.json
+            scripts/commit_and_push_changes.sh "chore(data): record daily quality maintenance & TTL trim [skip ci]" $TTL_PATHS
           fi
