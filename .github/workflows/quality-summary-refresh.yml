@@ -3,11 +3,11 @@ name: Refresh quality_summary.json
 # Pulls the aggregated telemetry summary from the Cloudflare Workers endpoint
 # (/v1/summary) and writes a static fallback into data/quality_summary.json so
 # that first-load users get telemetry-informed quality scores even before any
-# client-side fetch completes. Runs hourly + on demand.
+# client-side fetch completes. Runs once daily at 05:53 KST to prevent multi-GB git history bloat.
 
 on:
   schedule:
-    - cron: '53 * * * *'   # 매시 53분. KMA/Z3 및 정시 트래픽과 분산.
+    - cron: '53 20 * * *'   # 매일 05:53 KST (시간당 16MB 커밋으로 인한 원격 2.6GB 팽창 방지)
   workflow_dispatch:
 
 permissions:
