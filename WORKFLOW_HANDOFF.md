@@ -12,6 +12,7 @@ The authoritative workflow files remain in this repository under `.github/workfl
 - `refresh_z3_cache.py`: When external government ITS servers (`its.go.kr`) experience transient timeouts or geoblocking from GitHub runners, existing valid cache is preserved and status is logged as `STALE_UPSTREAM_UNREACHABLE` rather than crashing the workflow.
 - `browser-canary.yml` / `browser_canary.mjs`: Strict failure is scoped to structural regressions (`hard_failed > 0`). Upstream external camera outages/buffering delays in headless CI are recorded as service-impact telemetry without firing false-positive failure alerts.
 - `update_cctv.yml`: Validation step safely rolls back to previous snapshot if validation encounters issues, preventing unhandled step exits.
+- `scripts/guard_data_preservation.py`: When a provider omits records during a partial refresh, retain the prior camera as `manual_check`, identify it by source ID to avoid alias duplicates, and regenerate the core/extended views before publishing. A source timeout alone never deletes a camera.
 
 The Mac mini playback-address launchd job runs `ops/refresh-playback-addresses.sh` from a disposable operations checkout every 30 minutes. The job records its PID in `refresh.lock/pid` and removes stale locks after an interrupted process so a crash cannot permanently suppress future refreshes. It only publishes `data/z3_cache.json` and `data/cache_status.json`; it does not alter the developer checkout.
 
