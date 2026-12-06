@@ -80,19 +80,62 @@ def duplicate_ids(items: list[dict]) -> list[str]:
     return sorted(key for key, count in counts.items() if key and count > 1)
 
 
+def identity_keys(item: dict) -> set[str]:
+    """Return stable identities so source ID aliases do not look like deletions."""
+    keys: set[str] = set()
+    camera_id = str(item.get("id") or "").strip()
+    if camera_id:
+        keys.add(f"id:{camera_id}")
+    source = str(item.get("source") or "").strip().casefold()
+    source_id = str(item.get("source_id") or item.get("original_id") or camera_id).strip()
+    if source and source_id:
+        keys.add(f"source:{source}:{source_id}")
+    return keys
+
+
+def preserve_missing_records(current: list[dict], previous: list[dict]) -> int:
+    """Merge records omitted by a partial refresh back as visible review items.
+
+    A camera disappears only when the owning source explicitly confirms its
+    removal. A timeout, empty response, or changed upstream ID is insufficient.
+    """
+    current_keys = set().union(*(identity_keys(item) for item in current)) if current else set()
+    now = utc_stamp()
+    added = 0
+    for old in previous:
+        if not isinstance(old, dict) or not old.get("id"):
+            continue
+        if identity_keys(old) & current_keys:
+            continue
+
+        retained = dict(old)
+        prior_status = str(retained.get("status") or "active")
+        if prior_status != REVIEW_STATUS:
+            retained["previous_status"] = prior_status
+        retained["status"] = REVIEW_STATUS
+        retained["health_reason"] = "missing_from_latest_source_refresh"
+        retained["health_checked_at"] = now
+        retained.setdefault("source_missing_since", now)
+        retained["source_missing_last_seen_at"] = now
+        current.append(retained)
+        current_keys.update(identity_keys(retained))
+        added += 1
+    return added
+
+
 def check_previous(current: list[dict], previous: list[dict], max_drop_ratio: float) -> list[str]:
     errors: list[str] = []
-    current_ids = {str(item.get("id") or "") for item in current if item.get("id")}
-    previous_ids = {str(item.get("id") or "") for item in previous if item.get("id")}
+    current_keys = set().union(*(identity_keys(item) for item in current)) if current else set()
     if len(current) < len(previous) * (1 - max_drop_ratio):
         errors.append(
             f"camera count dropped too much: {len(previous):,} -> {len(current):,} "
             f"(limit {max_drop_ratio:.1%})"
         )
-    lost_ids = previous_ids - current_ids
-    if len(lost_ids) > max(25, int(len(previous_ids) * max_drop_ratio)):
-        sample = ", ".join(sorted(lost_ids)[:12])
-        errors.append(f"too many camera IDs disappeared: {len(lost_ids):,}; sample: {sample}")
+    missing_records = [item for item in previous if not (identity_keys(item) & current_keys)]
+    missing_source_ids = sorted(str(item.get("id") or "") for item in missing_records)
+    if len(missing_records) > max(25, int(len(previous) * max_drop_ratio)):
+        sample = ", ".join(missing_source_ids[:12])
+        errors.append(f"too many camera IDs disappeared: {len(missing_records):,}; sample: {sample}")
     return errors
 
 
@@ -118,12 +161,23 @@ def main() -> int:
     if args.fix_statuses:
         status_changed = normalize_destructive_statuses(items)
 
-    if auto_heal_changed or status_changed:
+    preserved_missing = 0
+    previous = load_items(Path(args.previous)) if args.previous else None
+    if previous is not None:
+        if path.name in {"cctv_data.json", "cctv_data_new.json"}:
+            apply_camera_id_aliases(previous)
+            apply_golden_overrides(previous)
+            apply_namyangju_golden_mappings(previous)
+        preserved_missing = preserve_missing_records(items, previous)
+
+    if auto_heal_changed or status_changed or preserved_missing:
         save_items(path, items)
         if status_changed:
             print(f"[guard] converted {status_changed:,} destructive statuses to manual_check")
         if auto_heal_changed:
             print(f"[guard] auto-healed {auto_heal_changed:,} aliases/overrides/golden mappings")
+        if preserved_missing:
+            print(f"[guard] preserved {preserved_missing:,} missing source records as manual_check")
         if path.name == "cctv_data.json":
             try:
                 from scripts.split_cctv_data import main as run_split
@@ -147,8 +201,7 @@ def main() -> int:
     if dupes:
         errors.append(f"duplicate ids found: {len(dupes):,}; sample: {', '.join(dupes[:12])}")
 
-    if args.previous:
-        previous = load_items(Path(args.previous))
+    if previous is not None:
         errors.extend(check_previous(items, previous, args.max_drop_ratio))
 
     print(f"[guard] total={len(items):,}")
