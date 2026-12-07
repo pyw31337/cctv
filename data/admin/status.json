@@ -1,0 +1,223 @@
+{
+ "schema": "lets_service_admin_status_v1",
+ "service_id": "cctv",
+ "service_name": "렛츠CCTV",
+ "repo": "pyw31337/cctv",
+ "generated_at": "2026-12-07T04:37:42+00:00",
+ "build": {
+  "id": "cctv-20261207T043741Z",
+  "built_at": "2026-12-07T04:37:42+00:00"
+ },
+ "overall": {
+  "level": "attn",
+  "high": 2,
+  "medium": 1,
+  "low": 2
+ },
+ "kpis": [
+  {
+   "key": "records",
+   "label": "카탈로그 카메라",
+   "value": 20130,
+   "unit": "대"
+  },
+  {
+   "key": "verified",
+   "label": "최근 앱 내 재생 확인",
+   "value": 14853,
+   "unit": "대"
+  },
+  {
+   "key": "canary",
+   "label": "카나리 검사",
+   "value": 66,
+   "unit": "대"
+  },
+  {
+   "key": "canary_failed",
+   "label": "카나리 실패",
+   "value": 29,
+   "unit": "대"
+  },
+  {
+   "key": "quality_issues",
+   "label": "분석 품질 경고",
+   "value": 5,
+   "unit": "건"
+  }
+ ],
+ "datasets": [
+  {
+   "id": "catalog",
+   "label": "CCTV 카탈로그",
+   "paths": "cctv_data.json",
+   "files": 1,
+   "bytes": 13734441,
+   "records": 20130,
+   "last_at": "2026-12-07T04:32:07.331000+00:00",
+   "stale": null
+  },
+  {
+   "id": "world",
+   "label": "해외 관광지 CCTV",
+   "paths": "data/world_tour_cams.json",
+   "files": 1,
+   "bytes": 510733,
+   "records": 392,
+   "last_at": "2026-12-07T04:32:09.217000+00:00",
+   "stale": null
+  },
+  {
+   "id": "canary",
+   "label": "카나리 재생 검증",
+   "paths": "data/canary_status.json",
+   "files": 1,
+   "bytes": 97130,
+   "records": 66,
+   "last_at": "2026-12-07T04:32:07.500000+00:00",
+   "stale": null
+  },
+  {
+   "id": "playability",
+   "label": "재생 가능성 리포트",
+   "paths": "data/catalog_playability_report.json",
+   "files": 1,
+   "bytes": 1602,
+   "records": 14853,
+   "last_at": "2026-12-07T04:32:07.579000+00:00",
+   "stale": null
+  },
+  {
+   "id": "quality",
+   "label": "품질 요약",
+   "paths": "data/quality_summary.json",
+   "files": 1,
+   "bytes": 17219975,
+   "records": 20130,
+   "last_at": "2026-12-07T04:32:08.738000+00:00",
+   "stale": null
+  }
+ ],
+ "checks": [
+  {
+   "id": "catalog",
+   "label": "카탈로그를 열어 셈",
+   "ok": true,
+   "detail": "20130대 · 중복 ID 0"
+  },
+  {
+   "id": "analyze",
+   "label": "분석 단계",
+   "ok": true,
+   "detail": "지표 4묶음 · 경고 5건"
+  },
+  {
+   "id": "canary",
+   "label": "카나리 재생 검증",
+   "ok": false,
+   "detail": "SERVICE_IMPACT · 실패 29대"
+  },
+  {
+   "id": "obs",
+   "label": "관측 원장 형식",
+   "ok": true,
+   "detail": "run_id=cctv-20261207T043741Z"
+  }
+ ],
+ "coverage": [],
+ "pipeline": {
+  "stages": {
+   "collect": {
+    "status": "success",
+    "ok": 20130,
+    "artifact": true
+   },
+   "analyze": {
+    "status": "success",
+    "ok": 20130,
+    "metrics": 4,
+    "quality_issue_count": 5,
+    "detail": "카탈로그·재생 가능성·카나리·품질 요약 분석",
+    "last_success_at": "2026-12-07T04:37:41.201605+00:00"
+   },
+   "quality": {
+    "status": "success",
+    "quality_issue_count": 0
+   },
+   "publish": {
+    "status": "success",
+    "artifact": true
+   }
+  },
+  "last_success_at": "2026-12-07T04:37:41.201605+00:00",
+  "observed_at": "2026-12-07T04:37:41.201605+00:00",
+  "run_id": "cctv-20261207T043741Z",
+  "counts": {
+   "records": 20130,
+   "active": 14438,
+   "with_coords": 20130,
+   "duplicate_ids": 0,
+   "recently_verified_in_app": 14853,
+   "verified_retention_rate": 0.7379,
+   "canary_checked": 66,
+   "canary_failed": 29,
+   "quality_issues": 5
+  }
+ },
+ "workflow_filter": "Update CCTV",
+ "issues": [
+  {
+   "severity": "low",
+   "key": "dup-urls",
+   "title": "같은 재생주소를 쓰는 카메라",
+   "detail": "21건 — 한 스트림이 여러 이름으로 중복 등록됐을 수 있어요.",
+   "count": 21
+  },
+  {
+   "severity": "high",
+   "key": "bad-url",
+   "title": "재생주소가 비었거나 형식이 잘못된 카메라",
+   "detail": "456건 — 재생할 수 없는 목록이에요.",
+   "count": 456
+  },
+  {
+   "severity": "low",
+   "key": "placeholder-url",
+   "title": "주소에 빈 값(null·%25)이 섞인 카메라",
+   "detail": "273건 — 원천 데이터의 인코딩 오류로 보여요.",
+   "count": 273
+  },
+  {
+   "severity": "high",
+   "key": "canary",
+   "title": "핵심 카나리 재생이 실패하고 있어요",
+   "detail": "카나리 상태 SERVICE_IMPACT(danger) · 검사 66대 중 실패 29대",
+   "count": null
+  },
+  {
+   "severity": "medium",
+   "key": "region-fail",
+   "title": "절반 이상 실패한 지역이 있어요",
+   "detail": "daejeon 100%, dokdo 100%, jeju 75%",
+   "count": null
+  }
+ ],
+ "links": {
+  "site": "https://pyw31337.github.io/cctv/",
+  "repo": "https://github.com/pyw31337/cctv",
+  "actions": "https://github.com/pyw31337/cctv/actions",
+  "issues": "https://github.com/pyw31337/cctv/issues"
+ },
+ "hub": {
+  "observability_url": "https://pyw31337.github.io/cctv/data/observability/latest.json",
+  "status_url": "https://pyw31337.github.io/cctv/data/admin/status.json",
+  "admin_url": "https://pyw31337.github.io/cctv/admin/",
+  "hub_url": "https://pyw31337.github.io/lets/"
+ },
+ "analysis": {
+  "schema": "lets_cctv_analysis_v1",
+  "generated_at": "2026-12-07T04:37:41.349486+00:00",
+  "metrics_count": 4,
+  "quality_issue_count": 5
+ }
+}
