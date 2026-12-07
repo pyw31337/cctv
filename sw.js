@@ -42,8 +42,11 @@ const LAZY_SHELL_PATHS = [
 // background. New body replaces the cache entry; next page load sees the
 // fresh data without blocking the current request.
 const STALE_WHILE_REVALIDATE_PATTERNS = [
+    /\/data\/boot\.json/,
+    /\/data\/urls\//,
     /\/data\/cctv_core\.json/,
     /\/data\/cctv_extended\.json/,
+    /\/data\/status_boot\.json/,
     /\/data\/world_tour_cams\.json/,
     /\/data\/quality_summary\.json/,
     /\/data\/canary_status\.json/,
@@ -57,6 +60,14 @@ const STALE_WHILE_REVALIDATE_PATTERNS = [
     /\/cctv_data\.json/,
     /\/cctv_overrides\.json/
 ];
+
+// Data requests carry cache-busting query strings (?v=build&t=bucket). Keying
+// the cache by pathname alone means a repeat visit hits the previous payload
+// instantly even when the bucket token changed.
+function dataCacheKey(request) {
+    const url = new URL(request.url);
+    return new Request(url.origin + url.pathname);
+}
 
 function isShellRequest(url) {
     return LAZY_SHELL_PATHS.some(path => url.pathname.endsWith(path))
@@ -95,12 +106,13 @@ self.addEventListener('activate', event => {
     })());
 });
 
-async function staleWhileRevalidate(request, cacheName) {
+async function staleWhileRevalidate(request, cacheName, keyRequest) {
     const cache = await caches.open(cacheName);
-    const cached = await cache.match(request);
+    const key = keyRequest || request;
+    const cached = await cache.match(key);
     const networkPromise = fetch(request).then(response => {
         if (response && response.status === 200 && response.type !== 'opaque') {
-            cache.put(request, response.clone()).catch(() => {});
+            cache.put(key, response.clone()).catch(() => {});
         }
         return response;
     }).catch(() => null);
@@ -154,7 +166,10 @@ self.addEventListener('fetch', event => {
     }
 
     if (isStaleWhileRevalidate(url)) {
-        event.respondWith(networkFirst(request, DATA_CACHE));
+        // Serve the previous payload immediately and refresh it in the
+        // background. networkFirst used to make a repeat visit wait for the
+        // whole 2MB catalogue again, and made a slow network fail outright.
+        event.respondWith(staleWhileRevalidate(request, DATA_CACHE, dataCacheKey(request)));
         return;
     }
 

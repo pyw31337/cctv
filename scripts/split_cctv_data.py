@@ -59,5 +59,17 @@ def main():
 
     print(f"Splitting completed successfully. Core items: {len(core_data)}, Extended items: {len(extended_data)}")
 
+    # Fast first paint: compact boot index + 0.08° playback-URL shards.
+    # Kept best-effort so a failure here never blocks the core data split;
+    # the app falls back to cctv_core.json when data/boot.json is missing.
+    try:
+        try:
+            from scripts.build_boot_index import main as build_boot_index
+        except ImportError:
+            from build_boot_index import main as build_boot_index
+        build_boot_index()
+    except Exception as exc:  # pragma: no cover - defensive
+        print(f"[boot] WARNING: boot index build failed: {exc}")
+
 if __name__ == "__main__":
     main()

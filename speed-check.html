@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>렛츠 뷰 · 화면 크기 점검</title>
+<style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 16px; background: #0b1220; color: #e2e8f0;
+           font: 13px/1.5 -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; }
+    h1 { font-size: 15px; margin: 0 0 4px; font-weight: 700; }
+    p { margin: 0 0 14px; color: #94a3b8; }
+    .row { display: flex; gap: 18px; align-items: flex-start; }
+    .frame { border: 1px solid #1e293b; border-radius: 12px; overflow: hidden; background: #020617; }
+    .label { font-size: 11px; letter-spacing: .04em; text-transform: uppercase;
+             color: #64748b; margin-bottom: 6px; }
+    .desktop iframe { width: 1440px; height: 900px; border: 0; transform: scale(.62);
+                      transform-origin: top left; }
+    .desktop .frame { width: 893px; height: 558px; }
+    .mobile iframe { width: 390px; height: 844px; border: 0; }
+    .mobile .frame { width: 390px; height: 844px; }
+</style>
+</head>
+<body>
+<h1>렛츠 뷰 화면 크기 점검</h1>
+<p>데스크톱 1440×900(62% 축소)과 모바일 390×844를 실제 뷰포트 폭으로 렌더링합니다.</p>
+<div class="row">
+    <div class="desktop">
+        <div class="label">Desktop · 1440 × 900</div>
+        <div class="frame"><iframe id="d" src="./" title="desktop 1440"></iframe></div>
+    </div>
+    <div class="mobile">
+        <div class="label">Mobile · 390 × 844</div>
+        <div class="frame"><iframe id="m" src="./" title="mobile 390"></iframe></div>
+    </div>
+</div>
+<script>
+    // Keep the harness honest: it is only for measuring, never for users.
+    if (location.search.includes('capture=1')) {
+        document.querySelectorAll('iframe').forEach(f => { f.loading = 'eager'; });
+    }
+</script>
+</body>
+</html>

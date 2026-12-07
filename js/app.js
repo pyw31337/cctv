@@ -23,6 +23,16 @@ const Z3_CACHE_STALE_MS = 4 * 60 * 60 * 1000;
 const Z3_RESOLVER_TIMEOUT_MS = 6500;
 const CCTV_DATA_BUCKET_MS = 30 * 60 * 1000;
 const HEALTH_STATUS_BUCKET_MS = 5 * 60 * 1000;
+// Fast first paint: data/boot.json carries names/coordinates/status for every
+// camera (~350KB gzip) instead of the 2MB core catalogue, and the per-camera
+// stream URLs arrive in 0.08° geo shards only for the cameras about to play.
+const BOOT_INDEX_URL = RUNTIME_CONFIG.bootIndexUrl || 'data/boot.json';
+const URL_SHARD_DIR = RUNTIME_CONFIG.urlShardDir || 'data/urls/';
+const BOOT_INDEX_CELL = 0.08; // must match GEO_CELL_SIZE and build_boot_index.py
+const BOOT_INDEX_TIMEOUT_MS = 7000;
+const URL_SHARD_TIMEOUT_MS = 7000;
+const CORE_DATA_TIMEOUT_MS = 12000;
+const HEALTH_STATUS_TIMEOUT_MS = 4000;
 const HEALTH_STALE_MS = 2 * 60 * 60 * 1000;
 const QUALITY_SUMMARY_STALE_MS = 2 * 60 * 60 * 1000;
 const CANARY_STATUS_STALE_MS = 2 * 60 * 60 * 1000;
@@ -536,6 +546,9 @@ const state = {
     keyword: '서울역',
     cctvData: [],
     cctvById: new Map(),
+    bootIndexLoaded: false,
+    urlIndexComplete: false,
+    deferredLoadsStarted: false,
     nearestCctvs: [],
     cameraPlaybackHealth: new Map(),
     standbyProbeCache: new Map(),
@@ -657,7 +670,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.body.classList.add('is-mobile');
     }
 
-    await Promise.all([loadCctvData(), loadHealthStatus()]);
+    await loadCctvData();
     restoreInitialViewState();
     restoreQualityPreferences();
     hydrateStoredPlaybackHealth();
@@ -670,6 +683,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     // initCompareModeButton(); // 전국 주요 도시 라이브 entry point removed per request
 
     // Initial State
+    updateNearestCctvs();
+    restoreInitialCams();
+    // Only the cameras about to be shown need their stream URL: one or two
+    // 0.08° shards (1-7KB each) instead of the whole 2MB catalogue. Re-rank
+    // afterwards so URL-dependent playability filters apply to the first pick.
+    await withTimeout(ensureUrlsFor(state.nearestCctvs.slice(0, 16)), 3500);
     updateNearestCctvs();
     restoreInitialCams();
     renderServiceStatusBanner();
@@ -737,7 +756,37 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     console.log('Initialization Complete.');
 
-    loadQualitySummary().then((loaded) => {
+    // Nothing below is needed for the first frame. Load it after the video
+    // streams have started so 4 HLS players never compete with 2.5MB of JSON.
+    scheduleDeferredLoads();
+});
+
+const _deferredLoadQueue = [];
+const _deferredLoadKeys = new Set();
+
+function enqueueDeferredLoad(key, label, fn) {
+    if (_deferredLoadKeys.has(key)) return;
+    _deferredLoadKeys.add(key);
+    _deferredLoadQueue.push({ key, label, fn });
+}
+
+function scheduleCctvExtendedLoad() {
+    enqueueDeferredLoad('extended', 'extended', () => loadCctvExtendedData(Math.floor(Date.now() / CCTV_DATA_BUCKET_MS)));
+}
+
+function scheduleDeferredLoads() {
+    if (state.deferredLoadsStarted) return;
+    state.deferredLoadsStarted = true;
+
+    scheduleCctvExtendedLoad();
+
+    enqueueDeferredLoad('status', 'status', () => loadHealthStatus().then((loaded) => {
+        if (!loaded) return;
+        renderServiceStatusBanner();
+        if (!document.body.classList.contains('world-tour-active')) refreshVisiblePanelHealth();
+    }));
+
+    enqueueDeferredLoad('quality-summary', 'quality-summary', () => loadQualitySummary().then((loaded) => {
         if (!loaded) return;
         updateNearestCctvs();
         renderServiceStatusBanner();
@@ -745,44 +794,106 @@ document.addEventListener('DOMContentLoaded', async () => {
             refreshVisiblePanelHealth();
         }
         renderMapMarkers();
-    });
+    }));
 
-    loadQualityPolicy().then((loaded) => {
+    enqueueDeferredLoad('quality-policy', 'quality-policy', () => loadQualityPolicy().then((loaded) => {
         if (!loaded) return;
         updateNearestCctvs();
-        if (!document.body.classList.contains('world-tour-active')) renderVideoGrid();
-    });
+        if (!document.body.classList.contains('world-tour-active')) refreshVideoGridIfSelectionChanged();
+    }));
 
-    loadCanaryStatus().then((loaded) => {
+    enqueueDeferredLoad('canary', 'canary', () => loadCanaryStatus().then((loaded) => {
         if (!loaded) return;
         updateNearestCctvs();
         renderServiceStatusBanner();
         refreshVisiblePanelHealth();
         renderMapMarkers();
-    });
+    }));
 
-    loadZ3Cache().then(() => {
+    enqueueDeferredLoad('z3', 'z3', () => loadZ3Cache().then(() => {
         updateNearestCctvs();
         renderServiceStatusBanner();
         refreshVisiblePanelHealth();
         renderMapMarkers();
         updateHighwayMenuAvailability();
+    }));
+
+    runDeferredLoads();
+}
+
+/** Re-render the grid only when the ranking actually changed (keeps streams alive). */
+function refreshVideoGridIfSelectionChanged() {
+    const panels = Array.from(document.querySelectorAll('.video-panel'));
+    const changed = panels.some((panel, index) => {
+        const target = state.nearestCctvs[index];
+        return target && panel.dataset.cctvId !== target.id;
     });
-});
+    if (changed) renderVideoGrid();
+}
+
+function whenFirstVideoFrameOrDelay(maxWaitMs = 2500) {
+    return new Promise(resolve => {
+        const started = performance.now();
+        let settled = false;
+        const finish = () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+        };
+        const poll = () => {
+            if (settled) return;
+            const playing = Array.from(document.querySelectorAll('video'))
+                .some(video => video.readyState >= 2 && video.videoWidth > 0);
+            if (playing || document.querySelectorAll('iframe').length > 0
+                || performance.now() - started > maxWaitMs) {
+                return finish();
+            }
+            setTimeout(poll, 150);
+        };
+        poll();
+    });
+}
+
+async function runDeferredLoads() {
+    await whenFirstVideoFrameOrDelay();
+    for (const task of _deferredLoadQueue) {
+        try {
+            await task.fn();
+        } catch (error) {
+            console.warn(`[defer] ${task.label} failed:`, error && (error.message || error));
+        }
+        await new Promise(resolve => setTimeout(resolve, 700));
+    }
+}
 
 // === Data Loading ===
+// First screen data path:
+//   1. data/boot.json         — every camera's name/coords/status (~350KB gzip)
+//   2. data/urls/<cell>.json  — stream URLs for the cameras about to play (1-7KB)
+//   3. data/cctv_core.json    — full catalogue, only as a fallback (2MB gzip)
+// Everything else (status, extended, quality, canary, z3) loads after the first
+// frame so it never competes with the video streams for bandwidth.
 async function loadCctvData() {
+    // 1) Compact boot index. Enough to rank nearby cameras and paint the grid.
     try {
-        const cacheBucket = Math.floor(Date.now() / CCTV_DATA_BUCKET_MS);
-        let response = await fetch(`data/cctv_core.json?v=${APP_BUILD_VERSION}&t=${cacheBucket}`);
-        if (!response.ok) {
-            console.warn(`[CCTV] data/cctv_core.json returned ${response.status}, attempting fallback to cctv_data.json`);
-            response = await fetch(`cctv_data.json?v=${APP_BUILD_VERSION}&t=${cacheBucket}`);
-        }
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-        }
-        const rawData = await response.json();
+        const boot = await fetchJsonWithRetry(`${BOOT_INDEX_URL}?v=${APP_BUILD_VERSION}`, BOOT_INDEX_TIMEOUT_MS, 2, { cache: 'default' });
+        const decoded = decodeBootIndex(boot);
+        if (!decoded.length) throw new Error('boot index contained no rows');
+        state.cctvData = decoded
+            .filter(cctv => !shouldExcludeCctv(cctv))
+            .map(normalizeCctvPresentation);
+        buildGeoIndex(state.cctvData);
+        state.bootIndexLoaded = true;
+        console.log(`Loaded ${state.cctvData.length} core CCTV entries from boot index.`);
+        return;
+    } catch (error) {
+        console.warn('[CCTV] boot index unavailable, falling back to the full catalogue:', error.message || error);
+    }
+
+    // 2) Legacy full catalogue (also gives every camera its stream URL).
+    try {
+        const response = await fetchJsonWithRetry(`data/cctv_core.json?v=${APP_BUILD_VERSION}`, CORE_DATA_TIMEOUT_MS, 1, { cache: 'default' });
+        const rawData = response;
         if (!Array.isArray(rawData) || rawData.length === 0) {
             throw new Error('Received empty or invalid CCTV dataset');
         }
@@ -792,17 +903,243 @@ async function loadCctvData() {
             .filter(cctv => !shouldExcludeCctv(cctv))
             .map(normalizeCctvPresentation);
         buildGeoIndex(state.cctvData);
+        state.urlIndexComplete = true;
         console.log(`Loaded ${state.cctvData.length} core CCTV entries.`, rawData.length !== state.cctvData.length ? `(excluded ${rawData.length - state.cctvData.length})` : '');
-        
+
         // Lazy load extended data in background
-        loadCctvExtendedData(cacheBucket);
+        scheduleCctvExtendedLoad();
     } catch (error) {
         console.error('Failed to load CCTV data:', error);
         state.cctvData = [];
         state.cctvById = new Map();
         state.geoIndex = new Map();
+        showCctvDataError();
     }
 }
+
+function decodeBootIndex(boot) {
+    if (!boot || !Array.isArray(boot.rows)) throw new Error('invalid boot index payload');
+    const sources = Array.isArray(boot.sources) ? boot.sources : [];
+    const statuses = Array.isArray(boot.statuses) ? boot.statuses : [];
+    const out = [];
+    for (const row of boot.rows) {
+        if (!Array.isArray(row) || !row[0]) continue;
+        const lat = Number(row[2]);
+        const lng = Number(row[3]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        const statusIdx = Number.isInteger(row[6]) ? row[6] : -1;
+        out.push({
+            id: row[0],
+            name: row[1] || '',
+            lat,
+            lng,
+            source: sources[Number.isInteger(row[4]) ? row[4] : -1] || '',
+            original_id: row[5] || row[0],
+            status: statuses[statusIdx] || '',
+            health_reason: row[7] || '',
+            // ~980 catalogue cameras have no stream URL at all; skip probing them.
+            _noUrl: row[8] === 0,
+            _boot: true
+        });
+    }
+    return out;
+}
+
+function cctvHasUrl(cctv) {
+    return Boolean(cctv && (cctv.directUrl || cctv.url));
+}
+
+/**
+ * Kick off a URL fetch for a camera that still has none and call `onReady`
+ * afterwards. Returns true when a retry was scheduled (so the caller stops).
+ */
+function retryWithCameraUrl(cctv, onReady, limit = 2) {
+    if (!cctv) return false;
+    if (cctv._noUrl) return false;
+    const attempts = Number(cctv._urlAttempts || 0);
+    if (attempts >= limit) return false;
+    cctv._urlAttempts = attempts + 1;
+    ensureUrlsFor([cctv]).then(() => {
+        if (cctvHasUrl(cctv)) onReady();
+    }).catch(() => {});
+    return true;
+}
+
+/** Re-attach the player that is showing this camera once its URL arrived. */
+function refreshCameraPlayer(cctv) {
+    if (!cctv) return;
+    const panel = Array.from(document.querySelectorAll('.video-panel'))
+        .find(node => node.dataset.activeCctvId === cctv.id || node.dataset.cctvId === cctv.id);
+    if (panel) {
+        const index = Number(panel.dataset.cctvIndex || 0);
+        attachStreamToPanel(panel, cctv, Number.isFinite(index) ? index : 0);
+        return;
+    }
+    if (state.activeCctvId === cctv.id) openVideoLayer(cctv);
+}
+
+function cctvUrlShardKey(lat, lng) {
+    return `${Math.floor(lat / BOOT_INDEX_CELL)}_${Math.floor(lng / BOOT_INDEX_CELL)}`;
+}
+
+const _urlShardCache = new Map();
+let _urlShardsUnavailable = false;
+let _urlShardNotFoundCount = 0;
+const URL_SHARD_NOT_FOUND_LIMIT = 3;
+
+/** Load one 0.08° URL shard and attach the URLs to the matching cameras. */
+function loadUrlShard(key) {
+    if (_urlShardCache.has(key)) return _urlShardCache.get(key);
+    const requestUrl = `${URL_SHARD_DIR}${key}.json?v=${APP_BUILD_VERSION}`;
+    const task = (async () => {
+        let lastError = null;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            try {
+                const rows = await fetchJsonWithTimeout(requestUrl, URL_SHARD_TIMEOUT_MS, { cache: 'default' });
+                if (!Array.isArray(rows)) throw new Error('invalid url shard');
+                let applied = 0;
+                rows.forEach(row => {
+                    if (!Array.isArray(row) || !row[0]) return;
+                    const cctv = state.cctvById.get(row[0]);
+                    if (!cctv) return;
+                    if (row[1]) cctv.url = row[1];
+                    if (row[2]) cctv.directUrl = row[2];
+                    applied += 1;
+                });
+                return applied;
+            } catch (error) {
+                lastError = error;
+                if (/\b404\b/.test(String(error && error.message))) {
+                    // A single missing shard can simply mean this tile has no
+                    // playable cameras. Only treat the whole layout as absent
+                    // (older deploy without data/urls/) after several misses.
+                    _urlShardNotFoundCount += 1;
+                    if (_urlShardNotFoundCount >= URL_SHARD_NOT_FOUND_LIMIT) _urlShardsUnavailable = true;
+                    break;
+                }
+                if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 350));
+            }
+        }
+        _urlShardCache.delete(key);
+        console.debug('[CCTV] url shard unavailable:', key, lastError && (lastError.message || lastError));
+        return 0;
+    })();
+    _urlShardCache.set(key, task);
+    return task;
+}
+
+let _coreUrlsPromise = null;
+
+/** Fallback: pull the full catalogue once and give every camera its URL back. */
+function loadCoreUrlsFallback() {
+    if (state.urlIndexComplete) return Promise.resolve();
+    if (_coreUrlsPromise) return _coreUrlsPromise;
+    _coreUrlsPromise = (async () => {
+        const raw = await fetchJsonWithTimeout(`data/cctv_core.json?v=${APP_BUILD_VERSION}`, CORE_DATA_TIMEOUT_MS, { cache: 'default' });
+        if (!Array.isArray(raw)) throw new Error('invalid core dataset');
+        let applied = 0;
+        raw.forEach(item => {
+            const cctv = item && state.cctvById.get(item.id);
+            if (!cctv) return;
+            if (item.url) cctv.url = item.url;
+            if (item.directUrl) cctv.directUrl = item.directUrl;
+            applied += 1;
+        });
+        state.urlIndexComplete = true;
+        console.log(`[CCTV] full catalogue merged for ${applied} cameras (URL fallback).`);
+    })().catch(error => {
+        console.warn('[CCTV] core URL fallback failed:', error && (error.message || error));
+        _coreUrlsPromise = null;
+    });
+    return _coreUrlsPromise;
+}
+
+/**
+ * Make sure every given camera has its stream URL before a player is built.
+ * One or two tiny shard requests in the common case.
+ */
+async function ensureUrlsFor(cctvs) {
+    const targets = (Array.isArray(cctvs) ? cctvs : [cctvs]).filter(Boolean);
+    const pending = targets.filter(cctv => !cctvHasUrl(cctv) && !cctv._noUrl);
+    if (!pending.length || state.urlIndexComplete) return;
+
+    const keys = new Set();
+    pending.forEach(cctv => {
+        if (Number.isFinite(cctv.lat) && Number.isFinite(cctv.lng)) {
+            keys.add(cctvUrlShardKey(cctv.lat, cctv.lng));
+        }
+    });
+    if (keys.size && !_urlShardsUnavailable) {
+        await Promise.all([...keys].map(key => loadUrlShard(key)));
+    }
+
+    const still = pending.filter(cctv => !cctvHasUrl(cctv));
+    if (still.length && !state.urlIndexComplete) {
+        console.warn(`[CCTV] ${still.length} camera(s) still without a URL; loading the full catalogue.`);
+        await loadCoreUrlsFallback();
+    }
+}
+
+function withTimeout(promise, timeoutMs, fallback = undefined) {
+    return Promise.race([
+        Promise.resolve(promise).catch(() => fallback),
+        new Promise(resolve => setTimeout(() => resolve(fallback), timeoutMs))
+    ]);
+}
+
+async function fetchJsonWithRetry(url, timeoutMs, attempts = 2, fetchOptions = {}) {
+    let lastError = null;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+        try {
+            return await fetchJsonWithTimeout(url, timeoutMs, fetchOptions);
+        } catch (error) {
+            lastError = error;
+            if (attempt < attempts - 1) await new Promise(resolve => setTimeout(resolve, 450 * (attempt + 1)));
+        }
+    }
+    throw lastError;
+}
+
+function showCctvDataError() {
+    const grid = document.getElementById('video-grid');
+    if (grid) {
+        grid.querySelectorAll('.video-placeholder').forEach(placeholder => {
+            placeholder.textContent = '카메라 목록을 불러오지 못했습니다';
+        });
+    }
+    let banner = document.getElementById('cctv-data-error');
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'cctv-data-error';
+        banner.className = 'cctv-data-error';
+        document.body.appendChild(banner);
+    }
+    banner.innerHTML = `
+        <span>카메라 목록을 불러오지 못했습니다. 네트워크 상태를 확인해 주세요.</span>
+        <button type="button" id="cctv-data-retry">다시 시도</button>
+    `;
+    banner.classList.add('active');
+    const retry = document.getElementById('cctv-data-retry');
+    if (retry) retry.addEventListener('click', retryCctvDataLoad);
+}
+
+function hideCctvDataError() {
+    const banner = document.getElementById('cctv-data-error');
+    if (banner) banner.classList.remove('active');
+}
+
+async function retryCctvDataLoad() {
+    hideCctvDataError();
+    await loadCctvData();
+    if (!state.cctvData.length) return;
+    updateNearestCctvs();
+    restoreInitialCams();
+    await ensureUrlsFor(state.nearestCctvs.slice(0, 16));
+    updateNearestCctvs();
+    renderVideoGrid();
+    renderMapMarkers();
+}
+window.retryCctvDataLoad = retryCctvDataLoad;
 
 function normalizeCctvPresentation(cctv) {
     const item = { ...cctv };
@@ -842,12 +1179,14 @@ async function loadHealthStatus() {
     const cacheBucket = Math.floor(Date.now() / HEALTH_STATUS_BUCKET_MS);
     const urls = [
         LIVE_HEALTH_STATUS_URL ? `${LIVE_HEALTH_STATUS_URL}?v=${APP_BUILD_VERSION}&t=${cacheBucket}` : null,
+        // Slim snapshot (no 22k-entry camera_checks map) built at deploy time.
+        `data/status_boot.json?v=${APP_BUILD_VERSION}`,
         `data/status.json?v=${APP_BUILD_VERSION}&t=${cacheBucket}`
     ].filter(Boolean);
 
     for (const url of urls) {
         try {
-            const snapshot = await fetchJsonWithTimeout(url, 2200);
+            const snapshot = await fetchJsonWithTimeout(url, HEALTH_STATUS_TIMEOUT_MS);
             state.healthSnapshot = snapshot;
             state.healthSnapshotStale = isStaleHealthTimestamp(snapshot.last_updated, HEALTH_STALE_MS);
             state.regionHealth = state.healthSnapshotStale ? {} : (state.healthSnapshot.regions || {});
@@ -855,7 +1194,7 @@ async function loadHealthStatus() {
             if (state.healthSnapshotStale) {
                 console.warn('Using stale health status snapshot:', snapshot.last_updated);
             }
-            return;
+            return true;
         } catch (error) {
             console.debug('[Health] Status load skipped:', url, error.message || error);
             if (url.includes(ORACLE_CANDIDATES[_activeOracleIndex])) {
@@ -869,15 +1208,17 @@ async function loadHealthStatus() {
     state.regionHealth = {};
     state.cameraFailures = new Map();
     state.healthSnapshotStale = false;
+    return false;
 }
 
-async function fetchJsonWithTimeout(url, timeoutMs) {
+async function fetchJsonWithTimeout(url, timeoutMs, fetchOptions = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
         const response = await fetch(url, {
             cache: 'no-store',
+            ...fetchOptions,
             signal: controller.signal
         });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -1421,7 +1762,16 @@ function switchMode(mode) {
     // Map Initialization (Lazy)
     const hasKakaoMaps = Boolean(window.kakao?.maps);
     if (mode === 'map' && !hasKakaoMaps) {
-        console.warn('[Map] Kakao Maps SDK is not available; skipping domestic map initialization.');
+        // The Kakao SDK is loaded async (it used to block first paint). Wait for
+        // it instead of giving up, then initialise the map once it is ready.
+        console.warn('[Map] Kakao Maps SDK not ready yet; waiting for it.');
+        waitForKakaoSdk().then(ready => {
+            if (!ready) {
+                console.warn('[Map] Kakao Maps SDK is unavailable; skipping domestic map initialization.');
+                return;
+            }
+            if (state.mode === 'map' && !state.mapInitialized) initMap();
+        });
     } else if (mode === 'map' && !state.mapInitialized) {
         initMap();
     } else if (mode === 'map' && map) {
@@ -2096,10 +2446,23 @@ function shouldExcludeCctv(cctv) {
     if (!cctv) return true;
 
     const url = cctv.directUrl || cctv.url || '';
-    const videoId = getYouTubeVideoId(url);
+    // The boot index ships without stream URLs, so fall back to the camera id for
+    // YouTube-backed cameras (GIGAEYES_<videoId> / YT_CUSTOM_<videoId>).
+    const videoId = url ? getYouTubeVideoId(url) : getYouTubeVideoIdFromCctvId(cctv);
     if (videoId && BLOCKED_YOUTUBE_VIDEO_IDS.has(videoId)) return true;
 
     return false;
+}
+
+function getYouTubeVideoIdFromCctvId(cctv) {
+    const source = String(cctv && cctv.source || '').toUpperCase();
+    if (!/YOUTUBE|GIGAEYES|YT_CUSTOM/.test(source)) return '';
+    const raw = String(cctv.original_id || cctv.id || '');
+    // GIGAEYES_16Z1AnS4nvs -> 16Z1AnS4nvs (YouTube ids are 11 characters)
+    const tail = raw.includes('_') ? raw.slice(raw.lastIndexOf('_') + 1) : raw;
+    if (/^[A-Za-z0-9_-]{11}$/.test(tail)) return tail;
+    const match = raw.match(/(?:^|_)([A-Za-z0-9_-]{11})$/);
+    return match ? match[1] : '';
 }
 
 function normalizeDaejeonStreamId(rawId) {
@@ -2426,6 +2789,10 @@ const CctvPlayabilityEngine = {
         if (typeof isUnsupportedBrowserStream === 'function' && isUnsupportedBrowserStream(cctv)) {
             return false;
         }
+
+        // Cameras the catalogue ships without any stream URL can never play; the
+        // boot index marks them so they are ranked after playable candidates.
+        if (cctv._noUrl) return false;
 
         return true;
     }
@@ -4923,8 +5290,13 @@ function renderVideoGrid() {
             const delay = index * 120; // Start all four feeds quickly without a request burst.
             // Warm the verified fallback while the primary feed is loading.
             prepareManualRetryFallback(panel, cctv);
-            panel._loadingTimer = setTimeout(() => {
+            panel._loadingTimer = setTimeout(async () => {
                 panel._loadingTimer = null;
+                // The boot index ships without stream URLs; pull this camera's
+                // 0.08° URL shard (1-7KB) before building the player.
+                if (!cctvHasUrl(cctv)) {
+                    await withTimeout(ensureUrlsFor([cctv]), 2500);
+                }
                 if (state.videoGridRenderToken !== renderToken) return;
                 // Create and insert video element
                 const video = createVideoElement(cctv);
@@ -5283,6 +5655,43 @@ async function prepareVerifiedManualRetryFallback(panel, sourceCctv) {
     }
 }
 
+/**
+ * Run the standby-fallback probe after the panel's own stream has produced a
+ * frame (or after 4s). The probe walks up to 14 candidate playlists; running it
+ * during stream open used to compete with the first frame on mobile networks.
+ */
+function scheduleStandbyProbe(panel, sourceCctv) {
+    const run = () => prepareVerifiedManualRetryFallback(panel, sourceCctv).catch(error => {
+        console.warn('[standby] verified fallback probe failed:', error);
+    });
+    const video = panel.querySelector('video');
+    if (video && video.readyState >= 2 && video.videoWidth > 0) {
+        run();
+        return;
+    }
+    let started = false;
+    let timer = null;
+    function cleanup() {
+        if (timer) clearTimeout(timer);
+        timer = null;
+        if (video) {
+            video.removeEventListener('loadeddata', startOnce);
+            video.removeEventListener('playing', startOnce);
+        }
+    }
+    function startOnce() {
+        if (started) return;
+        started = true;
+        cleanup();
+        if (panel.isConnected) run();
+    }
+    if (video) {
+        video.addEventListener('loadeddata', startOnce);
+        video.addEventListener('playing', startOnce);
+    }
+    timer = setTimeout(startOnce, 4000);
+}
+
 function prepareManualRetryFallback(panel, sourceCctv) {
     if (!panel || !sourceCctv) return null;
     const reservedKeys = getManualRetryReservedKeys(panel);
@@ -5300,9 +5709,17 @@ function prepareManualRetryFallback(panel, sourceCctv) {
     if (fallback) {
         panel.dataset.preparedRetryFallbackId = fallback.id;
         panel.dataset.retrySourceId = sourceCctv.id;
-        prepareVerifiedManualRetryFallback(panel, sourceCctv).catch(error => {
-            console.warn('[standby] verified fallback probe failed:', error);
-        });
+        // The boot index has no stream URLs yet; the standby probe needs one.
+        if (!cctvHasUrl(fallback) && panel._standbyUrlRequest !== fallback.id) {
+            panel._standbyUrlRequest = fallback.id;
+            ensureUrlsFor([fallback]).then(() => {
+                if (panel.isConnected && panel.dataset.retrySourceId === sourceCctv.id) {
+                    scheduleStandbyProbe(panel, sourceCctv);
+                }
+            }).catch(() => {});
+            return fallback;
+        }
+        scheduleStandbyProbe(panel, sourceCctv);
     } else {
         delete panel.dataset.preparedRetryFallbackId;
         delete panel.dataset.retrySourceId;
@@ -5522,6 +5939,13 @@ function initPanelControls() {
 function attachStreamToPanel(panel, cctv, cctvIndex) {
     resetPanelRetryState(panel);
 
+    // Swapping to a camera from another tile: make sure its URL is present.
+    if (cctv && !cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => {
+        if (panel && panel.isConnected) attachStreamToPanel(panel, cctv, cctvIndex);
+    })) {
+        return;
+    }
+
     // Use Wrapper
     let wrapper = panel.querySelector('.video-content-wrapper');
     if (!wrapper) {
@@ -5574,6 +5998,20 @@ function togglePanelExpand(panel) {
 }
 
 function createVideoElement(cctv, sourceIndex = 0) {
+    if (sourceIndex === 0 && cctv && !cctvHasUrl(cctv) && cctv._noUrl) {
+        return createErrorPlaceholder({
+            message: '이 카메라에는 실시간 영상 주소가 없습니다',
+            detail: '다른 카메라를 선택해 주세요.',
+            cctv
+        });
+    }
+    if (sourceIndex === 0 && cctv && !cctvHasUrl(cctv) && cctv._urlAttempts === undefined && retryWithCameraUrl(cctv, () => refreshCameraPlayer(cctv))) {
+        return createErrorPlaceholder({
+            message: '영상 주소를 준비하고 있습니다',
+            detail: '잠시 후 자동으로 다시 연결합니다.',
+            cctv
+        });
+    }
     if (sourceIndex === 0 && isUnsupportedBrowserStream(cctv)) {
         const next = findAnotherNearbyCctv(cctv);
         if (next && next.id !== cctv.id) {
@@ -7075,6 +7513,22 @@ function cleanupDomesticVideoGrid() {
 }
 
 // === Map ===
+/** Resolve once the async-loaded Kakao Maps SDK is usable. */
+function waitForKakaoSdk(timeoutMs = 12000) {
+    if (window.kakao?.maps) return Promise.resolve(true);
+    if (window.__cctvKakaoWait) return window.__cctvKakaoWait;
+    window.__cctvKakaoWait = new Promise(resolve => {
+        const started = Date.now();
+        const poll = () => {
+            if (window.kakao?.maps) return resolve(true);
+            if (Date.now() - started > timeoutMs) return resolve(false);
+            setTimeout(poll, 120);
+        };
+        poll();
+    });
+    return window.__cctvKakaoWait;
+}
+
 function initMap() {
     if (state.mapInitialized) return;
 
@@ -8727,6 +9181,10 @@ function getCloudLabel(cloudCover) {
 
 // === Video Layer ===
 function openVideoLayer(cctv) {
+    if (!cctv) return;
+    if (!cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => openVideoLayer(cctv))) {
+        return;
+    }
     if (isKnownUnavailableCamera(cctv)) {
         const fallback = state.nearestCctvs.find(candidate => candidate
             && candidate.id !== cctv.id

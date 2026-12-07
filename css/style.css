@@ -6113,3 +6113,45 @@ body.map-moving *::after {
     border-color: rgba(255, 255, 255, 0.2);
     background: rgba(51, 65, 85, 0.9);
 }
+
+/* Data load failure banner (boot index unreachable). */
+.cctv-data-error {
+    position: fixed;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);
+    left: 50%;
+    transform: translateX(-50%) translateY(120px);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.94);
+    border: 1px solid rgba(248, 113, 113, 0.45);
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+    color: #f8fafc;
+    font-size: 13px;
+    z-index: 2100;
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+.cctv-data-error.active {
+    transform: translateX(-50%) translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+}
+.cctv-data-error button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    background: #ef4444;
+    color: #fff;
+    border: none;
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-weight: 700;
+    cursor: pointer;
+}
