@@ -257,6 +257,13 @@
       }
     });
     s.addEventListener('change', sync);
+    // 코드에서 select.value / selectedIndex 를 직접 바꿔도 버튼 라벨이 따라가게 한다.
+    try {
+      var vd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+      var sd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
+      if (vd) Object.defineProperty(s, 'value', { configurable: true, get: function () { return vd.get.call(this); }, set: function (v) { vd.set.call(this, v); sync(); } });
+      if (sd) Object.defineProperty(s, 'selectedIndex', { configurable: true, get: function () { return sd.get.call(this); }, set: function (v) { sd.set.call(this, v); sync(); } });
+    } catch (e) {}
     var mo = new MutationObserver(function () { sync(); });
     mo.observe(s, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-label'] });
     window.addEventListener('resize', fit);
