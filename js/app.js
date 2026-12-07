@@ -670,7 +670,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.body.classList.add('is-mobile');
     }
 
-    await loadCctvData();
+    // Nothing below needs the catalogue, so the shell becomes interactive
+    // straight away and the data request runs while the user can already type,
+    // open the menu, or switch views.
     restoreInitialViewState();
     restoreQualityPreferences();
     hydrateStoredPlaybackHealth();
@@ -683,6 +685,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // initCompareModeButton(); // 전국 주요 도시 라이브 entry point removed per request
 
     // Initial State
+    await loadCctvData();
+    // Re-apply the URL state now that camera ids resolve (deep links such as
+    // ?cctv=<id> need the catalogue to find their coordinates).
+    restoreInitialViewState();
     updateNearestCctvs();
     restoreInitialCams();
     // Only the cameras about to be shown need their stream URL: one or two
@@ -876,7 +882,7 @@ async function runDeferredLoads() {
 async function loadCctvData() {
     // 1) Compact boot index. Enough to rank nearby cameras and paint the grid.
     try {
-        const boot = await fetchJsonWithTimeout(`${BOOT_INDEX_URL}?v=${APP_BUILD_VERSION}`, BOOT_INDEX_TIMEOUT_MS, { cache: 'default' });
+        const boot = await fetchJsonWithStallGuard(`${BOOT_INDEX_URL}?v=${APP_BUILD_VERSION}`, { idleMs: 8000, hardMs: 60000 });
         const decoded = decodeBootIndex(boot);
         if (!decoded.length) throw new Error('boot index contained no rows');
         state.cctvData = decoded
@@ -903,7 +909,7 @@ async function loadCctvData() {
 
     // 2) Legacy full catalogue (also gives every camera its stream URL).
     try {
-        const response = await fetchJsonWithRetry(`data/cctv_core.json?v=${APP_BUILD_VERSION}`, CORE_DATA_TIMEOUT_MS, 1, { cache: 'default' });
+        const response = await fetchJsonWithStallGuard(`data/cctv_core.json?v=${APP_BUILD_VERSION}`, { idleMs: 8000, hardMs: 90000 });
         const rawData = response;
         if (!Array.isArray(rawData) || rawData.length === 0) {
             throw new Error('Received empty or invalid CCTV dataset');
@@ -1006,7 +1012,7 @@ function loadUrlShard(key) {
         let lastError = null;
         for (let attempt = 0; attempt < 2; attempt += 1) {
             try {
-                const rows = await fetchJsonWithTimeout(requestUrl, URL_SHARD_TIMEOUT_MS, { cache: 'default' });
+                const rows = await fetchJsonWithStallGuard(requestUrl, { idleMs: 6000, hardMs: 20000 });
                 if (!Array.isArray(rows)) throw new Error('invalid url shard');
                 let applied = 0;
                 rows.forEach(row => {
@@ -1046,7 +1052,7 @@ function loadCoreUrlsFallback() {
     if (state.urlIndexComplete) return Promise.resolve();
     if (_coreUrlsPromise) return _coreUrlsPromise;
     _coreUrlsPromise = (async () => {
-        const raw = await fetchJsonWithTimeout(`data/cctv_core.json?v=${APP_BUILD_VERSION}`, CORE_DATA_TIMEOUT_MS, { cache: 'default' });
+        const raw = await fetchJsonWithStallGuard(`data/cctv_core.json?v=${APP_BUILD_VERSION}`, { idleMs: 8000, hardMs: 90000 });
         if (!Array.isArray(raw)) throw new Error('invalid core dataset');
         let applied = 0;
         raw.forEach(item => {
@@ -1088,6 +1094,47 @@ async function ensureUrlsFor(cctvs) {
     if (still.length && !state.urlIndexComplete) {
         console.warn(`[CCTV] ${still.length} camera(s) still without a URL; loading the full catalogue.`);
         await loadCoreUrlsFallback();
+    }
+}
+
+/**
+ * Fetch JSON while distinguishing "slow but working" from "dead".
+ *
+ * A fixed timeout aborted a 363KB boot index on a 50KB/s mobile link even
+ * though bytes were still arriving. This aborts only when the stream stalls
+ * (no chunk for `idleMs`) or exceeds a generous hard cap, so a slow connection
+ * still completes in one request instead of restarting.
+ */
+async function fetchJsonWithStallGuard(url, options = {}) {
+    const { idleMs = 8000, hardMs = 45000, cache = 'default' } = options;
+    const controller = new AbortController();
+    let idleTimer = null;
+    const armIdle = () => {
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => controller.abort(), idleMs);
+    };
+    const hardTimer = setTimeout(() => controller.abort(), hardMs);
+    armIdle();
+    try {
+        const response = await fetch(url, { cache, signal: controller.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (!response.body || typeof response.body.getReader !== 'function') {
+            return await response.json();
+        }
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let text = '';
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            armIdle();
+            text += decoder.decode(value, { stream: true });
+        }
+        text += decoder.decode();
+        return JSON.parse(text);
+    } finally {
+        clearTimeout(hardTimer);
+        if (idleTimer) clearTimeout(idleTimer);
     }
 }
 
@@ -1164,7 +1211,7 @@ function scheduleBootRetry() {
     setTimeout(async () => {
         if (state.bootIndexLoaded) return;
         try {
-            const boot = await fetchJsonWithTimeout(`${BOOT_INDEX_URL}?v=${APP_BUILD_VERSION}`, BOOT_INDEX_TIMEOUT_MS, { cache: 'default' });
+            const boot = await fetchJsonWithStallGuard(`${BOOT_INDEX_URL}?v=${APP_BUILD_VERSION}`, { idleMs: 8000, hardMs: 60000 });
             const decoded = decodeBootIndex(boot);
             if (!decoded.length) throw new Error('boot index contained no rows');
             state.cctvData = decoded.filter(cctv => !shouldExcludeCctv(cctv)).map(normalizeCctvPresentation);
