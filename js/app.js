@@ -10601,8 +10601,14 @@ async function showHighwayRouteOnMap(routeName) {
     state.markers.forEach(marker => { try { marker.setMap(null); } catch (_) {} });
 
     const facilityPoints = points.filter(point => isHighwayFacilityPoint(point.cctv));
-    const markerSource = facilityPoints.length >= 6 ? facilityPoints : points;
-    const markerPoints = markerSource.slice(0, 70);
+    const facilitySource = facilityPoints.length >= 6 ? facilityPoints : points;
+    const seenPointNames = new Set();
+    const markerPoints = facilitySource.filter(point => {
+        const name = getHighwayCctvInfo(point.cctv)?.point || point.cctv.name || '';
+        if (seenPointNames.has(name)) return false;
+        seenPointNames.add(name);
+        return true;
+    }).slice(0, 70);
     markerPoints.forEach(point => {
         const traffic = getHighwayTrafficForCctv(point.cctv);
         const marker = new kakao.maps.Marker({
