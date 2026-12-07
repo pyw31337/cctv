@@ -29,9 +29,9 @@ const HEALTH_STATUS_BUCKET_MS = 5 * 60 * 1000;
 const BOOT_INDEX_URL = RUNTIME_CONFIG.bootIndexUrl || 'data/boot.json';
 const URL_SHARD_DIR = RUNTIME_CONFIG.urlShardDir || 'data/urls/';
 const BOOT_INDEX_CELL = 0.08; // must match GEO_CELL_SIZE and build_boot_index.py
-const BOOT_INDEX_TIMEOUT_MS = 7000;
-const URL_SHARD_TIMEOUT_MS = 7000;
-const CORE_DATA_TIMEOUT_MS = 12000;
+const BOOT_INDEX_TIMEOUT_MS = 15000;
+const URL_SHARD_TIMEOUT_MS = 8000;
+const CORE_DATA_TIMEOUT_MS = 20000;
 const HEALTH_STATUS_TIMEOUT_MS = 4000;
 const HEALTH_STALE_MS = 2 * 60 * 60 * 1000;
 const QUALITY_SUMMARY_STALE_MS = 2 * 60 * 60 * 1000;
@@ -876,7 +876,7 @@ async function runDeferredLoads() {
 async function loadCctvData() {
     // 1) Compact boot index. Enough to rank nearby cameras and paint the grid.
     try {
-        const boot = await fetchJsonWithRetry(`${BOOT_INDEX_URL}?v=${APP_BUILD_VERSION}`, BOOT_INDEX_TIMEOUT_MS, 2, { cache: 'default' });
+        const boot = await fetchJsonWithTimeout(`${BOOT_INDEX_URL}?v=${APP_BUILD_VERSION}`, BOOT_INDEX_TIMEOUT_MS, { cache: 'default' });
         const decoded = decodeBootIndex(boot);
         if (!decoded.length) throw new Error('boot index contained no rows');
         state.cctvData = decoded
@@ -884,10 +884,21 @@ async function loadCctvData() {
             .map(normalizeCctvPresentation);
         buildGeoIndex(state.cctvData);
         state.bootIndexLoaded = true;
+        state.bootIndexRetry = 0;
+        hideCctvDataError();
         console.log(`Loaded ${state.cctvData.length} core CCTV entries from boot index.`);
         return;
     } catch (error) {
-        console.warn('[CCTV] boot index unavailable, falling back to the full catalogue:', error.message || error);
+        const message = String(error && (error.message || error));
+        console.warn('[CCTV] boot index unavailable:', message);
+        // 404 = this deployment has no data/boot.json at all (older layout), so
+        // the full catalogue is the only source. Any other failure (slow link,
+        // timeout) must NOT pull the 2MB catalogue — retry the small one instead.
+        if (!/\b404\b/.test(message)) {
+            showCctvDataError();
+            scheduleBootRetry();
+            return;
+        }
     }
 
     // 2) Legacy full catalogue (also gives every camera its stream URL).
@@ -1140,6 +1151,36 @@ async function retryCctvDataLoad() {
     renderMapMarkers();
 }
 window.retryCctvDataLoad = retryCctvDataLoad;
+
+/**
+ * Slow or flaky network: keep retrying the small boot index in the background
+ * (3s, 8s, 20s) instead of falling back to the 2MB catalogue.
+ */
+function scheduleBootRetry() {
+    const attempt = Number(state.bootIndexRetry || 0);
+    if (attempt >= 3) return;
+    state.bootIndexRetry = attempt + 1;
+    const delayMs = [3000, 8000, 20000][attempt] || 20000;
+    setTimeout(async () => {
+        if (state.bootIndexLoaded) return;
+        try {
+            const boot = await fetchJsonWithTimeout(`${BOOT_INDEX_URL}?v=${APP_BUILD_VERSION}`, BOOT_INDEX_TIMEOUT_MS, { cache: 'default' });
+            const decoded = decodeBootIndex(boot);
+            if (!decoded.length) throw new Error('boot index contained no rows');
+            state.cctvData = decoded.filter(cctv => !shouldExcludeCctv(cctv)).map(normalizeCctvPresentation);
+            buildGeoIndex(state.cctvData);
+            state.bootIndexLoaded = true;
+            state.bootIndexRetry = 0;
+            hideCctvDataError();
+            console.log(`[retry] boot index loaded: ${state.cctvData.length} cameras.`);
+            updateNearestCctvs();
+            renderVideoGrid();
+            renderMapMarkers();
+        } catch (error) {
+            scheduleBootRetry();
+        }
+    }, delayMs);
+}
 
 function normalizeCctvPresentation(cctv) {
     const item = { ...cctv };
