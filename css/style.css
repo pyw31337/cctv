@@ -2256,6 +2256,7 @@ body.world-tour-active #pwa-install-prompt {
     border-radius: 0;
     background: #020617;
     min-height: 420px;
+    touch-action: manipulation;
     box-shadow: 0 22px 70px rgba(0, 0, 0, 0.36);
     --world-tour-frame-height: 0px;
     --world-tour-pan-x: 0px;
@@ -2284,8 +2285,11 @@ body.world-tour-active #pwa-install-prompt {
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
-    object-position: var(--world-tour-object-position);
+    /* cover-crop hid part of the frame and forced drag-to-pan, which stole
+     * taps from the native controls. Show the whole frame and keep controls
+     * fully clickable on phone and desktop. */
+    object-fit: contain;
+    object-position: center;
     opacity: 0;
     transition: opacity var(--transition);
 }
@@ -2295,7 +2299,24 @@ body.world-tour-active #pwa-install-prompt {
     touch-action: pan-y;
 }
 
-.world-tour-video.is-pannable iframe {
+/*
+ * A pannable iframe must NOT lose pointer events: the YouTube / provider
+ * player lives inside the iframe, and `pointer-events: none` there makes the
+ * ad "건너뛰기", the big play button and every player control dead on touch
+ * and on tall desktop windows. Only a direct <video> element is pan-cropped;
+ * embed containers are laid out to fit the frame exactly so no crop (and no
+ * pan) is needed.
+ */
+.world-tour-iframe-container iframe {
+    left: 0;
+    width: 100%;
+    height: 100%;
+    transform: none;
+    will-change: auto;
+    pointer-events: auto;
+}
+
+.world-tour-video.is-panning iframe {
     pointer-events: none;
 }
 
@@ -3186,6 +3207,14 @@ body.world-tour-active #pwa-install-prompt {
     color: var(--text-secondary);
     font-size: 12px;
     font-weight: 800;
+}
+
+.world-tour-list-audit-note {
+    display: block;
+    margin-top: 4px;
+    color: rgba(148, 163, 184, 0.86);
+    font-size: 11px;
+    font-weight: 600;
 }
 
 .world-tour-list-results {
@@ -5641,6 +5670,176 @@ body.map-moving *::after {
     padding: 16px 8px;
     font-size: 13px;
     color: var(--text-secondary);
+}
+
+.highway-route-view.is-map-mode {
+    border-color: rgba(56, 189, 248, 0.5);
+    color: #7dd3fc;
+}
+
+/* === 지도보기: 고속도로 노선 루트 카드 / 지점 칩 === */
+.highway-route-map-card {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 103;
+    width: min(330px, calc(100vw - 88px));
+    padding: 15px 16px 14px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 18px;
+    background: rgba(7, 17, 31, 0.9);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 18px 50px rgba(2, 6, 23, 0.55);
+    color: var(--text-primary);
+    pointer-events: auto;
+}
+
+.highway-route-map-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.highway-route-map-card-kicker {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.highway-route-map-card-head strong {
+    font-size: 22px;
+    font-weight: 850;
+    letter-spacing: -0.02em;
+}
+
+.highway-route-map-card-close {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 auto;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.6);
+    color: var(--text-primary);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.highway-route-map-card-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 9px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.highway-route-map-card-traffic {
+    align-self: flex-start;
+    padding: 4px 10px;
+    border-radius: var(--radius-full);
+    font-weight: 750;
+    background: rgba(34, 197, 94, 0.14);
+    color: #86efac;
+}
+.highway-route-map-card-traffic.tone-slow { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
+.highway-route-map-card-traffic.tone-jam { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+
+.highway-route-map-card-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.highway-route-map-card-split {
+    min-height: 34px;
+    padding: 0 14px;
+    border: 1px solid rgba(110, 231, 183, 0.4);
+    border-radius: var(--radius-full);
+    background: rgba(34, 197, 94, 0.12);
+    color: #86efac;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+.highway-route-points {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    /* 하단 검색/메뉴 바(#header, z-index 1002) 위에 올린다. */
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 62px);
+    z-index: 103;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 16px;
+    background: rgba(7, 17, 31, 0.9);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    pointer-events: auto;
+}
+
+.highway-route-points-label {
+    flex: 0 0 auto;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+}
+
+.highway-route-points-rail {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 1px;
+}
+.highway-route-points-rail::-webkit-scrollbar { display: none; }
+
+.highway-route-point-chip {
+    flex: 0 0 auto;
+    min-height: 30px;
+    padding: 0 11px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: var(--radius-full);
+    background: rgba(15, 23, 42, 0.7);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 650;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.highway-route-point-chip.tone-free { border-color: rgba(34, 197, 94, 0.4); }
+.highway-route-point-chip.tone-slow { border-color: rgba(251, 191, 36, 0.45); }
+.highway-route-point-chip.tone-jam { border-color: rgba(239, 68, 68, 0.5); }
+
+@media (max-width: 600px) {
+    .highway-route-map-card {
+        top: 12px;
+        left: 10px;
+        width: min(300px, calc(100vw - 74px));
+        padding: 13px 14px 12px;
+    }
+    .highway-route-map-card-head strong { font-size: 19px; }
+    .highway-route-points {
+        left: 8px;
+        right: 8px;
+        padding: 8px 10px;
+        gap: 8px;
+    }
+    .highway-route-points-label { display: none; }
 }
 
 /* === Auth Lock Screen & Password Management === */

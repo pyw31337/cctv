@@ -555,6 +555,7 @@ const state = {
     canaryStatusStale: false,
     qualityTelemetryQueue: [],
     worldTourCams: null,
+    worldTourAuditNote: '',
     selectedWorldTourId: null,
     worldTourRegion: 'All',
     worldTourViewMode: 'map',
@@ -574,6 +575,9 @@ const state = {
     cctvFavorites: new Set(),
     geoIndex: new Map(),
     markers: [], // Array to store Kakao map markers
+    highwayRouteActive: false,
+    highwayRouteName: null,
+    highwayRouteOverlays: [],
     mapInitialized: false,
     searchMarker: null, // Reference to the red marker
     initialSelectionId: null,
@@ -1393,6 +1397,10 @@ function setupEventListeners() {
 // === Mode Switching ===
 function switchMode(mode) {
     state.mode = mode;
+    // 4분할/일반 지도로 나가면 노선 오버레이는 정리한다.
+    if (mode !== 'map' && state.highwayRouteActive) {
+        clearHighwayRouteView({ restoreMarkers: false });
+    }
 
     // Update Button States
     $$('.segment-btn').forEach(btn => {
@@ -7101,7 +7109,7 @@ function initMap() {
     // default center (most of the viewport is ocean with no tiles).
     const KAKAO_MAX_OUT_LEVEL = 10;
     if (typeof map.setMaxLevel === 'function') {
-        map.setMaxLevel(KAKAO_MAX_OUT_LEVEL);
+        map.setMaxLevel(14);
     }
     state.mapInitialized = true;
 
@@ -7114,8 +7122,12 @@ function initMap() {
         mapMoveTimer = setTimeout(() => {
             mapMoveTimer = null;
             if (map.getLevel() > KAKAO_MAX_OUT_LEVEL) {
-                map.setLevel(KAKAO_MAX_OUT_LEVEL);
-                return;
+                // 노선 보기 중에는 긴 노선이 한 화면에 들어오도록 더 멀리 볼 수 있다.
+                const maxOutLevel = state.highwayRouteActive ? 14 : KAKAO_MAX_OUT_LEVEL;
+                if (map.getLevel() > maxOutLevel) {
+                    map.setLevel(maxOutLevel);
+                    return;
+                }
             }
             const center = map.getCenter();
             state.center = { lat: center.getLat(), lng: center.getLng() };
@@ -7813,6 +7825,11 @@ function initKmaPrecipOverlay() {
 
 function renderMapMarkers() {
     if (!map) return;
+    // 노선 보기 중에는 근처 카메라 마커를 덮어쓰지 않는다(노선 마커만 유지).
+    if (state.highwayRouteActive) {
+        state.markers.forEach(marker => { try { marker.setMap(null); } catch (_) {} });
+        return;
+    }
 
     // Reuse markers from state.markers as a pool
     const pool = state.markers;
@@ -8100,6 +8117,15 @@ function searchWorldTourCamsByQuery(query, limit = 8) {
 
 let worldTourCamsLoadPromise = null;
 
+function isDeepVerifiedWorldTourItem(item) {
+    // The deep (browser-level) audit writes deepPlaybackClass on every camera.
+    // Only entries whose player actually delivered video are exposed; image
+    // feeds, frame-blocked embeds and dead players stay out of the directory.
+    const cls = String(item?.deepPlaybackClass || '').toLowerCase();
+    if (!cls) return true; // not audited yet — keep the legacy behaviour
+    return cls === 'video' || cls === 'video_after_tap';
+}
+
 async function loadWorldTourCams() {
     if (Array.isArray(state.worldTourCams)) return state.worldTourCams;
 
@@ -8110,7 +8136,13 @@ async function loadWorldTourCams() {
             const response = await fetch(WORLD_TOUR_DATA_URL, { cache: 'force-cache' });
             if (!response.ok) throw new Error(`World tour data failed: ${response.status}`);
             const payload = await response.json();
-            state.worldTourCams = (payload.items || [])
+            const rawItems = (payload.items || []);
+            const playableItems = rawItems.filter(isDeepVerifiedWorldTourItem);
+            const hidden = rawItems.length - playableItems.length;
+            if (hidden > 0) {
+                state.worldTourAuditNote = `실시간 재생이 확인된 영상만 표시 · 점검/이미지 ${hidden}개 제외`;
+            }
+            state.worldTourCams = playableItems
                 .filter(item => item && (item.videoId || item.embedUrl || item.playUrl || item.sourceUrl))
                 .filter(item => !(item.snapshotUrl && !item.videoId && !item.embedUrl && !item.playUrl))
                 .filter(item => !isWorldTourRejectedOriginalOnlyCam(item))
@@ -8213,6 +8245,11 @@ function canPlayWorldTourInApp(cam) {
     // in-app playback should mean a real video/embed stream.
     const playbackStatus = String(cam?.playbackStatus || '').toLowerCase();
     const directStatus = String(cam?.directPlaybackStatus || '').toLowerCase();
+    const deepClass = String(cam?.deepPlaybackClass || '').toLowerCase();
+    // The deep browser audit is the source of truth: a camera whose player
+    // never delivered video (image feed, blocked frame, dead URL) is not an
+    // in-app playable stream even if an embed URL answered HTTP 200.
+    if (deepClass && deepClass !== 'video' && deepClass !== 'video_after_tap') return false;
     if (cam?.videoId && BLOCKED_YOUTUBE_VIDEO_IDS.has(String(cam.videoId))) return false;
     if (cam?.sourceOnly) return false;
     if (directStatus === 'source_site_only' && !cam?.embedUrl && !cam?.videoId) return false;
@@ -10269,6 +10306,7 @@ function applyHighwayCctvSelection(targetCctvs, bannerHtml) {
 
 // 6. Highway route selector (SERVICE_ANALYSIS Phase 2 "Highway list selector").
 async function showHighwayRouteCctvs(routeName, buttonEl) {
+    const openOnMap = state.mode === 'map';
     const origText = buttonEl ? buttonEl.textContent : '';
     if (buttonEl) {
         buttonEl.disabled = true;
@@ -10283,6 +10321,12 @@ async function showHighwayRouteCctvs(routeName, buttonEl) {
         const route = getHighwayRouteItem(routeName) || getHighwayRouteCatalog().find(item => item.routeName === routeName);
         if (!route) return;
         if (!await ensureHighwayPlaybackReady()) return;
+
+        // 지도보기에서 노선을 고르면 4분할로 튀지 않고 지도 위에 그 노선을 편다.
+        if (openOnMap) {
+            await showHighwayRouteOnMap(routeName);
+            return;
+        }
 
         const centerLat = state.center?.lat ?? 37.5665;
         const centerLng = state.center?.lng ?? 126.9780;
@@ -10331,6 +10375,266 @@ async function showHighwayRouteCctvs(routeName, buttonEl) {
     }
 }
 
+// --- 지도보기: 노선 루트 + 지점 마커 ---------------------------------------
+// 4분할 화면에서 노선을 고르면 기존처럼 4개 영상을 채우고, 지도보기에서
+// 고르면 모달을 닫고 지도 위에 노선 폴리라인·소통 색상 마커·지점 칩을
+// 펼친다. 지점(마커/칩)을 누르면 그 CCTV 영상이 바로 열린다.
+const HIGHWAY_ROUTE_MARKER_COLORS = {
+    1: { fill: '#22c55e', ring: 'rgba(34,197,94,0.35)' },
+    2: { fill: '#f59e0b', ring: 'rgba(245,158,11,0.35)' },
+    3: { fill: '#ef4444', ring: 'rgba(239,68,68,0.35)' }
+};
+const highwayRouteMarkerImageCache = new Map();
+
+function createHighwayRouteMarkerImage(grade) {
+    if (!window.kakao || !kakao.maps) return null;
+    const key = String(grade || 0);
+    if (highwayRouteMarkerImageCache.has(key)) return highwayRouteMarkerImageCache.get(key);
+    const meta = HIGHWAY_ROUTE_MARKER_COLORS[grade] || { fill: '#38bdf8', ring: 'rgba(56,189,248,0.35)' };
+    const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26">
+            <circle cx="13" cy="13" r="12" fill="${meta.ring}"/>
+            <circle cx="13" cy="13" r="7.5" fill="${meta.fill}" stroke="rgba(255,255,255,0.95)" stroke-width="2"/>
+        </svg>`;
+    const image = new kakao.maps.MarkerImage(
+        `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+        new kakao.maps.Size(26, 26),
+        { offset: new kakao.maps.Point(13, 13) }
+    );
+    highwayRouteMarkerImageCache.set(key, image);
+    return image;
+}
+
+function clearHighwayRouteView(options = {}) {
+    const { restoreMarkers = true } = options;
+    (state.highwayRouteOverlays || []).forEach(overlay => {
+        try { overlay.setMap(null); } catch (_) {}
+    });
+    state.highwayRouteOverlays = [];
+    state.highwayRouteActive = false;
+    state.highwayRouteName = null;
+    $('#highway-route-map-card')?.remove();
+    $('#highway-route-points')?.remove();
+    document.body.classList.remove('highway-route-active');
+    if (map && typeof map.setMaxLevel === 'function') map.setMaxLevel(10);
+    if (restoreMarkers) renderMapMarkers();
+}
+
+function getHighwayRoutePlayableCctvs(routeName) {
+    const route = getHighwayRouteItem(routeName);
+    if (!route) return [];
+    return route.cctvs
+        .filter(isPlayableHighwayCandidate)
+        .filter(cctv => Number.isFinite(Number(cctv.lat)) && Number.isFinite(Number(cctv.lng)))
+        .map(cctv => ({ ...cctv, lat: Number(cctv.lat), lng: Number(cctv.lng) }));
+}
+
+function isHighwayFacilityPoint(cctv) {
+    const info = getHighwayCctvInfo(cctv);
+    return Boolean(info && HIGHWAY_FACILITY_TOKEN_RE.test(info.point));
+}
+
+function clusterHighwayRoutePoints(cctvs) {
+    // 같은 지점의 상·하행 카메라가 수십 미터 차이로 겹친다. 약 1km 격자로
+    // 묶어 중심점 하나만 남기면 폴리라인이 지그재그로 꼬이지 않는다.
+    const grid = new Map();
+    cctvs.forEach(cctv => {
+        const key = `${cctv.lat.toFixed(2)}:${cctv.lng.toFixed(2)}`;
+        if (!grid.has(key)) grid.set(key, []);
+        grid.get(key).push(cctv);
+    });
+    return Array.from(grid.values()).map(group => {
+        const lat = group.reduce((sum, cctv) => sum + cctv.lat, 0) / group.length;
+        const lng = group.reduce((sum, cctv) => sum + cctv.lng, 0) / group.length;
+        const representative = group
+            .map(cctv => ({ cctv, grade: getHighwayTrafficForCctv(cctv)?.grade || 0 }))
+            .sort((a, b) => b.grade - a.grade)[0].cctv;
+        return { lat, lng, cctv: representative, group };
+    });
+}
+
+function orderHighwayRoutePoints(points) {
+    if (points.length <= 2) return points;
+    const latSpan = Math.max(...points.map(p => p.lat)) - Math.min(...points.map(p => p.lat));
+    const lngSpan = (Math.max(...points.map(p => p.lng)) - Math.min(...points.map(p => p.lng)))
+        * Math.cos((points[0].lat * Math.PI) / 180);
+    const project = latSpan >= lngSpan ? p => p.lat : p => p.lng;
+    // 노선 양 끝 중 하나에서 시작해 가장 가까운 지점을 잇는 탐욕 경로.
+    const sortedByProjection = [...points].sort((a, b) => project(a) - project(b));
+    const remaining = new Set(points);
+    const ordered = [];
+    let current = sortedByProjection[0];
+    while (current && remaining.size) {
+        ordered.push(current);
+        remaining.delete(current);
+        let next = null;
+        let best = Infinity;
+        remaining.forEach(candidate => {
+            const d = getDistance(current.lat, current.lng, candidate.lat, candidate.lng);
+            if (d < best) { best = d; next = candidate; }
+        });
+        current = next;
+    }
+    return ordered;
+}
+
+function buildHighwayRouteSummary(routeName, cctvs) {
+    const summary = highwayTrafficState.index?.routes.get(routeName);
+    const gradeMeta = HIGHWAY_GRADE_META[summary?.grade];
+    const trafficText = gradeMeta
+        ? `${gradeMeta.label}${Number.isFinite(summary.avgSpeed) ? ` · 평균 ${summary.avgSpeed}km/h` : ''}`
+        : '소통 정보 없음';
+    return { summary, gradeMeta, trafficText };
+}
+
+function renderHighwayRouteMapCard(routeName, cctvs, ranked) {
+    $('#highway-route-map-card')?.remove();
+    const { summary, gradeMeta, trafficText } = buildHighwayRouteSummary(routeName, cctvs);
+    const card = document.createElement('div');
+    card.id = 'highway-route-map-card';
+    card.className = `highway-route-map-card tone-${gradeMeta?.tone || 'free'}`;
+    card.innerHTML = `
+        <div class="highway-route-map-card-head">
+            <div>
+                <span class="highway-route-map-card-kicker">고속도로 노선</span>
+                <strong>${escapeHtml(routeName)}</strong>
+            </div>
+            <button type="button" class="highway-route-map-card-close" aria-label="노선 닫기">×</button>
+        </div>
+        <div class="highway-route-map-card-meta">
+            <span class="highway-route-map-card-traffic tone-${gradeMeta?.tone || 'free'}">${escapeHtml(trafficText)}</span>
+            <span>지점 ${cctvs.length}곳 · 마커나 아래 지점을 눌러 영상 보기</span>
+        </div>
+        <div class="highway-route-map-card-actions">
+            <button type="button" class="highway-route-map-card-split">4분할로 보기</button>
+        </div>
+    `;
+    $('#map-view')?.appendChild(card);
+    card.querySelector('.highway-route-map-card-close')?.addEventListener('click', () => clearHighwayRouteView());
+    card.querySelector('.highway-route-map-card-split')?.addEventListener('click', () => {
+        const banner = `🛣 <strong>${escapeHtml(routeName)}</strong> CCTV ${ranked.length}개${summary ? ` · ${escapeHtml(trafficText)}` : ''}`;
+        clearHighwayRouteView({ restoreMarkers: false });
+        applyHighwayCctvSelection(ranked, banner);
+    });
+}
+
+function renderHighwayRoutePointChips(routeName, points) {
+    $('#highway-route-points')?.remove();
+    if (!points.length) return;
+    const bar = document.createElement('div');
+    bar.id = 'highway-route-points';
+    bar.className = 'highway-route-points';
+    bar.innerHTML = `
+        <span class="highway-route-points-label">${escapeHtml(routeName)} 지점</span>
+        <div class="highway-route-points-rail">
+            ${points.map((point, index) => {
+                const info = getHighwayCctvInfo(point.cctv);
+                const traffic = getHighwayTrafficForCctv(point.cctv);
+                const tone = HIGHWAY_GRADE_META[traffic?.grade]?.tone || 'free';
+                return `<button type="button" class="highway-route-point-chip tone-${tone}" data-point-index="${index}">${escapeHtml(info?.point || point.cctv.name || '지점')}</button>`;
+            }).join('')}
+        </div>
+    `;
+    $('#map-view')?.appendChild(bar);
+    bar.querySelectorAll('[data-point-index]').forEach(button => {
+        button.addEventListener('click', () => {
+            const point = points[Number(button.dataset.pointIndex)];
+            if (!point) return;
+            if (map) {
+                map.panTo(new kakao.maps.LatLng(point.lat, point.lng));
+            }
+            openVideoLayer(point.cctv);
+        });
+    });
+}
+
+async function showHighwayRouteOnMap(routeName) {
+    closeHighwayPanel();
+    if (state.mode !== 'map') switchMode('map');
+    if (!state.mapInitialized) initMap();
+    if (!map) {
+        alert('지도를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
+        return;
+    }
+    clearHighwayRouteView({ restoreMarkers: false });
+
+    try { await loadHighwayTraffic(); } catch (_) {}
+
+    const cctvs = getHighwayRoutePlayableCctvs(routeName);
+    if (!cctvs.length) {
+        alert(`${routeName}에서 지도에 표시할 CCTV를 찾지 못했습니다.`);
+        return;
+    }
+
+    const points = orderHighwayRoutePoints(clusterHighwayRoutePoints(cctvs));
+    const path = points.map(point => new kakao.maps.LatLng(point.lat, point.lng));
+    const summary = highwayTrafficState.index?.routes.get(routeName);
+    const gradeMeta = HIGHWAY_GRADE_META[summary?.grade];
+    const strokeColor = gradeMeta?.tone === 'jam' ? '#ef4444' : gradeMeta?.tone === 'slow' ? '#f59e0b' : '#22c55e';
+
+    const routeCasing = new kakao.maps.Polyline({
+        map,
+        path,
+        strokeWeight: 11,
+        strokeColor: '#020617',
+        strokeOpacity: 0.45,
+        strokeStyle: 'solid'
+    });
+    const routeLine = new kakao.maps.Polyline({
+        map,
+        path,
+        strokeWeight: 7,
+        strokeColor,
+        strokeOpacity: 0.82,
+        strokeStyle: 'solid'
+    });
+
+    state.highwayRouteActive = true;
+    state.highwayRouteName = routeName;
+    state.highwayRouteOverlays = [routeCasing, routeLine];
+    document.body.classList.add('highway-route-active');
+    // 경부선처럼 긴 노선은 기본 최대 축소(10)에서 화면에 다 들어오지 않는다.
+    // 모바일에서도 전 구간이 보이도록 노선 보기 중에만 14까지 허용한다.
+    if (typeof map.setMaxLevel === 'function') map.setMaxLevel(14);
+
+    // 기존 근처 카메라 마커는 노선 보기 동안 숨긴다.
+    state.markers.forEach(marker => { try { marker.setMap(null); } catch (_) {} });
+
+    const facilityPoints = points.filter(point => isHighwayFacilityPoint(point.cctv));
+    const markerSource = facilityPoints.length >= 6 ? facilityPoints : points;
+    const markerPoints = markerSource.slice(0, 70);
+    markerPoints.forEach(point => {
+        const traffic = getHighwayTrafficForCctv(point.cctv);
+        const marker = new kakao.maps.Marker({
+            map,
+            position: new kakao.maps.LatLng(point.lat, point.lng),
+            title: point.cctv.name || routeName,
+            image: createHighwayRouteMarkerImage(traffic?.grade) || undefined
+        });
+        kakao.maps.event.addListener(marker, 'click', () => openVideoLayer(point.cctv));
+        state.highwayRouteOverlays.push(marker);
+    });
+
+    if (path.length > 1) {
+        const bounds = new kakao.maps.LatLngBounds();
+        path.forEach(position => bounds.extend(position));
+        map.setBounds(bounds);
+    } else if (path.length === 1) {
+        map.panTo(path[0]);
+    }
+
+    const ranked = cctvs
+        .map(cctv => {
+            const distance = getDistance(map.getCenter().getLat(), map.getCenter().getLng(), cctv.lat, cctv.lng);
+            return { ...cctv, distance, _health: getCameraHealthMeta(cctv) };
+        })
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, NEAREST_RESULT_LIMIT);
+
+    renderHighwayRouteMapCard(routeName, cctvs, ranked);
+    renderHighwayRoutePointChips(routeName, markerPoints);
+}
+
 function renderHighwayRouteList() {
     const list = $('#highway-route-list');
     const meta = $('#highway-traffic-meta');
@@ -10371,6 +10675,8 @@ function renderHighwayRouteList() {
         const pill = gradeMeta
             ? `<span class="highway-grade-pill tone-${gradeMeta.tone}">${gradeMeta.label}${Number.isFinite(route.summary.avgSpeed) ? ` · ${route.summary.avgSpeed}km/h` : ''}</span>`
             : '';
+        const mapMode = state.mode === 'map';
+        const actionLabel = mapMode ? '지도보기' : '도로보기';
         return `
             <div class="highway-route-item">
                 <span class="highway-route-label">
@@ -10378,19 +10684,21 @@ function renderHighwayRouteList() {
                     <span class="highway-route-count" aria-label="CCTV ${route.cctvs.length}대">${route.cctvs.length}</span>
                 </span>
                 ${pill}
-                <button type="button" class="highway-route-view" data-route="${escapeHtml(route.routeName)}" aria-label="${escapeHtml(route.routeName)} 도로보기">도로보기</button>
+                <button type="button" class="highway-route-view ${mapMode ? 'is-map-mode' : ''}" data-route="${escapeHtml(route.routeName)}" aria-label="${escapeHtml(route.routeName)} ${actionLabel}">${actionLabel}</button>
             </div>
         `;
     }).join('');
 }
 
-function openHighwayPanel() {
-    if (!hasFreshHighwayZ3Cache()) {
-        updateHighwayMenuAvailability();
-        return;
-    }
+async function openHighwayPanel() {
     const layer = $('#highway-layer');
     if (!layer) return;
+    // 무선망이 느리거나 재생 토큰 캐시가 아직 없을 때 예전에는 조용히
+    // return해서 메뉴를 눌러도 아무 일이 없었다. 캐시를 먼저 당겨오고
+    // 패널은 바로 연다(노선 목록은 캐시 없이도 렌더링된다).
+    if (!hasFreshHighwayZ3Cache()) {
+        try { await loadZ3Cache(); } catch (_) {}
+    }
     $('#search-results')?.classList.remove('active');
     if ($('#weather-layer')?.classList.contains('active')) closeWeather({ restoreDomesticMap: false });
     layer.classList.add('active');
@@ -10415,7 +10723,6 @@ function toggleHighwayPanel() {
     if ($('#highway-layer')?.classList.contains('active')) closeHighwayPanel();
     else openHighwayPanel();
 }
-
 function initHighwayTrafficUi() {
     $('#highway-btn')?.addEventListener('click', toggleHighwayPanel);
     $('#highway-close')?.addEventListener('click', closeHighwayPanel);

@@ -414,6 +414,7 @@ function renderWorldTourListPanel(cams, selected) {
                 </div>
                 <div class="world-tour-list-count" data-world-tour-list-count>
                     ${filteredCams.length}개 영상${filteredCams.length > WORLD_TOUR_LIST_RENDER_LIMIT ? ` · 상위 ${WORLD_TOUR_LIST_RENDER_LIMIT}개 표시` : ''} · 선택 ${escapeWorldTourHtml(selected.title)}
+                    ${state.worldTourAuditNote ? `<span class="world-tour-list-audit-note">${escapeWorldTourHtml(state.worldTourAuditNote)}</span>` : ''}
                 </div>
                 <div class="world-tour-list-results" data-world-tour-list-results>
                     ${renderWorldTourListItems(filteredCams, selected.id)}
@@ -852,6 +853,11 @@ function enableHorizontalDragScroll(scroller, onScroll) {
 function enableWorldTourVideoPan(root = document) {
     root.querySelectorAll?.('.world-tour-video').forEach(container => {
         if (container.dataset.worldTourPanBound === '1') return;
+        // Embed players (YouTube, provider iframes) own their pointer events.
+        // Cropping/panning them would set pointer-events:none on the player and
+        // swallow every tap on 건너뛰기 / 재생 / controls, so only native
+        // <video> heroes are pan-enabled.
+        if (container.classList.contains('world-tour-iframe-container')) return;
         container.dataset.worldTourPanBound = '1';
 
         let pointerId = null;
@@ -876,9 +882,10 @@ function enableWorldTourVideoPan(root = document) {
         const refreshMetrics = () => {
             const rect = container.getBoundingClientRect();
             container.style.setProperty('--world-tour-frame-height', `${Math.max(0, rect.height)}px`);
-            // Most global embeds are 16:9. When the viewport is portrait-ish,
-            // cover layout crops left/right; keep that hidden width draggable.
-            maxPan = Math.max(0, ((rect.height * 16 / 9) - rect.width) / 2);
+            // Only a direct <video> is cover-cropped; iframe containers fit the
+            // player exactly and never become pannable (see CSS comment).
+            const isEmbed = container.classList.contains('world-tour-iframe-container');
+            maxPan = isEmbed ? 0 : Math.max(0, ((rect.height * 16 / 9) - rect.width) / 2);
             container.classList.toggle('is-pannable', maxPan > 8);
             applyPan(panX);
         };
@@ -1195,29 +1202,13 @@ function initWorldTourVideoPlayback() {
             attachWorldTourYouTubePlayer(iframe, videoId);
         }
 
-        // Direct streams can be probed from the browser. YouTube is handled by
-        // the player API above; a no-cors fetch is not a playback test.
-        const selected = state.worldTourCams?.find(c => c.id === state.selectedWorldTourId);
-        if (selected && !videoId) {
-            probeWorldTourStreamLive(selected, 3000).then(ok => {
-                // Only modify DOM if user hasn't switched to another camera in the meantime
-                if (!ok && state.selectedWorldTourId === selected.id) {
-                    console.warn(`[WorldTour] background iframe probe failed for ${selected.title}. Triggering outage UI.`);
-                    const parent = iframe.parentElement;
-                    if (parent) {
-                        parent.innerHTML = `
-                            <div class="world-tour-outage-content">
-                                <div class="world-tour-outage-title">⚠️ 임시 점검 중</div>
-                                <div class="world-tour-outage-text">현재 해당 스트림에 일시적인 연결 장애가 발생했습니다.<br>우측 상단의 나침반 버튼 또는 아래 링크를 통해 원본 사이트에서 직접 확인하실 수 있습니다.</div>
-                                <a class="world-tour-action-btn" href="${escapeWorldTourHtml(selected.sourceUrl)}" target="_blank" rel="noopener">원본 사이트에서 시청</a>
-                            </div>
-                        `;
-                        parent.classList.add('world-tour-outage-hero');
-                        showOutageAlternativeSuggestions(parent, selected);
-                    }
-                }
-            });
-        }
+        // Provider embeds keep their own player inside the iframe. The old
+        // no-cors "probe" replaced a perfectly working player with the
+        // "임시 점검 중" screen whenever the host took longer than 2.5s (or
+        // refused a cross-origin fetch) — the single biggest reason global
+        // cameras looked dead. Let the provider render its own state; the
+        // catalog's deep audit already removes embeds that cannot play.
+        // YouTube errors are surfaced by the IFrame API handler above.
 
         // 8 seconds absolute timeout fallback in case of load event issues
         setTimeout(() => {
@@ -1875,7 +1866,6 @@ async function renderWorldTourCams(selectedId = state.selectedWorldTourId, optio
             requestAnimationFrame(() => initWorldTourMap(selected, mapCams));
         } else {
             requestAnimationFrame(() => {
-                enableWorldTourVideoPan(list);
                 initWorldTourVideoPlayback();
                 initWorldTourSnapshotRefresh();
 
