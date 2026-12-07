@@ -1106,21 +1106,17 @@ async function ensureUrlsFor(cctvs) {
  * still completes in one request instead of restarting.
  */
 async function fetchJsonWithStallGuard(url, options = {}) {
-    const { idleMs = 8000, hardMs = 45000, headerMs = 20000, cache = 'default' } = options;
+    const { idleMs = 8000, hardMs = 45000, cache = 'default' } = options;
     const controller = new AbortController();
-    // Waiting for the first byte is not "stalling": on a slow mobile link the
-    // response headers alone can take several seconds. Only the body read uses
-    // the idle rule, so a slow-but-moving download completes in one request.
-    let headerTimer = setTimeout(() => controller.abort(), headerMs);
     let idleTimer = null;
     const armIdle = () => {
         if (idleTimer) clearTimeout(idleTimer);
         idleTimer = setTimeout(() => controller.abort(), idleMs);
     };
+    const hardTimer = setTimeout(() => controller.abort(), hardMs);
+    armIdle();
     try {
         const response = await fetch(url, { cache, signal: controller.signal });
-        clearTimeout(headerTimer);
-        headerTimer = null;
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         if (!response.body || typeof response.body.getReader !== 'function') {
             return await response.json();
@@ -1128,20 +1124,16 @@ async function fetchJsonWithStallGuard(url, options = {}) {
         const reader = response.body.getReader();
         const decoder = new TextDecoder('utf-8');
         let text = '';
-        let total = 0;
-        armIdle();
         while (true) {
             const { done, value } = await reader.read();
             if (done) break;
-            total += value.length;
-            if (total > 64 * 1024 * 1024) throw new Error('response too large');
             armIdle();
             text += decoder.decode(value, { stream: true });
         }
         text += decoder.decode();
         return JSON.parse(text);
     } finally {
-        if (headerTimer) clearTimeout(headerTimer);
+        clearTimeout(hardTimer);
         if (idleTimer) clearTimeout(idleTimer);
     }
 }
