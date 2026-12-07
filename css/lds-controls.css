@@ -1,0 +1,327 @@
+/* ==========================================================================
+   LDS Controls — 브라우저 기본(시스템) UI를 LDS 컴포넌트로 교체
+   · <select>  → .lds-select (버튼 + 팝오버 리스트박스, 원래 select는 값·이벤트 유지)
+   · <input type=checkbox|radio> → .lds-check / .lds-radio (appearance:none)
+   · <input type=range> → .lds-range (트랙·썸)
+   · <input type=number> 스피너 제거
+   · alert() → .lds-toast, confirm()/prompt() → .lds-dialog
+   토큰은 각 서비스의 CSS 변수를 그대로 상속한다.
+   ========================================================================== */
+
+/* ---- 공통 ---------------------------------------------------------------- */
+.lds-select-native {
+  position: absolute !important;
+  left: -9999px !important;
+  top: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  margin: 0 !important;
+}
+.lds-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--lds-line, #e5e7eb);
+  border-radius: 8px;
+  background: var(--lds-surface, #fff);
+  color: var(--lds-ink, #111827);
+  font-family: inherit;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.lds-select > span { overflow: hidden; text-overflow: ellipsis; }
+.lds-select:hover { border-color: var(--lds-line-strong, #d1d5db); background: color-mix(in srgb, var(--lds-muted, #f1f3f6) 45%, var(--lds-surface, #fff)); }
+.lds-select:focus-visible { outline: 0; border-color: var(--lds-accent, #1b64da); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lds-accent, #1b64da) 16%, transparent); }
+.lds-select[aria-expanded="true"] { border-color: var(--lds-accent, #1b64da); }
+.lds-select[disabled] { opacity: .5; cursor: not-allowed; }
+.lds-select__chev { flex: none; width: 14px; height: 14px; color: var(--lds-ink-3, #9ca3af); transition: transform .18s; }
+.lds-select[aria-expanded="true"] .lds-select__chev { transform: rotate(180deg); }
+
+/* ---- 팝오버 리스트 -------------------------------------------------------- */
+.lds-pop {
+  position: fixed;
+  z-index: 2147483000;
+  box-sizing: border-box;
+  padding: 6px;
+  border: 1px solid var(--lds-line, #e5e7eb);
+  border-radius: 12px;
+  background: var(--lds-surface, #fff);
+  box-shadow: 0 18px 44px rgba(17, 24, 39, .16), 0 2px 8px rgba(17, 24, 39, .06);
+  max-height: min(340px, 60vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  animation: lds-pop-in .13s ease-out;
+}
+@keyframes lds-pop-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.lds-pop-h { padding: 6px 10px 8px; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--lds-ink-3, #9ca3af); }
+.lds-opt {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lds-ink, #111827);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+.lds-opt:hover, .lds-opt:focus-visible { outline: 0; background: var(--lds-muted, #f1f3f6); }
+.lds-opt.is-on { font-weight: 650; color: var(--lds-accent, #1b64da); background: color-mix(in srgb, var(--lds-accent, #1b64da) 8%, var(--lds-surface, #fff)); }
+.lds-opt__t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lds-opt__c { flex: none; width: 14px; height: 14px; color: var(--lds-accent, #1b64da); opacity: 0; }
+.lds-opt.is-on .lds-opt__c { opacity: 1; }
+.lds-opt-group { padding: 10px 10px 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; color: var(--lds-ink-3, #9ca3af); }
+
+/* ---- 체크박스 · 라디오 ---------------------------------------------------- */
+input[type="checkbox"].lds-check,
+input[type="radio"].lds-radio {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  display: inline-grid;
+  place-content: center;
+  border: 1.5px solid var(--lds-line-strong, #d1d5db);
+  border-radius: 5px;
+  background: var(--lds-surface, #fff);
+  cursor: pointer;
+  transition: background .15s, border-color .15s, box-shadow .15s;
+}
+input[type="radio"].lds-radio { border-radius: 50%; }
+input[type="checkbox"].lds-check::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  transform: scale(0);
+  transition: transform .12s ease-out;
+  background: var(--lds-ink-inverse, #fff);
+  clip-path: polygon(14% 44%, 0 65%, 40% 100%, 100% 16%, 84% 4%, 40% 72%);
+}
+input[type="radio"].lds-radio::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: scale(0);
+  transition: transform .12s ease-out;
+  background: var(--lds-ink-inverse, #fff);
+}
+input[type="checkbox"].lds-check:checked,
+input[type="radio"].lds-radio:checked {
+  background: var(--lds-accent, #1b64da);
+  border-color: var(--lds-accent, #1b64da);
+}
+input[type="checkbox"].lds-check:checked::before,
+input[type="radio"].lds-radio:checked::before { transform: scale(1); }
+input[type="checkbox"].lds-check:focus-visible,
+input[type="radio"].lds-radio:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lds-accent, #1b64da) 18%, transparent);
+}
+input[type="checkbox"].lds-check:disabled,
+input[type="radio"].lds-radio:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---- 레인지 -------------------------------------------------------------- */
+input[type="range"].lds-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"].lds-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--lds-muted, #f1f3f6);
+}
+input[type="range"].lds-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border: 2px solid var(--lds-surface, #fff);
+  border-radius: 50%;
+  background: var(--lds-accent, #1b64da);
+  box-shadow: 0 1px 5px rgba(17, 24, 39, .28);
+  transition: transform .12s;
+}
+input[type="range"].lds-range:active::-webkit-slider-thumb { transform: scale(1.12); }
+input[type="range"].lds-range::-moz-range-track { height: 4px; border-radius: 999px; background: var(--lds-muted, #f1f3f6); }
+input[type="range"].lds-range::-moz-range-thumb { width: 14px; height: 14px; border: 2px solid var(--lds-surface, #fff); border-radius: 50%; background: var(--lds-accent, #1b64da); box-shadow: 0 1px 5px rgba(17, 24, 39, .28); }
+input[type="range"].lds-range:focus-visible { outline: 2px solid color-mix(in srgb, var(--lds-accent, #1b64da) 40%, transparent); outline-offset: 3px; }
+
+/* ---- 숫자 입력 스피너 제거 ------------------------------------------------ */
+input[type="number"].lds-num { -moz-appearance: textfield; }
+input[type="number"].lds-num::-webkit-outer-spin-button,
+input[type="number"].lds-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* ---- 토스트 -------------------------------------------------------------- */
+.lds-toast-wrap {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 2147483200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.lds-toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 11px 16px;
+  border-radius: 10px;
+  background: var(--lds-surface-inverse, #111827);
+  color: var(--lds-ink-inverse, #fff);
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 10px 30px rgba(17, 24, 39, .28);
+  animation: lds-toast-in .18s ease-out;
+}
+@keyframes lds-toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.lds-toast.is-out { opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
+
+/* ---- 다이얼로그 ----------------------------------------------------------- */
+.lds-dialog-back {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483500;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(17, 24, 39, .38);
+  backdrop-filter: blur(2px);
+  animation: lds-fade .15s ease-out;
+}
+@keyframes lds-fade { from { opacity: 0; } to { opacity: 1; } }
+.lds-dialog {
+  width: min(420px, 100%);
+  box-sizing: border-box;
+  padding: 22px;
+  border: 1px solid var(--lds-line, #e5e7eb);
+  border-radius: 16px;
+  background: var(--lds-surface, #fff);
+  color: var(--lds-ink, #111827);
+  box-shadow: 0 24px 60px rgba(17, 24, 39, .24);
+  animation: lds-dialog-in .18s ease-out;
+}
+@keyframes lds-dialog-in { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+.lds-dialog__t { margin: 0 0 8px; font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
+.lds-dialog__m { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--lds-ink-2, #4b5563); white-space: pre-line; }
+.lds-dialog__input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 42px;
+  margin-top: 14px;
+  padding: 0 12px;
+  border: 1px solid var(--lds-line, #e5e7eb);
+  border-radius: 8px;
+  background: var(--lds-surface, #fff);
+  color: var(--lds-ink, #111827);
+  font: inherit;
+  font-size: 14px;
+}
+.lds-dialog__input:focus { outline: 0; border-color: var(--lds-accent, #1b64da); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lds-accent, #1b64da) 16%, transparent); }
+.lds-dialog__acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.lds-dialog__btn {
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--lds-line, #e5e7eb);
+  border-radius: 8px;
+  background: var(--lds-surface, #fff);
+  color: var(--lds-ink, #111827);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lds-dialog__btn:hover { background: var(--lds-muted, #f1f3f6); }
+.lds-dialog__btn--pri { border-color: var(--lds-accent, #1b64da); background: var(--lds-accent, #1b64da); color: var(--lds-ink-inverse, #fff); }
+.lds-dialog__btn--pri:hover { background: var(--lds-accent-deep, #1450b4); border-color: var(--lds-accent-deep, #1450b4); }
+.lds-dialog__btn--danger { border-color: var(--lds-negative, #b42318); background: var(--lds-negative, #b42318); color: #fff; }
+
+@media (max-width: 480px) {
+  .lds-dialog { padding: 18px; }
+  .lds-dialog__acts { flex-direction: column-reverse; }
+  .lds-dialog__btn { width: 100%; }
+}
+
+/* ---- 날짜 입력 ----------------------------------------------------------- */
+.lds-date-native { position: absolute !important; left: -9999px !important; top: 0 !important; width: 1px !important; height: 1px !important; opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; margin: 0 !important; }
+.lds-date {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid var(--lds-line, #e5e7eb);
+  border-radius: 10px;
+  background: var(--lds-surface, #fff);
+  color: var(--lds-ink, #111827);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lds-date.is-empty { color: var(--lds-ink-3, #9ca3af); }
+.lds-date:hover { border-color: var(--lds-line-strong, #d1d5db); }
+.lds-date:focus-visible { outline: 0; border-color: var(--lds-accent, #1b64da); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lds-accent, #1b64da) 16%, transparent); }
+.lds-date svg { flex: none; width: 15px; height: 15px; color: var(--lds-ink-3, #9ca3af); }
+.lds-cal { width: 268px; padding: 12px; }
+.lds-cal__h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.lds-cal__t { font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; }
+.lds-cal__nav { display: flex; gap: 2px; }
+.lds-cal__nav button { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--lds-ink-2, #4b5563); cursor: pointer; }
+.lds-cal__nav button:hover { background: var(--lds-muted, #f1f3f6); }
+.lds-cal__nav svg { width: 14px; height: 14px; }
+.lds-cal__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.lds-cal__dow { padding: 4px 0; text-align: center; font-size: 10px; font-weight: 600; color: var(--lds-ink-3, #9ca3af); }
+.lds-cal__dow:first-child { color: #c2410c; }
+.lds-cal__d { height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--lds-ink, #111827); font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.lds-cal__d:hover { background: var(--lds-muted, #f1f3f6); }
+.lds-cal__d.is-out { color: var(--lds-ink-3, #9ca3af); opacity: .55; }
+.lds-cal__d.is-today { box-shadow: inset 0 0 0 1px var(--lds-line-strong, #d1d5db); }
+.lds-cal__d.is-on { background: var(--lds-accent, #1b64da); color: #fff; font-weight: 700; }
+.lds-cal__f { display: flex; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--lds-line, #e5e7eb); }
+.lds-cal__f button { border: 0; border-radius: 7px; background: transparent; color: var(--lds-accent, #1b64da); font: inherit; font-size: 12px; font-weight: 600; padding: 5px 8px; cursor: pointer; }
+.lds-cal__f button:hover { background: color-mix(in srgb, var(--lds-accent, #1b64da) 8%, var(--lds-surface, #fff)); }
+
+
+/* ---- 렛츠CCTV (다크) 토큰 브리지 ---- */
+:root {
+  --lds-accent: var(--accent, #22c55e); --lds-accent-deep: var(--accent-dark, #16a34a);
+  --lds-ink: var(--text-primary, #f8fafc); --lds-ink-2: var(--text-secondary, #94a3b8); --lds-ink-3: var(--text-secondary, #94a3b8);
+  --lds-line: var(--border-color, rgba(255,255,255,.1)); --lds-line-strong: rgba(255,255,255,.22);
+  --lds-surface: var(--bg-secondary, #1e293b); --lds-muted: var(--bg-tertiary, #334155);
+  --lds-surface-inverse: #f8fafc; --lds-ink-inverse: #0f172a;
+  --lds-negative: #f87171;
+}
+.lds-dialog__btn--pri { color: #06210f; }
