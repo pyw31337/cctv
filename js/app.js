@@ -4941,7 +4941,6 @@ function renderVideoGrid() {
             renderSelectTrigger(panel, cctv, `CCTV ${index + 1}`);
 
             renderPanelHealthBadge(panel, cctv);
-    updatePanelPinUi(panel, Number(panel.dataset.slotIndex || cctvIndex || 0), cctv);
             updatePanelPinUi(panel, index, cctv);
 
             // Populate dropdown options (up to 20 nearby CCTVs)
