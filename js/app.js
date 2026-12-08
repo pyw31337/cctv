@@ -592,7 +592,6 @@ const state = {
     highwayRouteName: null,
     highwayRouteOverlays: [],
     highwayRouteCctvs: [],
-    highwayRouteFilter: 'all',
     mapInitialized: false,
     searchMarker: null, // Reference to the red marker
     initialSelectionId: null,
@@ -11215,55 +11214,6 @@ async function showHighwayRouteOnMap(routeName) {
     renderHighwayRoutePointChips(routeName, markerPoints);
 }
 
-const HIGHWAY_INITIALS = ['ㄱ','ㄴ','ㄷ','ㄹ','ㅁ','ㅂ','ㅅ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
-const HIGHWAY_INITIAL_CLUSTER = { 'ㄲ':'ㄱ', 'ㄸ':'ㄷ', 'ㅃ':'ㅂ', 'ㅆ':'ㅅ', 'ㅉ':'ㅈ' };
-function highwayRouteInitial(name) {
-    const ch = String(name || '').trim().charAt(0);
-    const code = ch.charCodeAt(0);
-    if (code < 0xAC00 || code > 0xD7A3) return '';
-    const idx = Math.floor((code - 0xAC00) / 588);
-    const initial = HIGHWAY_INITIALS[idx] || '';
-    return HIGHWAY_INITIAL_CLUSTER[initial] || initial;
-}
-
-function getHighwayRouteFilter() {
-    const value = state.highwayRouteFilter;
-    return typeof value === 'string' && value ? value : 'all';
-}
-
-function renderHighwayRouteFilter(routes) {
-    const bar = $('#highway-route-filter');
-    if (!bar) return;
-    const counts = new Map();
-    routes.forEach(route => {
-        const initial = highwayRouteInitial(route.routeName);
-        if (!initial) return;
-        counts.set(initial, (counts.get(initial) || 0) + 1);
-    });
-    const current = getHighwayRouteFilter();
-    if (current !== 'all' && !counts.has(current)) state.highwayRouteFilter = 'all';
-    const active = getHighwayRouteFilter();
-    const chips = [
-        { key: 'all', label: '전체', count: routes.length },
-        ...HIGHWAY_INITIALS.filter(initial => counts.has(initial)).map(initial => ({ key: initial, label: initial, count: counts.get(initial) }))
-    ];
-    bar.innerHTML = chips.map(chip => `
-        <button type="button" class="highway-filter-chip${chip.key === active ? ' is-on' : ''}" data-filter="${chip.key}" aria-pressed="${chip.key === active}">${chip.label}<span class="n">${chip.count}</span></button>
-    `).join('');
-}
-
-function bindHighwayRouteFilter() {
-    const bar = $('#highway-route-filter');
-    if (!bar || bar.dataset.bound) return;
-    bar.dataset.bound = '1';
-    bar.addEventListener('click', event => {
-        const chip = event.target.closest('[data-filter]');
-        if (!chip) return;
-        state.highwayRouteFilter = chip.dataset.filter;
-        renderHighwayRouteList();
-    });
-}
-
 function renderHighwayRouteList() {
     const list = $('#highway-route-list');
     const meta = $('#highway-traffic-meta');
@@ -11296,24 +11246,10 @@ function renderHighwayRouteList() {
 
     if (routes.length === 0) {
         list.innerHTML = '<div class="highway-route-empty">고속도로 CCTV 목록을 불러오는 중입니다.</div>';
-        renderHighwayRouteFilter([]);
-        bindHighwayRouteFilter();
         return;
     }
 
-    renderHighwayRouteFilter(routes);
-    bindHighwayRouteFilter();
-
-    const activeFilter = getHighwayRouteFilter();
-    const visibleRoutes = activeFilter === 'all'
-        ? routes
-        : routes.filter(route => highwayRouteInitial(route.routeName) === activeFilter);
-    if (!visibleRoutes.length) {
-        list.innerHTML = '<div class="highway-route-empty-filter">이 초성에 해당하는 노선이 없습니다.</div>';
-        return;
-    }
-
-    list.innerHTML = visibleRoutes.map(route => {
+    list.innerHTML = routes.map(route => {
         const gradeMeta = HIGHWAY_GRADE_META[route.summary?.grade];
         const pill = gradeMeta
             ? `<span class="highway-grade-pill tone-${gradeMeta.tone}">${gradeMeta.label}${Number.isFinite(route.summary.avgSpeed) ? ` · ${route.summary.avgSpeed}km/h` : ''}</span>`
