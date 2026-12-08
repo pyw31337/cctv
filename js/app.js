@@ -10588,13 +10588,33 @@ function parseHighwayCctvName(name) {
 
 const highwayCctvInfoCache = new Map();
 
+let highwayRouteExtraMap = new Map();
+async function loadHighwayRouteExtra() {
+    try {
+        const response = await fetch('data/highway_route_extra.json', { cache: 'no-cache' });
+        if (!response.ok) return;
+        const data = await response.json();
+        const cameras = data?.cameras || {};
+        highwayRouteExtraMap = new Map(Object.entries(cameras));
+    } catch (_) { /* 파일이 없으면 이름 파싱만 쓴다 */ }
+}
+
 function getHighwayCctvInfo(cctv) {
     const name = cctv?.name;
     if (!name) return null;
     if (!highwayCctvInfoCache.has(name)) {
         highwayCctvInfoCache.set(name, parseHighwayCctvName(name));
     }
-    return highwayCctvInfoCache.get(name);
+    const parsed = highwayCctvInfoCache.get(name);
+    if (parsed) return parsed;
+    // [노선] 태그가 없는 도시 CCTV는 지오메트리로 만든 편입 목록에서 찾는다.
+    const extra = cctv?.id ? highwayRouteExtraMap.get(cctv.id) : null;
+    if (extra) {
+        const route = normalizeHighwayRouteName(extra.route);
+        const point = String(extra.point || '').trim();
+        if (route && point) return { route, point, pointKey: highwayPointKey(point), extra: true };
+    }
+    return null;
 }
 
 function makeHighwaySectionEntry(section) {
@@ -11264,7 +11284,13 @@ function bindHighwayRouteFilter() {
     });
 }
 
+let highwayRouteExtraLoaded = false;
+
 function renderHighwayRouteList() {
+    if (!highwayRouteExtraLoaded) {
+        highwayRouteExtraLoaded = true;
+        loadHighwayRouteExtra().then(() => renderHighwayRouteList());
+    }
     const list = $('#highway-route-list');
     const meta = $('#highway-traffic-meta');
     if (!list) return;
