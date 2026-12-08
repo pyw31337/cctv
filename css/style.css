@@ -139,6 +139,9 @@ body {
 }
 
 .service-status-countdown {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
     flex: 0 0 auto;
     padding: 2px 7px;
     border-radius: 999px;
@@ -146,7 +149,7 @@ body {
     border: 1px solid rgba(255, 255, 255, 0.1);
     font-size: 11px;
     font-weight: 800;
-    line-height: 1.25;
+    line-height: 1;
     color: rgba(248, 250, 252, 0.88);
     font-variant-numeric: tabular-nums;
 }
@@ -394,7 +397,7 @@ body.app-menu-open #header {
 .app-menu-row > span:nth-child(2) { min-width: 0; flex: 1; }
 .app-menu-row > b { color: #94a3b8; font-size: 24px; font-weight: 400; }
 .app-menu-tools { display: flex; align-items: center; gap: 8px; margin-top: 17px; padding-top: 14px; border-top: 1px solid rgba(148, 163, 184, 0.15); }
-.app-menu-tools > button, .quality-badge { min-height: 38px; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 12px; background: rgba(15, 23, 42, 0.5); color: #cbd5e1; font-size: 12px; font-weight: 700; cursor: pointer; }
+.app-menu-tools > button, .quality-badge { display:inline-flex; align-items:center; justify-content:center; line-height:1; min-height: 38px; border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 12px; background: rgba(15, 23, 42, 0.5); color: #cbd5e1; font-size: 12px; font-weight: 700; cursor: pointer; }
 .app-menu-tools > button { flex: 0 0 auto; padding: 0 12px; }
 .quality-badge-group { display: flex; flex: 1; flex-wrap: wrap; gap: 6px; }
 .quality-badge { flex: 1 1 calc(50% - 3px); min-width: 72px; padding: 0 9px; }
@@ -691,6 +694,8 @@ select {
 }
 
 ._archived-panel-health-badge {
+  justify-content:center;
+  line-height:1;
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -1870,6 +1875,10 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .weather-pill {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  line-height:1;
     padding: 7px 10px;
     border-radius: var(--radius-full);
     background: rgba(148, 163, 184, 0.12);
@@ -3173,6 +3182,8 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .world-tour-list-chip {
+  justify-content:center;
+  line-height:1;
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
@@ -3544,6 +3555,10 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .world-tour-source-tag {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  line-height:1;
     padding: 3px 7px;
     border-radius: var(--radius-full);
     border: 1px solid rgba(148, 163, 184, 0.14);
@@ -6201,3 +6216,23 @@ body.map-moving *::after {
     font-weight: 700;
     cursor: pointer;
 }
+
+/* ============================================================================
+   LDS §17 — 배지·칩·태그 정렬 (2026-12-08 · 절대 규칙 · docs/DESIGN_SYSTEM.md §17)
+   테두리 안에서 글자는 가로·세로 정중앙에 둔다.
+   · display:inline-flex + align-items:center + justify-content:center + line-height:1
+   · 상하 여백은 상하 같은 값, 좌우 여백은 좌우 같은 값 (예: 4px 10px)
+   · 고정 높이는 height 대신 min-height (글자가 커지거나 줄바꿈해도 잘리지 않는다)
+   · 금지: align-items:baseline, padding-bottom 으로 baseline 보정, 칩마다 margin 으로 간격 내기(컨테이너 gap 만)
+   · 숫자가 붙는 칩은 숫자에 font-variant-numeric:tabular-nums, 위첨자(sup·vertical-align)로 올리지 않는다
+   · 다크모드도 같은 규칙 — 바뀌는 것은 배경·테두리 토큰뿐
+   :where() 로 특이성을 0 으로 둔 기본값이라, 서비스가 이미 정의한 규칙이 있으면 그것이 이긴다.
+   ========================================================================== */
+:where(.lds-chip, .lds-badge, .lds-chipbar__toggle, .chip, .badge, .tag, .pill) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  box-sizing: border-box;
+}
+:where(.lds-chip, .lds-badge, .chip, .badge) { font-variant-numeric: tabular-nums; }
