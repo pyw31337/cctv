@@ -30,9 +30,10 @@
     <link rel="stylesheet" href="css/lds-controls.css">
 
     <!-- Kakao Maps -->
-    <!-- Async so the map SDK never blocks first paint; app.js waits for it
-         (waitForKakaoSdk) before the first map initialisation. -->
-    <script async type="text/javascript"
+    <!-- Kakao maps SDK must load synchronously: its loader uses document.write,
+         which is ignored when the script is async (map then fails with
+         "kakao.maps.LatLng is not a constructor"). -->
+    <script type="text/javascript"
         src="//dapi.kakao.com/v2/maps/sdk.js?appkey=0236cfffa7cfef34abacd91a6d7c73c0&libraries=services,clusterer"></script>
 
 <!-- brand:brand-2026-12-07 -->
