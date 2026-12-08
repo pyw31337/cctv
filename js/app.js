@@ -4131,6 +4131,14 @@ function bindStreamLoadingIndicator(wrapper, media, indicator) {
         if (indicator.parentElement) indicator.remove();
     };
 
+    // 오래 걸리는 회선에서 '연결 중'만 남지 않게 — 20초가 지나도 준비되지 않으면 다음 행동을 알려준다.
+    const slowTimer = setTimeout(() => {
+        if (settled) return;
+        const copy = indicator.querySelector('.video-loading-copy span');
+        if (copy) copy.textContent = '아직 연결되지 않았습니다. 조금 더 기다리거나 다른 카메라를 골라 보세요.';
+    }, 20000);
+    cleanupFns.push(() => clearTimeout(slowTimer));
+
     if (media.tagName === 'VIDEO') {
         ['loadeddata', 'playing', 'canplay', 'timeupdate'].forEach(eventName => {
             const handler = () => {
