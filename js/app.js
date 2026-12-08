@@ -10622,10 +10622,6 @@ async function loadHighwayRouteExtra() {
         const data = await response.json();
         const cameras = data?.cameras || {};
         highwayRouteExtraMap = new Map(Object.entries(cameras));
-        // 편입 목록이 늦게 도착했으므로 이미 만들어 둔 노선 카탈로그를 버린다.
-        cachedHighwayCatalog = null;
-        cachedHighwayRouteMap = null;
-        cachedHighwayCatalogLength = -1;
     } catch (_) { /* 파일이 없으면 이름 파싱만 쓴다 */ }
 }
 
