@@ -829,6 +829,11 @@ function scheduleDeferredLoads() {
 
 /** Re-render the grid only when the ranking actually changed (keeps streams alive). */
 function refreshVideoGridIfSelectionChanged() {
+    // Never restart streams that are already playing: a late quality-policy
+    // arrival would otherwise re-open all four HLS players mid-view.
+    const alreadyPlaying = Array.from(document.querySelectorAll('video'))
+        .some(video => video.readyState >= 2 && video.videoWidth > 0);
+    if (alreadyPlaying) return;
     const panels = Array.from(document.querySelectorAll('.video-panel'));
     const changed = panels.some((panel, index) => {
         const target = state.nearestCctvs[index];
