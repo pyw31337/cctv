@@ -591,6 +591,7 @@ const state = {
     highwayRouteActive: false,
     highwayRouteName: null,
     highwayRouteOverlays: [],
+    highwayRouteCctvs: [],
     mapInitialized: false,
     searchMarker: null, // Reference to the red marker
     initialSelectionId: null,
@@ -9281,6 +9282,13 @@ function getCloudLabel(cloudCover) {
 }
 
 // === Video Layer ===
+function getCameraNavigationList() {
+    if (state.highwayRouteActive && Array.isArray(state.highwayRouteCctvs) && state.highwayRouteCctvs.length) {
+        return state.highwayRouteCctvs;
+    }
+    return state.nearestCctvs;
+}
+
 function openVideoLayer(cctv) {
     if (!cctv) return;
     if (!cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => openVideoLayer(cctv))) {
@@ -9320,8 +9328,9 @@ function openVideoLayer(cctv) {
     // Update Title & Controls
     const titleEl = $('#video-layer-title');
 
-    // Find index for Navigation
-    const currentIndex = state.nearestCctvs.findIndex(item => item.id === cctv.id);
+    // Find index for Navigation — 노선 보기 중이면 그 노선의 지점 순서를 쓴다
+    const navList = getCameraNavigationList();
+    const currentIndex = navList.findIndex(item => item.id === cctv.id);
 
     // Navigation Buttons HTML
     let navHtml = '';
@@ -9331,7 +9340,7 @@ function openVideoLayer(cctv) {
                 <button class="nav-btn prev" ${currentIndex === 0 ? 'disabled' : ''} title="이전 CCTV">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
                 </button>
-                <button class="nav-btn next" ${currentIndex === state.nearestCctvs.length - 1 ? 'disabled' : ''} title="다음 CCTV">
+                <button class="nav-btn next" ${currentIndex === navList.length - 1 ? 'disabled' : ''} title="다음 CCTV">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
                 </button>
             </span>
@@ -9368,13 +9377,13 @@ function openVideoLayer(cctv) {
         if (prevBtn && !prevBtn.disabled) {
             prevBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                openVideoLayer(state.nearestCctvs[currentIndex - 1]);
+                openVideoLayer(navList[currentIndex - 1]);
             });
         }
         if (nextBtn && !nextBtn.disabled) {
             nextBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                openVideoLayer(state.nearestCctvs[currentIndex + 1]);
+                openVideoLayer(navList[currentIndex + 1]);
             });
         }
     }
@@ -10229,18 +10238,20 @@ function setupVideoLayerSwipe() {
         () => {
             const currentCctv = findCctvById(state.activeCctvId);
             if (!currentCctv) return;
-            const currentIndex = state.nearestCctvs.findIndex(item => item.id === currentCctv.id);
-            if (currentIndex !== -1 && currentIndex + 1 < state.nearestCctvs.length) {
-                openVideoLayer(state.nearestCctvs[currentIndex + 1]);
+            const list = getCameraNavigationList();
+            const currentIndex = list.findIndex(item => item.id === currentCctv.id);
+            if (currentIndex !== -1 && currentIndex + 1 < list.length) {
+                openVideoLayer(list[currentIndex + 1]);
             }
         },
         // Swipe Right -> Prev
         () => {
             const currentCctv = findCctvById(state.activeCctvId);
             if (!currentCctv) return;
-            const currentIndex = state.nearestCctvs.findIndex(item => item.id === currentCctv.id);
+            const list = getCameraNavigationList();
+            const currentIndex = list.findIndex(item => item.id === currentCctv.id);
             if (currentIndex !== -1 && currentIndex - 1 >= 0) {
-                openVideoLayer(state.nearestCctvs[currentIndex - 1]);
+                openVideoLayer(list[currentIndex - 1]);
             }
         },
         // Ignore during maximized state
@@ -10970,6 +10981,7 @@ function clearHighwayRouteView(options = {}) {
         try { overlay.setMap(null); } catch (_) {}
     });
     state.highwayRouteOverlays = [];
+    state.highwayRouteCctvs = [];
     state.highwayRouteActive = false;
     state.highwayRouteName = null;
     $('#highway-route-map-card')?.remove();
@@ -11151,6 +11163,8 @@ async function showHighwayRouteOnMap(routeName) {
     state.highwayRouteActive = true;
     state.highwayRouteName = routeName;
     state.highwayRouteOverlays = [routeCasing, routeLine];
+    // 노선 보기에서는 스와이프·이전/다음이 '근처 카메라'가 아니라 이 노선의 지점 순서를 따른다.
+    state.highwayRouteCctvs = points.map(point => point.cctv).filter(Boolean);
     document.body.classList.add('highway-route-active');
     // 경부선처럼 긴 노선은 기본 최대 축소(10)에서 화면에 다 들어오지 않는다.
     // 모바일에서도 전 구간이 보이도록 노선 보기 중에만 14까지 허용한다.
