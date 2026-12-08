@@ -2768,6 +2768,26 @@ function buildCameraFailureMap(failures) {
     return new Map(Object.entries(failures).filter(([, value]) => value && typeof value === 'object'));
 }
 
+function getCameraFailureSceneIndex() {
+    // 실패 목록을 매 카메라마다 훑으면 O(카메라×실패) 정규식 연산이 된다.
+    // 한 번만 장면 키 인덱스를 만들어 재사용한다.
+    if (state._failureSceneIndexFor === state.cameraFailures && state._failureSceneIndex) {
+        return state._failureSceneIndex;
+    }
+    const index = new Map();
+    if (state.cameraFailures) {
+        for (const [failedId, failedRecord] of state.cameraFailures.entries()) {
+            const failedCctv = state.cctvById?.get(failedId);
+            if (!failedCctv) continue;
+            const key = getCctvSceneKey(failedCctv);
+            if (key && !index.has(key)) index.set(key, failedRecord);
+        }
+    }
+    state._failureSceneIndex = index;
+    state._failureSceneIndexFor = state.cameraFailures;
+    return index;
+}
+
 function getCameraFailureRecord(cctv) {
     if (!cctv || !cctv.id || !state.cameraFailures) return null;
     let record = state.cameraFailures.get(cctv.id);
@@ -2776,13 +2796,8 @@ function getCameraFailureRecord(cctv) {
     if (!record) {
         const mySceneKey = getCctvSceneKey(cctv);
         if (mySceneKey) {
-            for (const [failedId, failedRecord] of state.cameraFailures.entries()) {
-                const failedCctv = state.cctvById?.get(failedId);
-                if (failedCctv && getCctvSceneKey(failedCctv) === mySceneKey) {
-                    record = failedRecord;
-                    break;
-                }
-            }
+            const match = getCameraFailureSceneIndex().get(mySceneKey);
+            if (match) record = match;
         }
     }
 
@@ -5135,8 +5150,14 @@ function normalizeCctvSceneName(name) {
         .toLowerCase();
 }
 
+const cctvSceneKeyCache = new WeakMap();
+
 function getCctvSceneKey(cctv) {
     if (!cctv) return '';
+    if (typeof cctv === 'object') {
+        const cached = cctvSceneKeyCache.get(cctv);
+        if (cached !== undefined) return cached;
+    }
     const url = String(cctv.directUrl || cctv.url || '').trim();
     const originalId = String(cctv.original_id || '').trim();
     const source = String(cctv.source || '').trim();
@@ -5144,20 +5165,25 @@ function getCctvSceneKey(cctv) {
     const lng = Number(cctv.lng);
     const normalizedName = normalizeCctvSceneName(cctv.name);
 
+    let key = '';
     if (normalizedName.length >= 2 && Number.isFinite(lat) && Number.isFinite(lng)) {
         // 0.00025 degrees is roughly 20-28m in Korea. This catches duplicated
         // scene feeds such as "[SPATIC] 온수" and "온수R" without merging nearby
         // but visually different intersections too aggressively.
         const latCell = Math.round(lat * 4000);
         const lngCell = Math.round(lng * 4000);
-        return `scene:${normalizedName}:${latCell}:${lngCell}`;
+        key = `scene:${normalizedName}:${latCell}:${lngCell}`;
+    } else if (url && /\.(m3u8|mp4)(?:[?#]|$)/i.test(url)) {
+        key = `url:${url}`;
+    } else if (source && originalId && !['SPATIC', 'GITS'].includes(source)) {
+        key = `origin:${source}:${originalId}`;
+    } else if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        key = `point:${Math.round(lat * 8000)}:${Math.round(lng * 8000)}`;
+    } else {
+        key = cctv.id ? `id:${cctv.id}` : '';
     }
-    if (url && /\.(m3u8|mp4)(?:[?#]|$)/i.test(url)) return `url:${url}`;
-    if (source && originalId && !['SPATIC', 'GITS'].includes(source)) return `origin:${source}:${originalId}`;
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
-        return `point:${Math.round(lat * 8000)}:${Math.round(lng * 8000)}`;
-    }
-    return cctv.id ? `id:${cctv.id}` : '';
+    if (typeof cctv === 'object') cctvSceneKeyCache.set(cctv, key);
+    return key;
 }
 
 function getCctvPlaybackKey(cctv) {
