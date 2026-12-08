@@ -425,7 +425,7 @@ function renderWorldTourListPanel(cams, selected) {
 }
 
 function renderWorldTourModeSwitch(selected) {
-    const videoLabel = '영상보기';
+    const videoLabel = '영상';
     return `
         <div class="world-tour-mode-switch" role="tablist" aria-label="관광 라이브 보기 방식">
             <button
@@ -433,7 +433,7 @@ function renderWorldTourModeSwitch(selected) {
                 class="world-tour-mode-option ${state.worldTourViewMode === 'map' ? 'active' : ''}"
                 data-world-tour-view="map"
                 aria-selected="${state.worldTourViewMode === 'map'}"
-            >지도보기</button>
+            >지도</button>
             <button
                 type="button"
                 class="world-tour-mode-option ${state.worldTourViewMode === 'video' ? 'active' : ''}"
@@ -732,7 +732,7 @@ function renderWorldTourMapHero(selected, visibleCams) {
 
 function createWorldTourMarkerPopup(cam) {
     const sourceOnly = !canPlayWorldTourInApp(cam);
-    const primaryLabel = sourceOnly ? '원본보기' : '영상보기';
+    const primaryLabel = sourceOnly ? '원본' : '영상';
     const primaryClass = sourceOnly ? ' world-tour-marker-video-btn-source-only' : '';
     const popup = document.createElement('div');
     popup.className = 'world-tour-marker-popup';
