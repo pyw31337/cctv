@@ -9090,7 +9090,11 @@ async function loadWorldTourCams() {
                 .filter(item => item && (item.videoId || item.embedUrl || item.playUrl || item.sourceUrl))
                 .filter(item => !(item.snapshotUrl && !item.videoId && !item.embedUrl && !item.playUrl))
                 .filter(item => !isWorldTourRejectedOriginalOnlyCam(item))
+                .filter(item => !isDomesticDisasterWorldTourCam(item))
                 .sort((a, b) => (
+                    // 카드 썸네일이 있는 카메라를 먼저 보여 준다(빈 썸네일 카드가 목록 맨 앞에 오지 않게).
+                    (hasWorldTourThumbnail(a) ? 0 : 1) - (hasWorldTourThumbnail(b) ? 0 : 1)
+                ) || (
                     Number(b.qualityScore || b.stabilityScore || b.priority || 0)
                     - Number(a.qualityScore || a.stabilityScore || a.priority || 0)
                 ) || String(a.title).localeCompare(String(b.title)));
@@ -9126,6 +9130,20 @@ function getWorldTourPlayableStreamUrl(url) {
     const value = String(url || '').trim();
     if (/^http:\/\//i.test(value) && isWorldTourHlsUrl(value)) return proxyWithOracle(value);
     return value;
+}
+
+// 국내 재난 CCTV(옹진군청 재난 CCTV)는 '세계 관광 라이브' 목록에서 뺀다.
+// 데이터 원천(scripts/build_world_tour_cams.py)에서도 걸러 내지만, 캐시된 옛 데이터에도 대비한다.
+function isDomesticDisasterWorldTourCam(cam) {
+    const sourceType = String(cam?.sourceType || '').toLowerCase();
+    const tags = Array.isArray(cam?.tags) ? cam.tags.map(t => String(t).toLowerCase()) : [];
+    return sourceType === 'ongjin'
+        || tags.includes('disaster-cctv')
+        || String(cam?.id || '').startsWith('ongjin-disaster-cctv-');
+}
+
+function hasWorldTourThumbnail(cam) {
+    return Boolean(String(cam?.thumbnailUrl || '').trim() || cam?.videoId);
 }
 
 function isWorldTourRejectedOriginalOnlyCam(cam) {

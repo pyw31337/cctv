@@ -1717,6 +1717,18 @@ def is_refused_original_only_item(item):
     return False
 
 
+def has_world_tour_thumbnail(item):
+    """목록 카드에 쓸 썸네일이 있는지. 프런트 getWorldTourThumbUrl 과 같은 기준(썸네일 URL 또는 YouTube 영상)."""
+    return bool(str(item.get('thumbnailUrl') or '').strip() or item.get('videoId'))
+
+
+def is_domestic_disaster_item(item):
+    source_type = str(item.get('sourceType') or '').lower()
+    tags = {str(t).lower() for t in (item.get('tags') or [])}
+    item_id = str(item.get('id') or '')
+    return source_type == 'ongjin' or 'disaster-cctv' in tags or item_id.startswith('ongjin-disaster-cctv-')
+
+
 def existing_playable_items():
     payload = json.loads(DATA_PATH.read_text())
     items = []
@@ -5088,7 +5100,6 @@ def main():
     base = existing_playable_items()
     collector_steps = [
         ('cctv_world', collect_cctv_world),
-        ('ongjin', collect_ongjin_disaster_cctv),
         ('tabi', collect_tabi),
         ('webcamera24', lambda: collect_webcamera24(WORLD_TOUR_WEBCAMERA24_LIMIT)),
         ('earthcam', collect_earthcam),
@@ -5168,7 +5179,11 @@ def main():
         key = item.get('id') or slugify(item.get('title', ''))
         by_key[key] = item
     items = dedupe_items(validate_items(list(by_key.values())))
+    # 국내 재난 CCTV(옹진군청 재난 CCTV)는 '세계 관광 라이브'가 아니다.
+    # 예전 데이터(base)에서 다시 섞여 들어오지 않도록 여기서 걸러 낸다.
+    items = [item for item in items if not is_domestic_disaster_item(item)]
     items.sort(key=lambda item: (
+        0 if has_world_tour_thumbnail(item) else 1,
         -(float(item.get('qualityScore') or item.get('stabilityScore') or item.get('priority') or 0)),
         -(float(item.get('priority') or 0)),
         item.get('region', ''),

@@ -151,11 +151,18 @@ def test_world_tour_http_hls_is_proxied_for_https_pages():
     ]
     assert raw_hls == []
 
-    ongjin = [item for item in world_tour["items"] if item.get("sourceType") == "ongjin"]
-    assert ongjin
-    assert all(item.get("playUrl", "").startswith(public_proxy_prefix()) for item in ongjin)
-    assert all(item.get("directPlaybackStatus") in {"direct_hls", "proxied_hls"} for item in ongjin)
-    assert all(item.get("playbackStatus") == "verified" and not item.get("sourceOnly") for item in ongjin)
+    # 국내 재난 CCTV(옹진군청)는 세계 관광 라이브가 아니므로 목록에 없어야 한다(매일 갱신 때도).
+    ongjin = [item for item in world_tour["items"] if item.get("sourceType") == "ongjin"
+              or "disaster-cctv" in (item.get("tags") or [])]
+    assert ongjin == []
+    assert "('ongjin', collect_ongjin_disaster_cctv)" not in build_py
+    assert "not is_domestic_disaster_item(item)" in build_py
+
+    # 썸네일이 있는 카메라가 먼저 온다.
+    def has_thumb(item):
+        return bool(str(item.get("thumbnailUrl") or "").strip() or item.get("videoId"))
+    flags = [has_thumb(item) for item in world_tour["items"]]
+    assert flags == sorted(flags, reverse=True)
 
 
 def test_world_tour_view_switch_lives_in_the_world_page():

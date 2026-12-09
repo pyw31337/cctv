@@ -7246,3 +7246,53 @@ body[data-mode="saved"] { --bottom-bar-space: 96px; }
 /* 세계 탭 검색은 나라·도시 이름 검색이라 '현재 위치' 버튼이 필요 없다. */
 body[data-mode="world"] .search-location { display: none; }
 body[data-mode="world"] .search-box input { padding-right: 52px; }
+
+/* ==========================================================================
+   4분할 칸이 낮을 때(모바일 4단 스택, 칸 높이 약 133px) 오류 안내가 칸 위쪽의
+   카메라 이름·고정 버튼과 겹치고 아래 버튼이 칸 밖으로 잘리던 문제.
+   칸 자체를 컨테이너로 삼아, 칸 높이가 230px 이하이면 오류 안내를 위쪽 컨트롤 아래에서
+   시작해 한 줄짜리 가로 배치(제목·본문·보조 문구 | 버튼)로 줄인다.
+   ========================================================================== */
+.video-panel { container-type: size; container-name: panel; }
+
+@container panel (max-height: 230px) {
+    .video-placeholder.error {
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 10px;
+        padding: 44px 10px 8px;
+        text-align: left;
+        overflow: hidden;
+    }
+    .video-placeholder.error .error-message-block {
+        flex: 1 1 auto;
+        min-width: 0;
+        align-items: flex-start;
+        text-align: left;
+        gap: 1px;
+        max-width: none;
+    }
+    .video-placeholder.error .error-message-icon { display: none; }
+    .video-placeholder.error .error-message-title {
+        font-size: 13px;
+        letter-spacing: -0.01em;
+        text-transform: none;
+        line-height: 1.3;
+    }
+    .video-placeholder.error .error-message-body { font-size: 12px; line-height: 1.35; }
+    .video-placeholder.error .error-message-meta { font-size: 11px; line-height: 1.3; }
+    .video-placeholder.error .error-actions {
+        flex: 0 0 auto;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        gap: 6px;
+        max-width: 46%;
+    }
+    .video-placeholder.error .error-actions button {
+        min-height: 34px;
+        padding: 6px 12px;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+}
