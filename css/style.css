@@ -7139,3 +7139,107 @@ body.map-moving *::after {
 @media (max-width: 560px) {
     .wp-side-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ==========================================================================
+   메뉴 구조 개편 (2026-12-09)
+   하단 5탭: 주변 영상 · 지도 · 고속도로 · 세계 · 저장.
+   - 하단 검색창은 장소를 찾는 탭(주변 영상·지도)과 세계 탭에서만 보인다.
+     고속도로·저장 탭은 페이지 안에 자체 검색·목록이 있어 중복 검색창을 숨긴다.
+   - 누르는 영역은 44px 이상(WCAG 2.5.5 / Apple HIG). 모양은 그대로 두고 ::after 로 넓힌다.
+   ========================================================================== */
+.mode-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+body[data-mode="highway"] .header-inner,
+body[data-mode="saved"] .header-inner { display: none; }
+body[data-mode="highway"],
+body[data-mode="saved"] { --bottom-bar-space: 96px; }
+
+.search-box input { padding-right: 92px; }
+.search-box input::-webkit-search-cancel-button,
+.search-box input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.search-clear { width: 34px; height: 34px; right: 6px; }
+.search-location { width: 36px; height: 36px; right: 44px; font-size: 20px; }
+.search-clear::after,
+.search-location::after,
+.panel-pin-btn::after,
+.map-control-btn::after,
+.btn-share-search::after,
+.btn-bookmark::after,
+.btn-delete::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: inherit;
+}
+.search-clear, .panel-pin-btn, .map-control-btn,
+.btn-share-search, .btn-bookmark, .btn-delete { position: relative; }
+.search-clear { position: absolute; }
+.panel-pin-btn::after { inset: -6px; }
+.btn-share-search, .btn-bookmark, .btn-delete { width: 34px; height: 34px; }
+.search-result-actions { gap: 10px; }
+.windy-panel-item { min-height: 44px; }
+.windy-panel-item:focus-visible { outline: 2px solid #86efac; outline-offset: 2px; border-radius: 22px; }
+.windy-icon-circle { width: 44px; height: 44px; }
+
+/* === 저장 탭 === */
+.page-saved .page-head,
+.saved-list { max-width: 720px; margin-left: auto; margin-right: auto; }
+.saved-list { display: flex; flex-direction: column; gap: 22px; }
+.saved-section-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+}
+.saved-section-title .search-section-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: rgba(148, 163, 184, 0.16);
+    color: var(--text-primary);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+.saved-section-body {
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    overflow: hidden;
+    background: rgba(15, 23, 42, 0.55);
+}
+.saved-section-body .search-result-item { min-height: 60px; }
+.saved-section-body .search-result-item:focus-visible { outline: 2px solid #86efac; outline-offset: -2px; }
+.saved-section-body .search-section-empty { border-bottom: 0; }
+.saved-empty {
+    padding: 28px 20px;
+    border: 1px dashed rgba(148, 163, 184, 0.3);
+    border-radius: 16px;
+    text-align: center;
+    word-break: keep-all;
+}
+.saved-empty-title { color: var(--text-primary); font-size: 16px; font-weight: 800; }
+.saved-empty-text { margin-top: 6px; color: var(--text-secondary); font-size: 13px; line-height: 1.55; }
+.saved-empty-action {
+    margin-top: 16px;
+    min-height: 44px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--accent);
+    color: #04240f;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+}
+.saved-empty-action:focus-visible { outline: 2px solid #86efac; outline-offset: 2px; }
+
+@media (max-width: 380px) {
+    .mode-tab { font-size: 10px; letter-spacing: -0.04em; }
+}

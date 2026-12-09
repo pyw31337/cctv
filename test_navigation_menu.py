@@ -10,13 +10,36 @@ CSS = (ROOT / "css" / "style.css").read_text(encoding="utf-8")
 
 
 class NavigationMenuTests(unittest.TestCase):
-    """하단은 검색바 + 4개 모드 탭(4분할·지도·고속도로·세계) 구조다."""
+    """하단은 검색바 + 5개 탭(주변 영상·지도·고속도로·세계·저장) 구조다."""
 
-    def test_bottom_bar_has_four_mode_tabs(self):
+    def test_bottom_bar_has_five_mode_tabs(self):
         self.assertIn('id="mode-tabs"', HTML)
-        for tab in ("video", "map", "highway", "world"):
+        for tab in ("video", "map", "highway", "world", "saved"):
             self.assertIn(f'data-mode-tab="{tab}"', HTML)
-        self.assertEqual(len(re.findall(r'data-mode-tab="', HTML)), 4)
+        self.assertEqual(len(re.findall(r'data-mode-tab="', HTML)), 5)
+        self.assertIn("grid-template-columns: repeat(5, minmax(0, 1fr))", CSS)
+
+    def test_saved_tab_is_a_page_with_deep_link(self):
+        self.assertIn('id="saved-view"', HTML)
+        self.assertIn('id="saved-list"', HTML)
+        self.assertIn("var MODE_TAB_NAMES = ['video', 'map', 'highway', 'world', 'saved'];", APP_JS)
+        self.assertIn("function renderSavedPage()", APP_JS)
+        self.assertIn("params.set('mode', 'saved')", APP_JS)
+        self.assertIn("setupSavedPage(handleSearchResultsClick);", APP_JS)
+
+    def test_bottom_search_hidden_where_page_has_its_own_search(self):
+        self.assertIn('body[data-mode="highway"] .header-inner', CSS)
+        self.assertIn('body[data-mode="saved"] .header-inner', CSS)
+        self.assertIn("function syncSearchBoxToMode(mode, previousMode)", APP_JS)
+
+    def test_sort_choice_lives_only_in_the_split_view(self):
+        # 정렬은 4분할 화면 상단 칩 한 곳에서만 고른다(검색 패널의 중복 선택 상자 제거).
+        show_history = APP_JS[APP_JS.index("function showSearchHistory()"):APP_JS.index("function renderWorldTourFavoriteSearchItem")]
+        self.assertNotIn("renderSearchSortPanel()", show_history)
+
+    def test_weather_layer_toggle_is_not_a_hamburger(self):
+        self.assertIn('id="windy-menu-toggle" role="button" tabindex="0" aria-expanded="false"', HTML)
+        self.assertIn('<span class="windy-label">날씨 레이어</span>', HTML)
 
     def test_old_menu_drawer_is_gone(self):
         self.assertNotIn('id="app-menu-trigger"', HTML)

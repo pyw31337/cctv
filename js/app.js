@@ -1483,9 +1483,9 @@ function restoreInitialViewState() {
         }
     }
 
-    if (['video', 'map', 'highway', 'world'].includes(mode)) {
+    if (MODE_TAB_NAMES.includes(mode)) {
         state.mode = mode;
-    } else if (['video', 'map', 'highway', 'world'].includes(hashMode)) {
+    } else if (MODE_TAB_NAMES.includes(hashMode)) {
         state.mode = hashMode;
     }
 
@@ -1559,9 +1559,12 @@ function setSortMode(mode) {
     syncUrlState();
 }
 
-// === Bottom mode tabs (4분할 · 지도 · 고속도로 · 세계) ===
+// === Bottom mode tabs (주변 영상 · 지도 · 고속도로 · 세계 · 저장) ===
 // 예전에는 ≡ 메뉴를 열어 모드를 골랐다. 지금은 하단 탭 한 번으로 바뀐다.
-const MODE_TAB_NAMES = ['video', 'map', 'highway', 'world'];
+// 'saved'(저장)는 검색창 안에 숨어 있던 즐겨찾기·최근 검색을 한 페이지로 꺼낸 탭이다.
+var MODE_TAB_NAMES = ['video', 'map', 'highway', 'world', 'saved'];
+// 하단 검색창이 장소를 찾는 탭. 이 탭에서는 검색창에 지금 보는 장소 이름을 둔다.
+var PLACE_SEARCH_MODES = ['video', 'map'];
 
 function setActiveModeTab(tab) {
     const target = MODE_TAB_NAMES.includes(tab) ? tab : 'video';
@@ -1607,7 +1610,8 @@ const SEARCH_PLACEHOLDERS = {
     video: '장소 · CCTV 검색 (예: 서울역)',
     map: '장소 · CCTV 검색 (예: 서울역)',
     highway: '노선명 · IC/JC · 지점 검색',
-    world: '나라 · 도시 · 관광지 검색'
+    world: '나라 · 도시 · 관광지 검색',
+    saved: '장소 · CCTV 검색 (예: 서울역)'
 };
 
 function updateSearchPlaceholder(mode) {
@@ -1615,6 +1619,122 @@ function updateSearchPlaceholder(mode) {
     if (!input) return;
     const next = SEARCH_PLACEHOLDERS[mode] || SEARCH_PLACEHOLDERS.video;
     if (input.placeholder !== next) input.placeholder = next;
+    const label = mode === 'world' ? '세계 라이브 검색' : '장소 · CCTV 검색';
+    if (input.getAttribute('aria-label') !== label) input.setAttribute('aria-label', label);
+}
+
+// 탭마다 검색창 값을 맞춘다. 장소 탭은 지금 보는 장소 이름, 세계 탭은 빈 칸(안내 문구 노출).
+// 고속도로·저장 탭은 페이지 안에 자체 검색·목록이 있어 하단 검색창을 숨긴다(CSS: body[data-mode]).
+function syncSearchBoxToMode(mode, previousMode) {
+    const input = $('#search-input');
+    if (!input) return;
+    document.body.dataset.mode = mode;
+    if (PLACE_SEARCH_MODES.includes(mode)) {
+        if (!PLACE_SEARCH_MODES.includes(previousMode) || !input.value) input.value = state.keyword || '';
+    } else if (mode === 'world' && (PLACE_SEARCH_MODES.includes(previousMode) || input.value === (state.keyword || ''))) {
+        input.value = '';
+    }
+    if (mode !== previousMode) {
+        $('#search-results')?.classList.remove('active');
+        $('#dim-overlay')?.classList.remove('active');
+        document.body.classList.remove('search-input-active');
+    }
+}
+
+// === 저장 탭: 즐겨찾기(장소·국내 CCTV·세계 라이브) + 최근 검색 ===
+function renderSavedPage() {
+    const root = $('#saved-list');
+    if (!root) return;
+    const favIds = (typeof getUnifiedFavoriteIds === 'function') ? getUnifiedFavoriteIds() : null;
+    const camsLoaded = Array.isArray(state.worldTourCams) || Array.isArray(state.worldTourCams?.items);
+    if (favIds && favIds.size && !camsLoaded && typeof loadWorldTourCams === 'function') {
+        loadWorldTourCams()
+            .then(() => { if (state.mode === 'saved') renderSavedPage(); })
+            .catch(err => console.warn('[saved] world tour cams lazy-load failed:', err));
+    }
+    const valid = item => item && item.name && item.name !== 'undefined';
+    const bookmarks = getBookmarks().filter(valid);
+    const history = getSearchHistory().filter(valid);
+    let favoriteCctvs = [];
+    let favoriteWorldCams = [];
+    try { favoriteCctvs = getFavoriteCctvs(); } catch (_) {}
+    try { favoriteWorldCams = getFavoriteWorldTourCams(); } catch (_) {}
+    const total = bookmarks.length + favoriteCctvs.length + favoriteWorldCams.length;
+    const section = (title, count, body) => `
+        <section class="saved-section">
+            <h2 class="saved-section-title">${title}${count ? `<span class="search-section-count">${count}</span>` : ''}</h2>
+            <div class="saved-section-body">${body}</div>
+        </section>`;
+    let html = '';
+    if (total > 0) {
+        const groups = [];
+        if (bookmarks.length) groups.push(section('장소', bookmarks.length, bookmarks.map(item => renderSearchItem(item, true, { showDelete: false })).join('')));
+        if (favoriteCctvs.length) groups.push(section('국내 CCTV', favoriteCctvs.length, favoriteCctvs.map(renderCctvFavoriteSearchItem).join('')));
+        if (favoriteWorldCams.length) groups.push(section('세계 라이브', favoriteWorldCams.length, favoriteWorldCams.map(renderWorldTourFavoriteSearchItem).join('')));
+        html += groups.join('');
+    } else {
+        html += `
+        <div class="saved-empty" role="status">
+            <p class="saved-empty-title">아직 저장한 항목이 없습니다</p>
+            <p class="saved-empty-text">검색 결과나 영상 화면의 별표를 누르면 장소·CCTV·세계 라이브가 여기에 모입니다.</p>
+            <button type="button" class="saved-empty-action" data-saved-action="search">장소 검색하기</button>
+        </div>`;
+    }
+    const bookmarkNameSet = new Set(bookmarks.map(b => b.name));
+    html += section('최근 검색', history.length, history.length
+        ? history.map(item => renderSearchItem(item, bookmarkNameSet.has(item.name), { showDelete: true })).join('')
+        : '<div class="search-section-empty">최근 검색한 장소가 없습니다</div>');
+    root.innerHTML = html;
+    root.querySelectorAll('.search-result-item').forEach(item => {
+        item.setAttribute('tabindex', '0');
+        item.setAttribute('role', 'button');
+        const name = item.querySelector('.search-result-name')?.textContent?.trim();
+        if (name) item.setAttribute('aria-label', `${name} 보기`);
+    });
+    const meta = $('#saved-page-meta');
+    if (meta) {
+        meta.textContent = total > 0
+            ? `즐겨찾기 ${total}개 · 최근 검색 ${history.length}개`
+            : '별표를 누른 장소·CCTV·세계 라이브와 최근 검색을 모아 둡니다';
+    }
+}
+
+function setupSavedPage(handleItemClick) {
+    const root = $('#saved-list');
+    if (!root) return;
+    root.addEventListener('click', event => {
+        if (event.target.closest('[data-saved-action="search"]')) {
+            pushModeHistory('video');
+            switchMode('video');
+            const input = $('#search-input');
+            if (input) { input.value = ''; input.focus(); }
+            return;
+        }
+        const item = event.target.closest('.search-result-item');
+        if (!item) return;
+        const isAction = !!event.target.closest('[data-action]');
+        const isWorld = item.classList.contains('cctv-favorite-item--world')
+            || item.classList.contains('world-tour-search-result')
+            || item.dataset.type === 'world';
+        if (!isAction) pushModeHistory(isWorld ? 'world' : 'video');
+        handleItemClick(event);
+        // 공용 처리기가 검색 패널을 다시 열 수 있으니 저장 탭에서는 닫고 목록만 갱신한다.
+        $('#search-results')?.classList.remove('active');
+        $('#dim-overlay')?.classList.remove('active');
+        if (state.mode !== 'saved') return;
+        if (isAction) {
+            renderSavedPage();
+        } else if (!isWorld) {
+            switchMode('video');
+        }
+    });
+    root.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const item = event.target.closest('.search-result-item');
+        if (!item || event.target !== item) return;
+        event.preventDefault();
+        item.click();
+    });
 }
 
 // 옛 세계 팝업 호스트로 들어오는 호출을 페이지 진입으로 돌린다.
@@ -1811,7 +1931,7 @@ function setupEventListeners() {
     });
 
     // Search Results Click (Delegation for items, share, bookmark, delete, cctv favorite, open compare)
-    $('#search-results').addEventListener('click', (e) => {
+    const handleSearchResultsClick = (e) => {
         const highwayResult = e.target.closest('[data-hw-route]');
         if (highwayResult) {
             e.preventDefault();
@@ -1941,7 +2061,9 @@ function setupEventListeners() {
         }
 
         selectSearchResult(item);
-    });
+    };
+    $('#search-results').addEventListener('click', handleSearchResultsClick);
+    setupSavedPage(handleSearchResultsClick);
 
     $('#search-results').addEventListener('change', (e) => {
         const sortSelect = e.target.closest('[data-quality-sort-select]');
@@ -1986,6 +2108,7 @@ function switchMode(mode) {
     });
     setActiveModeTab(mode);
     updateSearchPlaceholder(mode);
+    syncSearchBoxToMode(mode, previousMode);
 
     // Update Views
     $$('.view').forEach(view => view.classList.remove('active'));
@@ -2017,6 +2140,8 @@ function switchMode(mode) {
 
     if (mode === 'highway') {
         enterHighwayPage();
+    } else if (mode === 'saved') {
+        renderSavedPage();
     } else if (mode === 'world') {
         const pending = state.pendingWorldOptions || {};
         state.pendingWorldOptions = null;
@@ -2134,7 +2259,6 @@ function showSearchHistory() {
 
     let html = '';
     if (compactPanel) {
-        html += renderSearchSortPanel();
         html += '<div class="search-history-scroll" aria-label="즐겨찾기 및 최근 검색">';
     }
 
@@ -5083,6 +5207,18 @@ function syncUrlState() {
             window.history.replaceState({}, '', worldUrl);
             return;
         }
+    }
+    if (state.mode === 'saved') {
+        // 저장 탭 주소는 지금 보던 장소만 남긴다(세계 카메라·노선 값은 버린다).
+        const params = new URLSearchParams();
+        if (state.center && Number.isFinite(state.center.lat) && Number.isFinite(state.center.lng)) {
+            params.set('lat', Number(state.center.lat).toFixed(6));
+            params.set('lng', Number(state.center.lng).toFixed(6));
+            if (state.keyword) params.set('name', state.keyword);
+        }
+        params.set('mode', 'saved');
+        window.history.replaceState({}, '', `${window.location.origin}${window.location.pathname}?${params.toString()}#saved`);
+        return;
     }
     if (state.mode === 'highway') {
         const params = new URLSearchParams(window.location.search);
@@ -8067,12 +8203,11 @@ function initWindyLayersPanel() {
     const menuIconContainer = menuToggle.querySelector('.menu-icon');
     const menuLabel = menuToggle.querySelector('.windy-label');
 
+    // 예전 ≡ 아이콘은 앱 전체 메뉴로 오해돼 레이어 아이콘으로 바꿨다(이름은 호환을 위해 유지).
     const hamburgerIcon = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="3" y1="12" x2="21" y2="12"></line>
-            <line x1="3" y1="6" x2="21" y2="6"></line>
-            <line x1="3" y1="18" x2="21" y2="18"></line>
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12 3 9 5-9 5-9-5 9-5Z"></path><path d="m3 13 9 5 9-5"></path>
         </svg>
     `;
 
@@ -8084,9 +8219,22 @@ function initWindyLayersPanel() {
     `;
 
     // Find the 3rd layer (Wind)
-    const windLayerItem = Array.from(layerItems).find(item => 
-        item.getAttribute('data-overlay') === 'wind' && !item.getAttribute('data-extra')
-    );
+    // 토글은 '날씨 레이어'다. 누르면 첫 항목인 날씨 레이더를 열고, 목록에서 위성·바람·태풍으로 바꾼다.
+    const windLayerItem = Array.from(layerItems).find(item => item.getAttribute('data-overlay') === 'radar')
+        || Array.from(layerItems).find(item => item.getAttribute('data-overlay') === 'wind' && !item.getAttribute('data-extra'));
+    const syncLayerExpanded = () => {
+        menuToggle.setAttribute('aria-expanded', String(!layersList.classList.contains('collapsed')));
+        layerItems.forEach(item => item.setAttribute('aria-pressed', String(item.classList.contains('active'))));
+    };
+    new MutationObserver(syncLayerExpanded).observe(layersList, { attributes: true, attributeFilter: ['class'] });
+    layerItems.forEach(item => new MutationObserver(syncLayerExpanded).observe(item, { attributes: true, attributeFilter: ['class'] }));
+    document.getElementById('windy-layers-panel')?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const target = event.target.closest('.windy-panel-item');
+        if (!target) return;
+        event.preventDefault();
+        target.click();
+    });
 
     // Toggle menu dropdown / Back to Kakao Map
     menuToggle.addEventListener('click', event => {
@@ -8228,7 +8376,7 @@ function initWindyLayersPanel() {
             menuIconContainer.innerHTML = hamburgerIcon;
         }
         if (menuLabel) {
-            menuLabel.textContent = '레이더';
+            menuLabel.textContent = '날씨 레이어';
         }
 
         // Collapse menu
