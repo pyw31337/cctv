@@ -8342,7 +8342,7 @@ function initWindyLayersPanel() {
             menuIconContainer.innerHTML = backIcon;
         }
         if (menuLabel) {
-            menuLabel.textContent = '뒤로';
+            menuLabel.textContent = '지도로';
         }
         
         // Keep list expanded
