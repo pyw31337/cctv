@@ -37,8 +37,12 @@ jobs:
           python scripts/validate_static_data.py cctv_data.json
           python scripts/split_cctv_data.py
           mkdir -p _site
+          # 수집 조사용으로 저장한 외부 사이트 원본 화면 15개는 배포하지 않는다 — 남의 광고·분석·사이트 스크립트가
+          # 우리 도메인(pyw31337.github.io, 모든 서비스 공용)에서 실행되면 다른 서비스의 로그인 저장소까지 닿을 수 있다.
+          # rsync 는 먼저 맞는 규칙을 따르므로 '*.html' 포함 규칙보다 앞에 둔다.
           # Copy only web-serving files (HTML, JS, CSS, JSON data, images, manifests)
-          rsync -av --include='*.html' --include='*.js' --include='*.css' \
+          rsync -av --exclude='/busan.html' --exclude='/chungju.html' --exclude='/ggex.html' --exclude='/knps.html' --exclude='/knps_list.html' --exclude='/pohang.html' --exclude='/pyeongtaek.html' --exclude='/trendworld_jeju_detail.html' --exclude='/trendworld_jeju_detail_2.html' --exclude='/trendworld_jeju_list.html' --exclude='/trendworld_jeju_player.html' --exclude='/trendworld_jeju_player_2.html' --exclude='/ulleung_source.html' --exclude='/ulsan.html' --exclude='/yangsan.html' \
+            --include='*.html' --include='*.js' --include='*.css' \
             --include='*.json' --include='*.png' --include='*.ico' \
             --include='*.svg' --include='*.webmanifest' --include='*.txt' \
             --include='.nojekyll' \
