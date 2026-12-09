@@ -79,6 +79,7 @@ def load_quarantined() -> dict:
 
 def main():
     cams = json.load(open(CORE))
+    core_by_id = {str(c.get('id')): c for c in cams if isinstance(c, dict)}
     quarantined = load_quarantined()
     tagged = defaultdict(list)
     untagged = []
@@ -95,11 +96,13 @@ def main():
             untagged.append(c)
 
     grid = defaultdict(list)  # 0.005도 격자 (±1칸 = 약 1.1km 이내 탐색)
+    chains = {}               # 노선 → 정렬된 체인 (수동 편입 재검증용)
     routes = 0
     for route, pts in tagged.items():
         if len(pts) < MIN_ROUTE_CAMS:
             continue
         ch = order_chain(pts)
+        chains[route] = ch
         lat0 = sum(p[0] for p in ch) / len(ch)
         for i in range(len(ch)-1):
             a, b = ch[i], ch[i+1]
@@ -129,27 +132,38 @@ def main():
         extra[u['id']] = {'route': route, 'point': p[2], 'dist': int(round(bd))}
         per_route[route] += 1
 
-    # 기존 수동 편입(경부선 도심 앵커)은 더 정확한 지점명을 가지므로 우선한다.
+    # 기존 수동 편입(경부선 도심 앵커·터널)은 더 정확한 지점명을 가지므로 우선한다.
+    # 단, 노선 태그가 정정되면서(예: 구리포천선 4대 → 수도권제2순환선) 지금 체인에
+    # 다시 붙은 카메라는 체인이 말하는 노선을 따른다 — 옛 소속을 그대로 두면 선이 벌어진다.
     manual = {}
     try:
         old = json.load(open(OUT))
         manual = old.get('cameras') or {}
     except Exception:
         pass
+
     merged = dict(extra)
     carried = 0
+    rerouted = 0
     for cid, v in manual.items():
         if str(cid) in quarantined:
             continue
+        auto = extra.get(cid)
+        if auto:
+            if norm_route(v.get('route')) == auto['route']:
+                merged[cid] = {'route': auto['route'], 'point': v.get('point')}
+            else:
+                rerouted += 1
+            continue
         merged[cid] = {'route': v.get('route'), 'point': v.get('point')}
-        if cid not in extra:
-            carried += 1
+        carried += 1
 
     doc = {
         '_note': f'노선 태그 카메라 체인에서 120m 이내 도시 CCTV 편입 · 생성 {__import__("datetime").date.today()}',
         'count': len(merged),
         'generated': len(extra),
         'manual': carried,
+        'manual_rerouted': rerouted,
         'routes_total': len(tagged),
         'routes_processed': routes,
         'routes': dict(sorted(per_route.items(), key=lambda kv: -kv[1])),

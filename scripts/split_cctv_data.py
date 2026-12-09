@@ -1,7 +1,7 @@
 import json
 import os
 
-from cctv_runtime import apply_route_coord_fixes, atomic_write_json
+from cctv_runtime import apply_route_coord_fixes, apply_route_tag_fixes, atomic_write_json
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CCTV_DATA_FILE = os.path.join(BASE_DIR, "cctv_data.json")
@@ -27,6 +27,14 @@ def main():
             print(f"[route-fix] 좌표 보정 적용 {fixed}대")
     except Exception as exc:  # pragma: no cover - defensive
         print(f"[route-fix] WARNING: coordinate fixes failed: {exc}")
+
+    # 이름표 정정(좌표 보정 뒤) — 실제로는 다른 노선 위에 있는 카메라의 `[노선]` 태그.
+    try:
+        retagged = apply_route_tag_fixes(data)
+        if retagged:
+            print(f"[route-tag] 노선 태그 정정 {retagged}대")
+    except Exception as exc:  # pragma: no cover - defensive
+        print(f"[route-tag] WARNING: route tag fixes failed: {exc}")
 
     core_data = []
     extended_data = {}

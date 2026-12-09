@@ -417,6 +417,64 @@ def apply_route_coord_fixes(
     return changed
 
 
+def load_route_tag_fixes(path: str | Path = DEFAULT_ROUTE_COORD_FIXES_FILE) -> dict[str, str]:
+    """이름 -> 바로잡을 노선명. route_coord_fixes.json 의 route_tags 절을 읽는다.
+
+    원천이 구간 이름(예: 구리포천선)으로 내려주지만 실제 도로는 다른 노선
+    (수도권제2순환선)인 카메라를 바로잡는다. 좌표 보정과 달리 이름표만 바꾼다.
+    """
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            document = json.load(handle)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    tags = document.get("route_tags") if isinstance(document, dict) else None
+    if not isinstance(tags, dict):
+        return {}
+    table: dict[str, str] = {}
+    for name, spec in tags.items():
+        if isinstance(spec, str):
+            route = spec
+        elif isinstance(spec, dict):
+            route = str(spec.get("route") or "")
+        else:
+            continue
+        route = route.replace(" ", "").strip()
+        if not route:
+            continue
+        table[_normalize_route_fix_name(name)] = route
+    return table
+
+
+_ROUTE_TAG_PREFIX = re.compile(r"^\s*\[([^\]]+)\]")
+
+
+def apply_route_tag_fixes(
+    items: list[dict[str, Any]],
+    fix_file: str | Path = DEFAULT_ROUTE_COORD_FIXES_FILE,
+) -> int:
+    """이름표의 `[노선]`을 검증된 노선으로 바꿔 준다. 바꾼 대수 반환."""
+    table = load_route_tag_fixes(fix_file)
+    if not table:
+        return 0
+    changed = 0
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "")
+        target = table.get(_normalize_route_fix_name(name))
+        if not target:
+            continue
+        match = _ROUTE_TAG_PREFIX.match(name)
+        if not match:
+            continue
+        if re.sub(r"\([^)]*\)", "", match.group(1)).replace(" ", "").strip() == target:
+            continue
+        item["name"] = name[:match.start()] + "[" + target + "]" + name[match.end():]
+        changed += 1
+    return changed
+
+
 def apply_golden_overrides(
     items: list[dict[str, Any]],
     override_file: str | Path = DEFAULT_OVERRIDES_FILE,

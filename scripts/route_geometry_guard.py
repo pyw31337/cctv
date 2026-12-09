@@ -11,7 +11,12 @@ UTIC 원천 데이터에는 노선 태그 CCTV의 좌표가 수백 km 튀는 값
 ## 판정 규칙 (노선 단위, 이름의 `[노선]` 태그로 묶는다)
 1. `isolated`  같은 노선의 다른 CCTV까지의 최근접 거리가 30km를 넘는 점.
    - 노선 위 카메라는 앞뒤 지점과 수 km 안에 있다. 진짜 노선에서는 나오지 않는다.
-   - 국도·지방도(폴리라인을 그리지 않는 노선)에는 이 규칙만 적용한다.
+   - **고속도로(폴리라인을 그리는 `…선`)에만 적용한다.** 국도·지방도는 한 줄로 잇는
+     노선이 아니고 카메라가 수십~수백 km 간격으로 흩어져 있어(국도77호선 서해안 등)
+     '이웃이 멀다'가 좌표 오류의 증거가 되지 않는다 — 2026-12-10 격리 22대가 모두
+     이 오탐이어서 규칙을 좁혔다. 국도는 아래 `out_of_bounds`만 본다.
+   - 한 대라도 남기고 전부 지우면 지도에서 그 노선 자체가 사라진다. 세어 보지 않고
+     노선 CCTV가 2대 미만으로 줄어드는 점은 의심해도 기록하지 않는다.
 2. `replica`  8km 잇기(단일 연결) 덩어리 중 core에서 40km 넘게 떨어져 있고,
    덩어리 지점 이름의 절반 이상이 core와 겹치는 덩어리.
    - 원천 지오코딩이 다른 도로 좌표를 통째로 물려준 '복제 덩어리'다.
@@ -223,12 +228,17 @@ def detect_outliers(
         if len(pool) < MIN_ROUTE_POINTS:
             continue
 
-        for point in list(pool):
-            others = [q for q in pool if q is not point]
-            nn = nearest_neighbor_km(point, others)
-            if nn > MAX_NEIGHBOR_KM:
-                record(point, 'isolated', neighbor_km=round(nn, 1))
-                pool = [q for q in pool if q is not point]
+        # 국도·지방도는 폴리라인으로 잇지 않고 카메라도 드문드문 있다. '이웃이 멀다'는
+        # 그 도로의 성질이지 좌표 오류가 아니므로, 격리는 폴리라인 노선에만 적용한다.
+        if is_highway_route(route):
+            for point in list(pool):
+                others = [q for q in pool if q is not point]
+                if len(pool) - 1 < 2:
+                    break
+                nn = nearest_neighbor_km(point, others)
+                if nn > MAX_NEIGHBOR_KM:
+                    record(point, 'isolated', neighbor_km=round(nn, 1))
+                    pool = [q for q in pool if q is not point]
 
         if not is_highway_route(route) or len(pool) < MIN_ROUTE_POINTS:
             continue
