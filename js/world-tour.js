@@ -1886,11 +1886,13 @@ function renderWorldTourPage(selectedId, options = {}) {
     return renderWorldPage(selectedId, options);
 }
 
+let worldPageRenderedMode = null;
+
 function renderWorldPage(selectedId, options = {}) {
     const host = document.getElementById('world-list');
     if (!host) return Promise.resolve();
 
-    const previousMode = normalizeWorldTourViewMode(state.worldTourViewMode);
+    const previousMode = worldPageRenderedMode;
     if (options.viewMode) state.worldTourViewMode = normalizeWorldTourViewMode(options.viewMode);
     if (options.region && isWorldTourRegionAvailable(options.region)) state.worldTourRegion = options.region;
 
@@ -1988,9 +1990,10 @@ function renderWorldPage(selectedId, options = {}) {
         syncWorldTourUrlState(selected, { viewMode: mode });
         updateWorldTourHeaderSwitch(selected);
 
+        worldPageRenderedMode = mode;
         const pageEl = host.closest('.page');
-        const modeChanged = previousMode !== mode;
-        if (pageEl && modeChanged && options.keepScroll !== true) {
+        const modeChanged = previousMode !== null && previousMode !== mode;
+        if (pageEl && (modeChanged || options.resetScroll) && options.keepScroll !== true) {
             pageEl.scrollTop = 0;
         }
 
@@ -2036,7 +2039,7 @@ function bindWorldPage(host, cams, selected, visibleCams) {
             const nextMode = normalizeWorldTourViewMode(button.dataset.worldView);
             if (nextMode === normalizeWorldTourViewMode(state.worldTourViewMode)) return;
             state.worldTourViewMode = nextMode;
-            rerender({ keepSelected: true });
+            renderWorldTourCams(state.selectedWorldTourId, { viewMode: nextMode, resetScroll: true });
         });
     });
 
@@ -2063,7 +2066,7 @@ function bindWorldPage(host, cams, selected, visibleCams) {
         }
         state.selectedWorldTourId = id;
         state.worldTourViewMode = 'video';
-        renderWorldCamsForPage(id, { keepSelected: true });
+        renderWorldTourCams(id, { viewMode: 'video', resetScroll: true });
     };
 
     host.querySelectorAll('[data-world-page-card]').forEach(card => {
