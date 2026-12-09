@@ -22,6 +22,7 @@ from cctv_runtime import (
     apply_camera_id_aliases,
     apply_golden_overrides,
     apply_namyangju_golden_mappings,
+    apply_route_coord_fixes,
     camera_identity,
     camera_source_id,
     env_float,
@@ -546,6 +547,8 @@ def finalize_cctv_records(
     print(f"Renaming Pass: Applied suffixes to {renamed_count} cameras.")
 
     apply_golden_overrides(unique_items, override_file=override_file)
+    # 노선 CCTV 실좌표 보정(이름 키) — 원천 지오코딩이 노선 밖 좌표를 주는 카메라를 복원한다.
+    apply_route_coord_fixes(unique_items)
     apply_namyangju_golden_mappings(unique_items)
     mapping_errors = validate_namyangju_golden_mappings(unique_items)
     if mapping_errors:

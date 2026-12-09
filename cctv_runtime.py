@@ -353,6 +353,69 @@ def apply_namyangju_golden_mappings(items: list[dict[str, Any]]) -> int:
 
 DEFAULT_OVERRIDES_FILE = Path(__file__).resolve().parent / "cctv_overrides.json"
 
+# 노선 CCTV 실좌표 보정표. UTIC는 cctv id를 수시로 재부여하므로(2026-12-09 실측:
+# 하루 사이 id↔이름 8,254건 변경) 좌표는 id가 아니라 카메라 이름으로 고정한다.
+DEFAULT_ROUTE_COORD_FIXES_FILE = Path(__file__).resolve().parent / "data" / "route_coord_fixes.json"
+_ROUTE_FIX_NAME_SUFFIX = re.compile(r"\s*\(\d+\)\s*$")
+
+
+def _normalize_route_fix_name(value: Any) -> str:
+    text = str(value or "").strip()
+    # rename_multiview_cameras가 붙이는 '이름 (2)' 접미사는 같은 지점 카메라라 같은 보정을 쓴다.
+    return _ROUTE_FIX_NAME_SUFFIX.sub("", text)
+
+
+def load_route_coord_fixes(path: str | Path = DEFAULT_ROUTE_COORD_FIXES_FILE) -> dict[str, tuple[float, float]]:
+    """이름 -> (lat, lng). 파일이 없거나 형식이 깨졌으면 빈 표를 돌려준다."""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            document = json.load(handle)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    fixes = document.get("fixes") if isinstance(document, dict) else None
+    if not isinstance(fixes, dict):
+        return {}
+    table: dict[str, tuple[float, float]] = {}
+    for name, spec in fixes.items():
+        if not isinstance(spec, dict):
+            continue
+        try:
+            lat = float(spec["lat"])
+            lng = float(spec["lng"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            continue
+        table[_normalize_route_fix_name(name)] = (lat, lng)
+    return table
+
+
+def apply_route_coord_fixes(
+    items: list[dict[str, Any]],
+    fix_file: str | Path = DEFAULT_ROUTE_COORD_FIXES_FILE,
+) -> int:
+    """검증된 실좌표가 있는 카메라만 이름으로 찾아 좌표를 바로잡는다. 바꾼 대수 반환."""
+    table = load_route_coord_fixes(fix_file)
+    if not table:
+        return 0
+    changed = 0
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        target = table.get(_normalize_route_fix_name(item.get("name")))
+        if target is None:
+            continue
+        lat, lng = target
+        try:
+            if abs(float(item.get("lat")) - lat) < 1e-9 and abs(float(item.get("lng")) - lng) < 1e-9:
+                continue
+        except (TypeError, ValueError):
+            pass
+        item["lat"] = lat
+        item["lng"] = lng
+        changed += 1
+    return changed
+
 
 def apply_golden_overrides(
     items: list[dict[str, Any]],
