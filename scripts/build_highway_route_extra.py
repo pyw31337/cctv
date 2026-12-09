@@ -13,6 +13,7 @@ from collections import defaultdict
 
 CORE = 'data/cctv_core.json'
 OUT = 'data/highway_route_extra.json'
+OUTLIERS = 'data/route_coord_outliers.json'
 THRESH_M = 120.0
 MIN_ROUTE_CAMS = 5
 LAT_M = 111320.0
@@ -66,11 +67,26 @@ def seg_dist(px, py, ax, ay, bx, by):
     return math.hypot(px - (ax + t*vx), py - (ay + t*vy))
 
 
+def load_quarantined() -> dict:
+    """route_geometry_guard.py 가 만든 좌표 이상치 목록(노선 편입·체인에서 제외)."""
+    try:
+        doc = json.load(open(OUTLIERS, encoding='utf-8'))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    cameras = doc.get('cameras')
+    return cameras if isinstance(cameras, dict) else {}
+
+
 def main():
     cams = json.load(open(CORE))
+    quarantined = load_quarantined()
     tagged = defaultdict(list)
     untagged = []
     for c in cams:
+        if str(c.get('id')) in quarantined:
+            # 좌표가 튀는 노선 CCTV는 체인·편입 양쪽에서 뺀다. 체인에 한 점만 끼어도
+            # 그 구간을 따라 도시 CCTV가 엉뚱한 노선으로 편입된다.
+            continue
         m = NAME_RE.match(c.get('name') or '')
         if m and is_route(norm_route(m.group(1))):
             point = re.sub(r'\[[^\]]+\]', '', m.group(2)).strip()
@@ -121,14 +137,19 @@ def main():
     except Exception:
         pass
     merged = dict(extra)
+    carried = 0
     for cid, v in manual.items():
+        if str(cid) in quarantined:
+            continue
         merged[cid] = {'route': v.get('route'), 'point': v.get('point')}
+        if cid not in extra:
+            carried += 1
 
     doc = {
         '_note': f'노선 태그 카메라 체인에서 120m 이내 도시 CCTV 편입 · 생성 {__import__("datetime").date.today()}',
         'count': len(merged),
         'generated': len(extra),
-        'manual': len(manual),
+        'manual': carried,
         'routes_total': len(tagged),
         'routes_processed': routes,
         'routes': dict(sorted(per_route.items(), key=lambda kv: -kv[1])),

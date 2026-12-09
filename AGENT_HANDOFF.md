@@ -46,6 +46,13 @@
 - [collectors/gits.py](file:///Users/pyw31337/Developer/cctv/collectors/gits.py)에서 GITS 공식 목록(`webLoadCCTVData.do`)에 존재하는 카메라는 일시적 팝업 스크래핑 실패 여부와 무관하게 카탈로그에 보존되어야 합니다.
 - 임시 응답 지연으로 인해 수천 대의 정상 GITS 카메라가 `manual_check`(`stream_missing_latest_gits_ingest`)로 강등되는 일이 없어야 합니다.
 
+### ⑤ 노선 지도 좌표(폴리라인) 규칙
+- UTIC 원천에는 노선 태그 CCTV의 좌표가 수백 km 튀는 값이 섞여 들어옵니다(예: `[경인선]부천`이 전남 장성 좌표). 지도는 노선 카메라를 최근접 이웃 순서로 이어 그리므로 한 점만 튀어도 인천~광주 같은 일직선이 생깁니다.
+- [scripts/route_geometry_guard.py](file:///Users/pyw31337/Developer/cctv/scripts/route_geometry_guard.py)가 `data/route_coord_outliers.json`(격리 목록)을 만들고, `split_cctv_data.py` → `build_highway_route_extra.py` 순서로 자동 재생성합니다. 노선 편입·체인·노선 목록·폴리라인은 이 목록을 따라 격리합니다.
+- 앱은 노선 폴리라인을 그릴 때 35km를 넘는 구간을 잇지 않고 끊어 그립니다(`splitHighwayRoutePath`). 이 방어를 되돌리면 안 됩니다.
+- Quality Gate의 `scripts/validate_static_data.py`가 "그려지는 노선 폴리라인 최대 세그먼트 < 40km"를 검사합니다. 격리 목록이 원천과 어긋나면 실패하므로, 데이터를 교체한 뒤에는 guard를 다시 돌리세요.
+- 실제로 끊긴 구간이 있는 노선(중부선 통영 구간, 세종포천선 안성 구간, 수도권제2순환선 파주·팔탄 구간)은 `data/route_geometry_allow.json`에 근거와 함께 예외로 적혀 있습니다. 근거 없이 늘리지 마세요.
+
 ---
 
 ## 3. 최근 완료된 개선 작업 내역 (2026-11)

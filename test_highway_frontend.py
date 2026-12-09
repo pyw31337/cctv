@@ -57,7 +57,18 @@ console.log(JSON.stringify({
     html: buildHighwayTrafficBadgeHtml(getHighwayTrafficForCctv({ name: '[경부선] 서울TG' })),
     outdated2h: isHighwayTrafficOutdated(snapshot, Date.parse(snapshot.observed_at) + 2 * 3600 * 1000),
     recent30m: isHighwayTrafficOutdated(snapshot, Date.parse(snapshot.observed_at) + 30 * 60 * 1000),
-    noTime: isHighwayTrafficOutdated({ sections: [] })
+    noTime: isHighwayTrafficOutdated({ sections: [] }),
+    routeSplit: splitHighwayRoutePath([
+        { lat: 37.5, lng: 126.8 },
+        { lat: 37.51, lng: 126.81 },
+        { lat: 37.52, lng: 126.82 },
+        { lat: 35.0, lng: 127.0 },
+        { lat: 35.01, lng: 127.01 }
+    ]).map(segment => segment.length),
+    routeSplitShortGap: splitHighwayRoutePath([
+        { lat: 37.5, lng: 126.8 },
+        { lat: 37.7, lng: 126.8 }
+    ]).map(segment => segment.length)
 }));
 """
 
@@ -94,6 +105,11 @@ class HighwayFrontendTests(unittest.TestCase):
         self.assertTrue(self.out["outdated2h"])
         self.assertFalse(self.out["recent30m"])
         self.assertFalse(self.out["noTime"])
+
+    def test_route_polyline_breaks_on_outlier_jump(self):
+        # 244km 튄 점이 있어도 직선으로 잇지 않고 앞/뒤 두 토막으로 나눈다.
+        self.assertEqual(self.out["routeSplit"], [3, 2])
+        self.assertEqual(self.out["routeSplitShortGap"], [2])
 
     def test_badge_html_has_no_direction_label(self):
         self.assertIn("tone-jam", self.out["html"])

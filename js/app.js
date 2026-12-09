@@ -1521,28 +1521,22 @@ function setSortMode(mode) {
     syncUrlState();
 }
 
-function setAppMenuOpen(isOpen) {
-    const backdrop = $('#app-menu-backdrop');
-    const trigger = $('#app-menu-trigger');
-    if (!backdrop || !trigger) return;
-    backdrop.classList.toggle('active', isOpen);
-    backdrop.setAttribute('aria-hidden', String(!isOpen));
-    trigger.setAttribute('aria-expanded', String(isOpen));
-    document.body.classList.toggle('app-menu-open', isOpen);
-    if (isOpen) {
-        updateHighwayMenuAvailability();
-        $('#search-results')?.classList.remove('active');
-        $('#dim-overlay')?.classList.remove('active');
-    }
+// === Bottom mode tabs (4분할 · 지도 · 고속도로 · 세계) ===
+// 예전에는 ≡ 메뉴를 열어 모드를 골랐다. 지금은 하단 탭 한 번으로 바뀐다.
+const MODE_TAB_NAMES = ['video', 'map', 'highway', 'world'];
+
+function setActiveModeTab(tab) {
+    const target = MODE_TAB_NAMES.includes(tab) ? tab : 'video';
+    $$('#mode-tabs [data-mode-tab]').forEach(button => {
+        const active = button.dataset.modeTab === target;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-selected', String(active));
+    });
 }
 
-function openWeatherFromMenu() {
-    closeAllOverlays();
-    const layer = $('#weather-layer');
-    if (!layer) return;
-    layer.classList.add('active');
-    $('#dim-overlay')?.classList.add('active');
-    openWeatherPanel();
+// 모드 오버레이(고속도로·세계)를 닫으면 보고 있던 모드 탭으로 돌아간다.
+function syncModeTabToView() {
+    setActiveModeTab(state.mode === 'map' ? 'map' : 'video');
 }
 
 function openWorldTourFromMenu() {
@@ -1554,31 +1548,37 @@ function openWorldTourFromMenu() {
     openWorldTourPanel({ viewMode: 'map' }).catch(error => console.warn('[WorldTour] menu open failed:', error));
 }
 
-function setupAppMenu() {
-    const trigger = $('#app-menu-trigger');
-    const backdrop = $('#app-menu-backdrop');
-    if (!trigger || !backdrop) return;
+function setupModeTabs() {
+    const tabs = $('#mode-tabs');
+    if (!tabs) return;
+    tabs.addEventListener('click', event => {
+        const button = event.target.closest('[data-mode-tab]');
+        if (!button || button.disabled) return;
+        const tab = button.dataset.modeTab;
 
-    trigger.addEventListener('click', () => setAppMenuOpen(!backdrop.classList.contains('active')));
-    backdrop.addEventListener('click', event => {
-        if (event.target === backdrop || event.target.closest('[data-menu-close]')) setAppMenuOpen(false);
-    });
-    document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && backdrop.classList.contains('active')) {
-            event.preventDefault();
-            setAppMenuOpen(false);
+        if (tab === 'video' || tab === 'map') {
+            if ($('#weather-layer')?.classList.contains('active')) closeWeather({ restoreDomesticMap: false });
+            closeHighwayPanel();
+            switchMode(tab);
+            return;
         }
-    });
-    backdrop.querySelectorAll('[data-menu-action]').forEach(button => {
-        button.addEventListener('click', () => {
-            const action = button.dataset.menuAction;
-            setAppMenuOpen(false);
-            if (action === 'video' || action === 'map') switchMode(action);
-            if (action === 'highway') openHighwayPanel();
-            if (action === 'weather') openWeatherFromMenu();
-            if (action === 'world') openWorldTourFromMenu();
-            if (action === 'location') handleCurrentLocation();
-        });
+
+        if (tab === 'highway') {
+            if ($('#highway-layer')?.classList.contains('active')) {
+                closeHighwayPanel();
+                return;
+            }
+            openHighwayPanel();
+            return;
+        }
+
+        if (tab === 'world') {
+            if ($('#weather-layer')?.classList.contains('active') && document.body.classList.contains('world-tour-active')) {
+                closeWeather();
+                return;
+            }
+            openWorldTourFromMenu();
+        }
     });
 }
 
@@ -1683,7 +1683,7 @@ function setupEventListeners() {
     // Location Button
     $('#location-btn')?.addEventListener('click', handleCurrentLocation);
 
-    setupAppMenu();
+    setupModeTabs();
 
     // Search Results Click (Delegation for items, share, bookmark, delete, cctv favorite, open compare)
     $('#search-results').addEventListener('click', (e) => {
@@ -1850,9 +1850,7 @@ function switchMode(mode) {
     $$('.segment-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.mode === mode);
     });
-    $$('#app-menu-backdrop [data-menu-action="video"], #app-menu-backdrop [data-menu-action="map"]').forEach(btn => {
-        btn.classList.toggle('is-active', btn.dataset.menuAction === mode);
-    });
+    syncModeTabToView();
 
     // Update Views
     $$('.view').forEach(view => view.classList.remove('active'));
@@ -7978,13 +7976,13 @@ function initWindyLayersPanel() {
         overlay.classList.add('hidden');
         layerItems.forEach(item => item.classList.remove('active'));
 
-        // Restore menuToggle button to hamburger menu shape and change label back to "메뉴"
+        // Restore menuToggle button to hamburger menu shape and change label back to "레이더"
         menuToggle.classList.remove('windy-active');
         if (menuIconContainer) {
             menuIconContainer.innerHTML = hamburgerIcon;
         }
         if (menuLabel) {
-            menuLabel.textContent = '메뉴';
+            menuLabel.textContent = '레이더';
         }
 
         // Collapse menu
@@ -8023,17 +8021,10 @@ function initWindyLayersPanel() {
 
 // === Map Controls (Right Side Panel) ===
 function initMapControls() {
-    const closeBtn = document.getElementById('map-control-close');
+    // 모드 전환은 하단 탭이 맡는다. 지도에는 지도에만 필요한 조작(줌·날씨)만 둔다.
     const zoomInBtn = document.getElementById('map-control-zoom-in');
     const zoomOutBtn = document.getElementById('map-control-zoom-out');
-    const locationBtn = document.getElementById('map-control-location');
     const weatherBtn = document.getElementById('map-control-weather');
-
-    if (closeBtn) {
-        closeBtn.addEventListener('click', () => {
-            switchMode('video');
-        });
-    }
 
     if (zoomInBtn) {
         zoomInBtn.addEventListener('click', () => {
@@ -8058,12 +8049,6 @@ function initMapControls() {
                     syncWindyMap();
                 }
             }
-        });
-    }
-
-    if (locationBtn) {
-        locationBtn.addEventListener('click', () => {
-            handleCurrentLocation();
         });
     }
 
@@ -8112,6 +8097,7 @@ function openMapWeatherPanel(lat, lng, addressName) {
     layer.classList.add('active');
     $('#weather-btn')?.classList.add('active');
     $('#dim-overlay').classList.add('active');
+    document.body.classList.add('panel-overlay-open');
     
     fetchWeather();
 }
@@ -8640,6 +8626,7 @@ function closeWeather(options = {}) {
     updateWorldTourHeaderSwitch(null);
     $('#weather-btn')?.classList.remove('active');
     $('#dim-overlay')?.classList.remove('active');
+    document.body.classList.remove('panel-overlay-open');
     const list = $('#weather-list');
     if (list) {
         cleanupWorldTourVideoPlayers(list);
@@ -8648,8 +8635,9 @@ function closeWeather(options = {}) {
 
     if (wasWorldTour && restoreDomesticMap) {
         state.initialWorldTourId = null;
-        switchMode('map');
+        switchMode(state.modeBeforeWorldTour || 'map');
     }
+    if (wasWorldTour) syncModeTabToView();
 }
 
 function openWeatherPanel() {
@@ -8669,6 +8657,8 @@ async function openWorldTourPanel(options = {}) {
     layer?.classList.add('world-tour-layer');
     content?.classList.add('world-tour-content');
     document.body.classList.add('world-tour-active');
+    state.modeBeforeWorldTour = state.mode === 'map' ? 'map' : 'video';
+    setActiveModeTab('world');
     // 호출 측에서 viewMode 를 명시하지 않으면 기존 동작인 'map' 으로 시작한다.
     state.worldTourViewMode = options.viewMode || 'map';
     state.worldTourListOpen = false;
@@ -9545,7 +9535,6 @@ function closeVideoLayer() {
 
 // === Overlays ===
 function closeAllOverlays() {
-    setAppMenuOpen(false);
     $('#search-results').classList.remove('active');
     $('#dim-overlay').classList.remove('active');
     closeWeather();
@@ -10623,9 +10612,22 @@ function parseHighwayCctvName(name) {
 const highwayCctvInfoCache = new Map();
 
 let highwayRouteExtraMap = new Map();
+// 좌표 이상치로 격리된 노선 CCTV. scripts/route_geometry_guard.py 가 만든 목록을
+// 그대로 따른다(노선 목록·폴리라인에서 제외).
+let highwayRouteQuarantine = new Set();
 async function loadHighwayRouteExtra() {
     try {
-        const response = await fetch('data/highway_route_extra.json', { cache: 'no-cache' });
+        const [response, outlierResponse] = await Promise.all([
+            fetch('data/highway_route_extra.json', { cache: 'no-cache' }),
+            fetch('data/route_coord_outliers.json', { cache: 'no-cache' }).catch(() => null)
+        ]);
+        if (outlierResponse && outlierResponse.ok) {
+            try {
+                const outliers = await outlierResponse.json();
+                const cameras = outliers?.cameras || {};
+                highwayRouteQuarantine = new Set(Object.keys(cameras));
+            } catch (_) { /* 형식이 깨졌으면 기존 격리 목록을 유지한다 */ }
+        }
         if (!response.ok) return;
         const data = await response.json();
         const cameras = data?.cameras || {};
@@ -10640,6 +10642,8 @@ async function loadHighwayRouteExtra() {
 function getHighwayCctvInfo(cctv) {
     const name = cctv?.name;
     if (!name) return null;
+    // 원천 좌표가 튀는 CCTV는 노선 소속에서 격리한다(일반 지도 마커·영상은 그대로).
+    if (cctv?.id && highwayRouteQuarantine.has(String(cctv.id))) return null;
     if (!highwayCctvInfoCache.has(name)) {
         highwayCctvInfoCache.set(name, parseHighwayCctvName(name));
     }
@@ -10862,12 +10866,10 @@ function hasFreshHighwayZ3Cache() {
 }
 
 function updateHighwayMenuAvailability() {
-    const section = $('#app-menu-highway-section');
-    const button = section?.querySelector('[data-menu-action="highway"]');
-    if (!section || !button) return;
-
-    section.hidden = false;
+    const button = $('#mode-tabs [data-mode-tab="highway"]');
+    if (!button) return;
     button.disabled = false;
+    button.removeAttribute('aria-disabled');
 }
 
 async function ensureHighwayPlaybackReady() {
@@ -11108,6 +11110,36 @@ function orderHighwayRoutePoints(points) {
     return ordered;
 }
 
+// 노선 폴리라인 방어: 원천 좌표가 다시 튀면 그 구간만 끊어 따로 그린다.
+// (한 점이 수백 km 튀면 예전에는 인천~광주 같은 일직선이 그대로 그려졌다.)
+const HIGHWAY_ROUTE_MAX_SEGMENT_KM = 35;
+
+function highwayRouteDistanceKm(a, b) {
+    const R = 6371;
+    const dLat = (b.lat - a.lat) * Math.PI / 180;
+    const dLng = (b.lng - a.lng) * Math.PI / 180;
+    const h = Math.sin(dLat / 2) ** 2 +
+        Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function splitHighwayRoutePath(points, maxKm = HIGHWAY_ROUTE_MAX_SEGMENT_KM) {
+    const segments = [];
+    let current = [];
+    (points || []).forEach(point => {
+        if (current.length) {
+            const gap = highwayRouteDistanceKm(current[current.length - 1], point);
+            if (gap > maxKm) {
+                segments.push(current);
+                current = [];
+            }
+        }
+        current.push(point);
+    });
+    if (current.length) segments.push(current);
+    return segments;
+}
+
 function buildHighwayRouteSummary(routeName, cctvs) {
     const summary = highwayTrafficState.index?.routes.get(routeName);
     const gradeMeta = HIGHWAY_GRADE_META[summary?.grade];
@@ -11197,31 +11229,37 @@ async function showHighwayRouteOnMap(routeName) {
     }
 
     const points = orderHighwayRoutePoints(clusterHighwayRoutePoints(cctvs));
-    const path = points.map(point => new kakao.maps.LatLng(point.lat, point.lng));
     const summary = highwayTrafficState.index?.routes.get(routeName);
     const gradeMeta = HIGHWAY_GRADE_META[summary?.grade];
     const strokeColor = gradeMeta?.tone === 'jam' ? '#ef4444' : gradeMeta?.tone === 'slow' ? '#f59e0b' : '#22c55e';
 
-    const routeCasing = new kakao.maps.Polyline({
-        map,
-        path,
-        strokeWeight: 11,
-        strokeColor: '#020617',
-        strokeOpacity: 0.45,
-        strokeStyle: 'solid'
-    });
-    const routeLine = new kakao.maps.Polyline({
-        map,
-        path,
-        strokeWeight: 7,
-        strokeColor,
-        strokeOpacity: 0.82,
-        strokeStyle: 'solid'
-    });
+    // 좌표가 튀는 구간은 잇지 않는다(35km 초과 → 끊어 그리기).
+    const routePolylineOverlays = [];
+    splitHighwayRoutePath(points)
+        .filter(segment => segment.length > 1)
+        .forEach(segment => {
+            const path = segment.map(point => new kakao.maps.LatLng(point.lat, point.lng));
+            routePolylineOverlays.push(new kakao.maps.Polyline({
+                map,
+                path,
+                strokeWeight: 11,
+                strokeColor: '#020617',
+                strokeOpacity: 0.45,
+                strokeStyle: 'solid'
+            }));
+            routePolylineOverlays.push(new kakao.maps.Polyline({
+                map,
+                path,
+                strokeWeight: 7,
+                strokeColor,
+                strokeOpacity: 0.82,
+                strokeStyle: 'solid'
+            }));
+        });
 
     state.highwayRouteActive = true;
     state.highwayRouteName = routeName;
-    state.highwayRouteOverlays = [routeCasing, routeLine];
+    state.highwayRouteOverlays = routePolylineOverlays;
     // 노선 보기에서는 스와이프·이전/다음이 '근처 카메라'가 아니라 이 노선의 지점 순서를 따른다.
     state.highwayRouteCctvs = points.map(point => point.cctv).filter(Boolean);
     document.body.classList.add('highway-route-active');
@@ -11253,12 +11291,12 @@ async function showHighwayRouteOnMap(routeName) {
         state.highwayRouteOverlays.push(marker);
     });
 
-    if (path.length > 1) {
+    if (points.length > 1) {
         const bounds = new kakao.maps.LatLngBounds();
-        path.forEach(position => bounds.extend(position));
+        points.forEach(point => bounds.extend(new kakao.maps.LatLng(point.lat, point.lng)));
         map.setBounds(bounds);
-    } else if (path.length === 1) {
-        map.panTo(path[0]);
+    } else if (points.length === 1) {
+        map.panTo(new kakao.maps.LatLng(points[0].lat, points[0].lng));
     }
 
     const ranked = cctvs
@@ -11411,6 +11449,8 @@ async function openHighwayPanel() {
     layer.classList.add('active');
     $('#highway-btn')?.classList.add('active');
     $('#dim-overlay')?.classList.add('active');
+    setActiveModeTab('highway');
+    document.body.classList.add('panel-overlay-open');
     renderHighwayRouteList();
     Promise.all([loadHighwayTraffic(), loadZ3Cache()]).then(() => {
         if (layer.classList.contains('active')) renderHighwayRouteList();
@@ -11424,6 +11464,8 @@ function closeHighwayPanel() {
     layer.classList.remove('active');
     $('#highway-btn')?.classList.remove('active');
     $('#dim-overlay')?.classList.remove('active');
+    document.body.classList.remove('panel-overlay-open');
+    syncModeTabToView();
 }
 
 function toggleHighwayPanel() {

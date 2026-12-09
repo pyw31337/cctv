@@ -72,7 +72,16 @@ def main():
         print(f"[boot] WARNING: boot index build failed: {exc}")
 
     # 노선별 도시 CCTV 편입 목록: 카메라 목록이 바뀌면 함께 다시 만든다.
-    # (태그 카메라 체인에서 120m 이내인 태그 없는 도시 CCTV를 노선 지점으로 붙임)
+    # (먼저 좌표 이상치를 걸러내고 → 태그 카메라 체인에서 120m 이내 도시 CCTV를 붙임)
+    try:
+        try:
+            from scripts.route_geometry_guard import main as rebuild_route_guard
+        except ImportError:
+            from route_geometry_guard import main as rebuild_route_guard
+        rebuild_route_guard([])
+    except Exception as exc:  # pragma: no cover - defensive
+        print(f"[route-guard] WARNING: route outlier guard failed: {exc}")
+
     try:
         try:
             from scripts.build_highway_route_extra import main as build_route_extra

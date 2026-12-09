@@ -71,9 +71,26 @@ def validate_file(path: Path) -> int:
     return 0
 
 
+def run_route_geometry_check() -> int:
+    """노선 폴리라인 좌표 이상치가 새지 않는지 (js/app.js 35km 끊기 + 격리 목록)."""
+    try:
+        from scripts.validate_route_geometry import main as check_routes
+    except ImportError:  # direct execution from the scripts directory
+        from validate_route_geometry import main as check_routes
+    try:
+        return check_routes()
+    except SystemExit as exc:  # 데이터 파일이 없을 때 등
+        print(f'route geometry: {exc}', file=sys.stderr)
+        return 1
+
+
 def main() -> int:
     paths = [Path(value) for value in sys.argv[1:]] or [Path(value) for value in DEFAULT_FILES]
-    return 1 if any(validate_file(path) for path in paths) else 0
+    results = [validate_file(path) for path in paths]
+    # 노선 좌표 검사는 데이터 파일 전체를 볼 때만 의미가 있다.
+    if not sys.argv[1:]:
+        results.append(run_route_geometry_check())
+    return 1 if any(results) else 0
 
 
 if __name__ == '__main__':
