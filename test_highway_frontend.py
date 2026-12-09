@@ -117,5 +117,33 @@ class HighwayFrontendTests(unittest.TestCase):
         self.assertNotIn("하행", self.out["html"])
 
 
+class HighwayTokenNoticeTests(unittest.TestCase):
+    """도로공사 영상 토큰 지연 안내는 소통 설명(meta)을 덮지 않는 별도 배너다."""
+
+    def setUp(self):
+        root = Path(__file__).resolve().parent
+        self.html = (root / "index.html").read_text(encoding="utf-8")
+        self.js = (root / "js" / "app.js").read_text(encoding="utf-8")
+        self.css = (root / "css" / "style.css").read_text(encoding="utf-8")
+
+    def test_notice_is_its_own_banner_next_to_the_meta_line(self):
+        self.assertIn('id="highway-token-notice"', self.html)
+        self.assertIn('id="highway-token-notice-meta"', self.html)
+        self.assertIn('id="highway-token-retry"', self.html)
+        self.assertIn("role=\"status\"", self.html)
+        self.assertIn(".highway-token-notice", self.css)
+
+    def test_notice_does_not_replace_the_traffic_meta(self):
+        self.assertNotIn("영상 선택을 일시 중단했습니다", self.js)
+        self.assertIn("function renderHighwayTokenNotice()", self.js)
+        self.assertIn("한국도로공사 실시간 소통", self.js)
+
+    def test_notice_retries_and_clears_itself(self):
+        self.assertIn("const HIGHWAY_TOKEN_RETRY_MS = 60000;", self.js)
+        self.assertIn("function refreshHighwayTokenCache()", self.js)
+        self.assertIn("clearHighwayTokenRetry()", self.js)
+        self.assertIn("setTimeout", self.js)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -68,13 +68,31 @@
     <header id="header">
         <div class="bottom-bar">
             <div class="header-inner">
-                <!-- Search -->
-                <div class="search-box">
-                    <input type="search" id="search-input" placeholder="장소 · CCTV 검색 (예: 서울역)" autocomplete="off" aria-label="장소 · CCTV 검색" enterkeyhint="search">
-                    <button class="search-location" id="search-location" type="button" aria-label="현재 위치 주변 영상 보기" title="현재 위치 주변 영상 보기">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0h24v24H0z" fill="none"/><path fill="currentColor" d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4s4-1.79 4-4s-1.79-4-4-4m8.94 3A8.994 8.994 0 0 0 13 3.06V2c0-.55-.45-1-1-1s-1 .45-1 1v1.06A8.994 8.994 0 0 0 3.06 11H2c-.55 0-1 .45-1 1s.45 1 1 1h1.06A8.994 8.994 0 0 0 11 20.94V22c0 .55.45 1 1 1s1-.45 1-1v-1.06A8.994 8.994 0 0 0 20.94 13H22c.55 0 1-.45 1-1s-.45-1-1-1zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7s7 3.13 7 7s-3.13 7-7 7"/></svg>
-                    </button>
-                    <button class="search-clear" id="search-clear" type="button" aria-label="검색어 지우기">&times;</button>
+                <!-- 4분할 추천 기준(필터) + 검색창을 한 줄에 둔다 — 상단에 따로 있던 정렬 줄을 없애
+                     영상이 그만큼 위로 올라온다. 필터는 현재 기준만 보여주고, 누르면 기준 목록이 열린다. -->
+                <div class="search-row">
+                    <div class="view-filter" id="video-filter">
+                        <button type="button" class="view-filter-trigger" id="video-filter-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="video-sort-bar" aria-label="4분할 추천 기준 바꾸기" title="4분할 추천 기준">
+                            <svg class="view-filter-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M6.5 12h11M10 19h4"/></svg>
+                            <span class="view-filter-label" id="video-filter-label">가까운순</span>
+                            <svg class="view-filter-chev" xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                        <div class="video-sort-bar" id="video-sort-bar" role="group" aria-label="4분할 CCTV 추천 기준" hidden>
+                            <p class="video-sort-title">추천 기준</p>
+                            <button type="button" class="quality-badge" data-quality-sort="nearest"><span class="qs-label">가까운순</span><span class="qs-hint">내 위치에서 가까운 카메라부터</span></button>
+                            <button type="button" class="quality-badge" data-quality-sort="urban"><span class="qs-label">시내우선</span><span class="qs-hint">도심·대로변 카메라 우선</span></button>
+                            <button type="button" class="quality-badge" data-quality-sort="traffic"><span class="qs-label">교통우선</span><span class="qs-hint">차량 흐름이 보이는 지점 우선</span></button>
+                            <button type="button" class="quality-badge" data-quality-sort="stability"><span class="qs-label">안정우선</span><span class="qs-hint">재생이 확인된 카메라를 겹치지 않게</span></button>
+                        </div>
+                    </div>
+                    <!-- Search -->
+                    <div class="search-box">
+                        <input type="search" id="search-input" placeholder="장소 · CCTV 검색 (예: 서울역)" autocomplete="off" aria-label="장소 · CCTV 검색" enterkeyhint="search">
+                        <button class="search-location" id="search-location" type="button" aria-label="현재 위치 주변 영상 보기" title="현재 위치 주변 영상 보기">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0h24v24H0z" fill="none"/><path fill="currentColor" d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4s4-1.79 4-4s-1.79-4-4-4m8.94 3A8.994 8.994 0 0 0 13 3.06V2c0-.55-.45-1-1-1s-1 .45-1 1v1.06A8.994 8.994 0 0 0 3.06 11H2c-.55 0-1 .45-1 1s.45 1 1 1h1.06A8.994 8.994 0 0 0 11 20.94V22c0 .55.45 1 1 1s1-.45 1-1v-1.06A8.994 8.994 0 0 0 20.94 13H22c.55 0 1-.45 1-1s-.45-1-1-1zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7s7 3.13 7 7s-3.13 7-7 7"/></svg>
+                        </button>
+                        <button class="search-clear" id="search-clear" type="button" aria-label="검색어 지우기">&times;</button>
+                    </div>
                 </div>
             </div>
             <nav class="mode-tabs" id="mode-tabs" role="tablist" aria-label="렛츠뷰 메뉴">
@@ -106,12 +124,7 @@
     <main id="main">
         <!-- Video View -->
         <section id="video-view" class="view active">
-            <div class="video-sort-bar" id="video-sort-bar" role="group" aria-label="4분할 CCTV 추천 기준">
-                <button type="button" class="quality-badge" data-quality-sort="nearest">가까운순</button>
-                <button type="button" class="quality-badge" data-quality-sort="urban">시내우선</button>
-                <button type="button" class="quality-badge" data-quality-sort="traffic">교통우선</button>
-                <button type="button" class="quality-badge" data-quality-sort="stability">안정우선</button>
-            </div>
+            <!-- 추천 기준(정렬)은 하단 검색줄의 필터로 옮겼다 — 여기 상단 줄은 두지 않는다. -->
             <div class="video-grid" id="video-grid">
                 <!-- Video panels with controls -->
                 <div class="video-panel" data-slot="0">
@@ -277,6 +290,18 @@
                     <h1 class="page-title">노선별 실시간 CCTV</h1>
                     <p class="page-meta" id="highway-traffic-meta">노선을 고르면 구간 소통과 CCTV 지점을 한눈에 볼 수 있습니다</p>
                 </header>
+                <!-- 도로공사(UTIC) 영상 재생 토큰이 지연될 때만 뜨는 안내. 소통 정보는 그대로 보인다. -->
+                <div class="highway-token-notice" id="highway-token-notice" role="status" aria-live="polite" hidden>
+                    <span class="htn-icon" aria-hidden="true">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 1.8"/></svg>
+                    </span>
+                    <span class="htn-body">
+                        <strong class="htn-title" id="highway-token-notice-title">도로공사 영상 토큰이 아직 갱신되지 않았습니다</strong>
+                        <span class="htn-text" id="highway-token-notice-text">노선·구간 소통 정보는 그대로 볼 수 있습니다. 도로공사 CCTV 영상은 토큰이 도착하는 대로 열립니다.</span>
+                        <span class="htn-meta" id="highway-token-notice-meta"></span>
+                    </span>
+                    <button type="button" class="htn-retry" id="highway-token-retry">다시 시도</button>
+                </div>
                 <div class="page-tools">
                     <div class="highway-route-filter" id="highway-route-filter" role="group" aria-label="노선 이름 초성 필터"></div>
                     <label class="page-search" for="highway-route-search">

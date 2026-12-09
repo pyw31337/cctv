@@ -367,28 +367,113 @@ body {
 .mode-tab.is-active svg { opacity: 1; }
 .mode-tab:focus-visible { outline: 2px solid #86efac; outline-offset: 2px; }
 
-/* === 4분할 추천 기준 (4분할 화면에서만 조작) === */
+/* === 4분할 추천 기준 — 하단 검색줄 왼쪽 '필터' ============================= */
+/* 정렬 칩은 상단에서 내려와 검색창과 한 줄을 이룬다. 칩을 늘어놓으면 390px에서
+   검색창이 눌리므로, 평소에는 지금 기준만 보이는 필터 버튼 하나로 두고
+   누르면 기준 목록(팝오버)이 위로 열린다. */
 #video-view { display: flex; flex-direction: column; }
 
-.video-sort-bar {
+.search-row {
     display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.search-row .search-box { flex: 1 1 auto; min-width: 0; }
+
+.view-filter {
+    position: relative;
     flex: 0 0 auto;
+    z-index: 1003;
+}
+
+/* 장소 검색이 없는 화면(고속도로·저장)은 header-inner 자체가 숨고,
+   지도·세계는 검색만 쓰므로 필터는 4분할에서만 보인다. */
+body[data-mode="map"] .view-filter,
+body[data-mode="world"] .view-filter { display: none; }
+
+.view-filter-trigger {
+    display: inline-flex;
+    align-items: center;
     gap: 6px;
-    padding: 8px 8px 2px;
+    height: var(--control-height);
+    max-width: 100%;
+    padding: 0 11px 0 10px;
+    border: 1px solid rgba(148, 163, 184, 0.26);
+    border-radius: var(--radius-full);
+    background: rgba(15, 23, 42, 0.86);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color var(--transition), background var(--transition), color var(--transition);
+}
+
+.view-filter-trigger:hover,
+.view-filter-trigger:focus-visible { border-color: rgba(134, 239, 172, 0.7); color: #dcfce7; }
+.view-filter-trigger:focus-visible { outline: 2px solid #86efac; outline-offset: 2px; }
+.view-filter-trigger[aria-expanded="true"] { border-color: var(--accent); background: rgba(22, 163, 74, 0.24); color: #dcfce7; }
+
+.view-filter-icon { flex: 0 0 auto; color: #86efac; }
+.view-filter-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.view-filter-chev { flex: 0 0 auto; color: var(--text-secondary); transition: transform var(--transition); }
+.view-filter-trigger[aria-expanded="true"] .view-filter-chev { transform: rotate(180deg); }
+
+.video-sort-bar {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 10px);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 252px;
+    max-width: calc(100vw - 24px);
+    padding: 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    background: rgba(10, 18, 33, 0.98);
+    box-shadow: var(--shadow);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+}
+
+.video-sort-bar[hidden] { display: none; }
+
+.video-sort-title {
+    padding: 4px 8px 6px;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
 }
 
 .video-sort-bar .quality-badge {
-    flex: 0 1 auto;
-    min-width: 0;
-    min-height: 34px;
-    padding: 0 14px;
-    white-space: nowrap;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 3px;
+    min-height: 0;
+    padding: 9px 10px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    text-align: left;
+    white-space: normal;
 }
 
-/* 모바일에서는 4개 칩이 한 줄을 꽉 채운다(가로 스크롤 없음). */
-@media (max-width: 720px) {
-    .video-sort-bar .quality-badge { flex: 1 1 0; padding: 0 4px; }
-}
+.video-sort-bar .quality-badge .qs-label { font-size: 13.5px; font-weight: 800; line-height: 1.1; }
+.video-sort-bar .quality-badge .qs-hint { font-size: 11.5px; font-weight: 600; line-height: 1.25; color: var(--text-secondary); }
+.video-sort-bar .quality-badge:hover,
+.video-sort-bar .quality-badge:focus-visible { border-color: rgba(134, 239, 172, 0.45); background: rgba(148, 163, 184, 0.1); color: #f8fafc; }
+.video-sort-bar .quality-badge.active { border-color: transparent; background: rgba(22, 163, 74, 0.26); color: #dcfce7; }
+.video-sort-bar .quality-badge.active .qs-hint { color: rgba(220, 252, 231, 0.78); }
 
 .quality-badge {
     display: inline-flex;
@@ -413,7 +498,8 @@ body {
 @media (max-width: 380px) {
     .mode-tab { height: 44px; font-size: 10px; }
     .mode-tab svg { width: 16px; height: 16px; }
-    .video-sort-bar .quality-badge { font-size: 11px; }
+    .view-filter-trigger { gap: 5px; padding: 0 9px 0 8px; font-size: 12.5px; }
+    .view-filter-icon { display: none; }
 }
 
 .search-box input:not(:placeholder-shown) ~ .search-clear {
@@ -6371,6 +6457,67 @@ body.map-moving *::after {
 
 .highway-traffic-meta { font-size: 12px; color: var(--text-secondary); }
 
+/* 도로공사 영상 토큰이 지연될 때만 뜨는 안내 — 소통 정보와 분리해 한 가지만 전한다. */
+.highway-token-notice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    max-width: 1120px;
+    margin: 0 auto 14px;
+    padding: 12px 14px;
+    border: 1px solid rgba(251, 191, 36, 0.34);
+    border-radius: 14px;
+    background: rgba(120, 83, 11, 0.18);
+    color: #fde68a;
+}
+
+.highway-token-notice[hidden] { display: none; }
+
+.htn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, 0.16);
+    color: #fbbf24;
+}
+
+.htn-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.htn-title { color: #fef3c7; font-size: 13.5px; font-weight: 800; letter-spacing: -0.01em; }
+.htn-text { color: rgba(254, 243, 199, 0.86); font-size: 12.5px; font-weight: 600; line-height: 1.45; }
+.htn-meta { color: rgba(251, 191, 36, 0.92); font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.htn-retry {
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 0 14px;
+    border: 1px solid rgba(251, 191, 36, 0.5);
+    border-radius: 999px;
+    background: transparent;
+    color: #fde68a;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.htn-retry:hover,
+.htn-retry:focus-visible { border-color: #fbbf24; background: rgba(251, 191, 36, 0.14); color: #fffbeb; outline: none; }
+.htn-retry[disabled] { opacity: 0.6; cursor: progress; }
+
+@media (max-width: 560px) {
+    .highway-token-notice {
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 10px;
+        padding: 11px 12px;
+    }
+    .htn-retry { grid-column: 1 / -1; justify-self: start; margin-left: 42px; }
+}
+
 .highway-route-list { max-width: 1120px; margin: 0 auto; }
 .highway-route-list[hidden] { display: none; }
 
@@ -6383,10 +6530,10 @@ body.map-moving *::after {
 
 .highway-route-card {
     display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 7px;
-    padding: 18px 4px 16px;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 13px;
+    padding: 15px 4px 14px;
     border: 0;
     border-bottom: 1px solid var(--border-color);
     background: transparent;
@@ -6396,6 +6543,60 @@ body.map-moving *::after {
     cursor: pointer;
     transition: background var(--transition);
 }
+
+.highway-route-card-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+/* 전국 윤곽 위에 그 노선의 실제 카메라 좌표 궤적을 찍은 미니 지도. */
+.highway-route-thumb {
+    flex: 0 0 auto;
+    display: block;
+    width: 56px;
+    height: 59px;
+    margin-top: 1px;
+    border-radius: 10px;
+    background: rgba(148, 163, 184, 0.07);
+}
+
+.highway-route-thumb svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.hw-thumb-land {
+    fill: rgba(148, 163, 184, 0.28);
+    stroke: rgba(148, 163, 184, 0.6);
+    stroke-width: 0.8;
+    stroke-linejoin: round;
+}
+
+.hw-thumb-route-halo {
+    fill: none;
+    stroke: rgba(74, 222, 128, 0.28);
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.hw-thumb-route {
+    fill: none;
+    stroke: #4ade80;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.hw-thumb-node { fill: #bbf7d0; }
+
+.highway-route-card:hover .hw-thumb-land { fill: rgba(148, 163, 184, 0.3); }
+.highway-route-card:hover .hw-thumb-route { stroke: #86efac; }
 
 .highway-route-card:hover,
 .highway-route-card:focus-visible {
@@ -6454,7 +6655,8 @@ body.map-moving *::after {
 
 @media (max-width: 560px) {
     .highway-route-grid { grid-template-columns: 1fr; column-gap: 0; }
-    .highway-route-card { padding: 15px 2px 14px; }
+    .highway-route-card { padding: 13px 2px 12px; gap: 12px; }
+    .highway-route-thumb { width: 52px; height: 55px; }
     .highway-route-card-name { font-size: 16.5px; }
 }
 
@@ -6718,7 +6920,10 @@ body.map-moving *::after {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    flex-wrap: wrap;
+    /* '모든 국가'와 '목록·지도·영상'은 어떤 폭에서도 한 줄 — 줄바꿈하면
+       목록이 그만큼 내려가므로 여기서는 접지 않고 국가 쪽을 줄인다. */
+    flex-wrap: nowrap;
+    min-width: 0;
 }
 
 .wp-country {
@@ -6740,6 +6945,27 @@ body.map-moving *::after {
     line-height: 1;
     appearance: none;
     -webkit-appearance: none;
+}
+
+/* LDS가 select를 버튼(.lds-select)으로 바꾸면 그 버튼이 국가 필터의 실제 모습이다.
+   인라인으로 박힌 폭은 무시하고 남는 폭을 차지해 한 줄에 머물게 한다. */
+.wp-controls .lds-select {
+    flex: 1 1 0;
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0;
+    border-color: rgba(148, 163, 184, 0.22);
+    background: rgba(15, 23, 42, 0.6);
+    color: var(--text-primary);
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+.wp-controls .lds-select:hover { border-color: rgba(148, 163, 184, 0.45); background: rgba(15, 23, 42, 0.72); }
+
+/* 넓은 화면에서는 국가 필터가 줄 전체를 비우지 않게 내용 폭만 쓰고, 오른쪽은 보기 전환에 맡긴다. */
+@media (min-width: 721px) {
+    .wp-controls .lds-select { flex: 0 1 auto; max-width: 320px !important; }
 }
 
 .wp-modes {

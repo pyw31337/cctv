@@ -58,10 +58,18 @@ class NavigationMenuTests(unittest.TestCase):
         # 날씨: 지도 우측 버튼 한 곳.
         self.assertEqual(HTML.count('id="map-control-weather"'), 1)
 
-    def test_quality_sort_chips_live_in_the_split_view(self):
+    def test_quality_sort_chips_live_in_the_search_row(self):
+        # 정렬은 4분할 화면 상단이 아니라 하단 검색줄의 필터 팝오버 안에 있다
+        # — '필터 + 검색창' 한 줄로 합쳐 상단 공간을 영상에 내주는 구조.
+        header = HTML[HTML.index('<header id="header"'):HTML.index('</header>')]
         video_view = HTML[HTML.index('id="video-view"'):HTML.index('id="map-view"')]
         for mode in ("nearest", "urban", "traffic", "stability"):
-            self.assertIn(f'data-quality-sort="{mode}"', video_view)
+            self.assertIn(f'data-quality-sort="{mode}"', header)
+            self.assertNotIn(f'data-quality-sort="{mode}"', video_view)
+        self.assertIn('id="video-filter-trigger"', header)
+        self.assertIn('class="search-row"', header)
+        self.assertLess(header.index('id="video-sort-bar"'), header.index('class="search-box"'))
+        self.assertNotIn('id="video-sort-bar"', video_view)
         # 드로어가 사라졌으니 칩을 담던 옛 컨테이너도 없다.
         self.assertNotIn("quality-badge-group", HTML)
 

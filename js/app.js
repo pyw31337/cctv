@@ -1542,6 +1542,53 @@ function renderQualityControls() {
         button.classList.toggle('active', active);
         button.setAttribute('aria-pressed', String(active));
     });
+    // 하단 검색줄의 필터 버튼은 지금 기준 이름만 보여준다.
+    const filterLabel = $('#video-filter-label');
+    if (filterLabel) filterLabel.textContent = QUALITY_SORT_LABELS[state.sortMode] || QUALITY_SORT_LABELS[DEFAULT_QUALITY_SORT_MODE];
+}
+
+// 필터 팝오버는 4분할 화면에서 검색창 왼쪽 버튼으로만 열린다.
+function isVideoSortMenuOpen() {
+    const menu = $('#video-sort-bar');
+    return Boolean(menu && !menu.hidden);
+}
+
+function setVideoSortMenu(open) {
+    const menu = $('#video-sort-bar');
+    const trigger = $('#video-filter-trigger');
+    if (!menu || !trigger) return;
+    const shouldOpen = Boolean(open);
+    menu.hidden = !shouldOpen;
+    trigger.setAttribute('aria-expanded', String(shouldOpen));
+}
+
+function setupVideoSortMenu() {
+    const trigger = $('#video-filter-trigger');
+    const menu = $('#video-sort-bar');
+    if (!trigger || !menu || trigger.dataset.bound) return;
+    trigger.dataset.bound = '1';
+    trigger.addEventListener('click', event => {
+        event.stopPropagation();
+        setVideoSortMenu(!isVideoSortMenuOpen());
+    });
+    menu.addEventListener('click', event => {
+        const option = event.target.closest('[data-quality-sort]');
+        if (!option) return;
+        event.stopPropagation();
+        setSortMode(option.dataset.qualitySort);
+        setVideoSortMenu(false);
+        trigger.focus({ preventScroll: true });
+    });
+    document.addEventListener('click', event => {
+        if (!isVideoSortMenuOpen()) return;
+        if (event.target.closest('#video-filter')) return;
+        setVideoSortMenu(false);
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !isVideoSortMenuOpen()) return;
+        setVideoSortMenu(false);
+        trigger.focus({ preventScroll: true });
+    });
 }
 
 function setSortMode(mode) {
@@ -1815,6 +1862,8 @@ function pushModeHistory(mode) {
 
 // === Event Listeners (Delegation) ===
 function setupEventListeners() {
+    setupVideoSortMenu();
+
     // Legacy control support: the primary navigation now lives in the app menu.
     $('#segment-control')?.addEventListener('click', (e) => {
         const btn = e.target.closest('.segment-btn');
@@ -1901,6 +1950,7 @@ function setupEventListeners() {
             setSortMode(sortSelect.value);
         });
     });
+    $('#highway-token-retry')?.addEventListener('click', () => refreshHighwayTokenCache());
     $$('[data-quality-sort]').forEach(button => {
         button.addEventListener('click', () => setSortMode(button.dataset.qualitySort));
     });
@@ -2090,6 +2140,8 @@ function switchMode(mode) {
     state.mode = mode;
 
     // 탭을 옮기면 다른 페이지 위에 떠 있던 날씨 팝업은 먼저 닫는다.
+    setVideoSortMenu(false);
+    if (mode !== 'highway') clearHighwayTokenRetry();
     if ($('#weather-layer')?.classList.contains('active')) {
         closeWeather({ restoreDomesticMap: false });
     }
@@ -11246,6 +11298,106 @@ function hasFreshHighwayZ3Cache() {
     return Boolean(z3CacheData) && Object.keys(z3CacheData).length > 0;
 }
 
+// === 고속도로 영상 토큰 안내 =============================================
+// UTIC Z3 토큰 캐시가 비었거나 오래되면 노선 목록 위에 안내를 띄운다.
+// 소통 정보는 그대로 보이므로 안내는 '영상만 늦어진다'는 사실과 다음 확인 시각을 전한다.
+const HIGHWAY_TOKEN_RETRY_MS = 60000;
+let highwayTokenRetryTimer = null;
+let highwayTokenRetryBusy = false;
+let highwayTokenProbeStarted = false;
+
+function getHighwayTokenNoticeState() {
+    if (!z3CacheData) return null;                       // 아직 로드 전 — 안내 없음
+    if (!hasFreshHighwayZ3Cache()) return { kind: 'missing' };
+    if (Number.isFinite(z3CacheAgeMs) && z3CacheAgeMs > Z3_CACHE_STALE_MS) {
+        return { kind: 'stale', ageMin: Math.round(z3CacheAgeMs / 60000) };
+    }
+    return null;
+}
+
+// 고속도로 화면에 들어오면 토큰 캐시를 한 번 확인한다(비어 있으면 안내가 뜨게).
+function probeHighwayTokenCache() {
+    if (highwayTokenProbeStarted || z3CacheData) return;
+    highwayTokenProbeStarted = true;
+    loadZ3Cache().then(() => { if (state.mode === 'highway') renderHighwayRouteList(); }).catch(() => {});
+}
+
+function formatHighwayTokenAge(ageMin) {
+    if (!Number.isFinite(ageMin)) return '';
+    if (ageMin < 60) return `${Math.max(1, Math.round(ageMin))}분 전`;
+    const hours = Math.floor(ageMin / 60);
+    const minutes = Math.round(ageMin % 60);
+    return minutes ? `${hours}시간 ${minutes}분 전` : `${hours}시간 전`;
+}
+
+function renderHighwayTokenNotice() {
+    const notice = $('#highway-token-notice');
+    if (!notice) return;
+    if (state.mode === 'highway') probeHighwayTokenCache();
+    const stateInfo = getHighwayTokenNoticeState();
+    if (!stateInfo) {
+        notice.hidden = true;
+        clearHighwayTokenRetry();
+        return;
+    }
+    const title = $('#highway-token-notice-title');
+    const text = $('#highway-token-notice-text');
+    const meta = $('#highway-token-notice-meta');
+    if (stateInfo.kind === 'stale') {
+        if (title) title.textContent = `도로공사 영상 토큰이 ${formatHighwayTokenAge(stateInfo.ageMin)} 것이라 일부 영상이 안 열릴 수 있습니다`;
+        if (text) text.textContent = '노선·구간 소통 정보는 그대로 볼 수 있습니다. 새 토큰을 받으면 영상이 바로 열립니다.';
+    } else {
+        if (title) title.textContent = '도로공사 영상 토큰이 아직 갱신되지 않았습니다';
+        if (text) text.textContent = '노선·구간 소통 정보는 그대로 볼 수 있습니다. 도로공사 CCTV 영상은 토큰이 도착하는 대로 열립니다.';
+    }
+    if (meta) {
+        meta.textContent = highwayTokenRetryBusy
+            ? '토큰을 다시 확인하는 중입니다…'
+            : `${Math.round(HIGHWAY_TOKEN_RETRY_MS / 1000)}초마다 자동으로 다시 확인합니다`;
+    }
+    notice.hidden = false;
+    scheduleHighwayTokenRetry();
+}
+
+function clearHighwayTokenRetry() {
+    if (highwayTokenRetryTimer) {
+        clearTimeout(highwayTokenRetryTimer);
+        highwayTokenRetryTimer = null;
+    }
+}
+
+function scheduleHighwayTokenRetry() {
+    if (highwayTokenRetryTimer || highwayTokenRetryBusy) return;
+    highwayTokenRetryTimer = setTimeout(() => {
+        highwayTokenRetryTimer = null;
+        // 배너가 보이는 화면(고속도로)에서만 다시 확인한다.
+        if (state.mode !== 'highway') return;
+        if (!getHighwayTokenNoticeState()) return;
+        refreshHighwayTokenCache();
+    }, HIGHWAY_TOKEN_RETRY_MS);
+}
+
+async function refreshHighwayTokenCache() {
+    if (highwayTokenRetryBusy) return;
+    highwayTokenRetryBusy = true;
+    const button = $('#highway-token-retry');
+    if (button) {
+        button.disabled = true;
+        button.textContent = '확인 중…';
+    }
+    renderHighwayTokenNotice();
+    try {
+        await loadZ3Cache(true);
+    } catch (_) { /* 실패해도 기존 안내를 유지한다 */ }
+    highwayTokenRetryBusy = false;
+    if (button) {
+        button.disabled = false;
+        button.textContent = '다시 시도';
+    }
+    renderHighwayTokenNotice();
+    if (state.mode === 'highway') renderHighwayRouteList();
+}
+
 function updateHighwayMenuAvailability() {
     const button = $('#mode-tabs [data-mode-tab="highway"]');
     if (!button) return;
@@ -11800,6 +11952,105 @@ function searchHighwayRoutes(query, limit = 12) {
     return results;
 }
 
+// === 고속도로 노선 썸네일 (전국 윤곽 + 실제 CCTV 좌표 궤적) ===
+// 윤곽·투영 상수는 scripts/build_korea_outline.py가 만든 data/korea_outline.json을 그대로 쓴다.
+// 노선선은 data/cctv_core.json의 카메라 실좌표에서 계산하고, 보이지 않는 곳의 추정 좌표는 쓰지 않는다.
+let koreaOutline = null;
+let koreaOutlineRequest = null;
+
+function loadKoreaOutline() {
+    if (koreaOutline) return Promise.resolve(koreaOutline);
+    if (koreaOutlineRequest) return koreaOutlineRequest;
+    koreaOutlineRequest = fetch('data/korea_outline.json', { cache: 'no-cache' })
+        .then(response => (response.ok ? response.json() : null))
+        .then(data => {
+            if (data?.path && data?.projection) {
+                koreaOutline = data;
+                ensureKoreaOutlineDefs(data);
+            }
+            return koreaOutline;
+        })
+        .catch(() => null);
+    return koreaOutlineRequest;
+}
+
+// <use href="#korea-outline-path">가 참조할 윤곽 path를 문서에 한 번만 심는다.
+function ensureKoreaOutlineDefs(outline) {
+    if (!outline?.path) return;
+    if (document.getElementById('korea-outline-defs')) return;
+    const holder = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    holder.setAttribute('id', 'korea-outline-defs');
+    holder.setAttribute('aria-hidden', 'true');
+    holder.setAttribute('focusable', 'false');
+    holder.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';
+    const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+    const outlinePath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    outlinePath.setAttribute('id', 'korea-outline-path');
+    outlinePath.setAttribute('d', outline.path);
+    defs.appendChild(outlinePath);
+    holder.appendChild(defs);
+    document.body.appendChild(holder);
+}
+
+function projectKoreaLatLng(lat, lng) {
+    const projection = koreaOutline?.projection;
+    if (!projection) return null;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    const x = (lng - projection.lngCenter) * projection.cosLat * projection.k + projection.width / 2;
+    const y = (projection.latMax - lat) * projection.k;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+}
+
+// 노선 궤적 path와 두 끝점(시작·끝)을 viewBox 좌표로 만든다.
+const highwayRouteTraceCache = new Map();
+
+function getHighwayRouteTrace(route) {
+    const cacheKey = `${route?.routeName || ''}|${route?.cctvs?.length || 0}|${route?.cctvs?.[0]?.id || ''}`;
+    if (highwayRouteTraceCache.has(cacheKey)) return highwayRouteTraceCache.get(cacheKey);
+    const cctvs = (route?.cctvs || [])
+        .map(cctv => ({ ...cctv, lat: Number(cctv?.lat), lng: Number(cctv?.lng) }))
+        .filter(cctv => Number.isFinite(cctv.lat) && Number.isFinite(cctv.lng));
+    if (!cctvs.length) return { d: '', start: null, end: null };
+    const ordered = orderHighwayRoutePoints(clusterHighwayRoutePoints(cctvs));
+    const segments = splitHighwayRoutePath(ordered, 25)
+        .map(segment => segment.map(point => projectKoreaLatLng(point.lat, point.lng)).filter(Boolean))
+        .filter(segment => segment.length);
+    const d = segments.map(segment => `M${segment.map(([x, y]) => `${x} ${y}`).join('L')}`).join('');
+    const firstSegment = segments[0] || [];
+    const lastSegment = segments[segments.length - 1] || [];
+    const traces = {
+        d,
+        start: firstSegment[0] || null,
+        end: lastSegment[lastSegment.length - 1] || null,
+        single: segments.length === 1 && firstSegment.length === 1
+    };
+    highwayRouteTraceCache.set(cacheKey, traces);
+    return traces;
+}
+
+function renderHighwayRouteThumb(route) {
+    if (!koreaOutline) return '';
+    const viewBox = koreaOutline.viewBox?.length === 4
+        ? koreaOutline.viewBox.join(' ')
+        : '0 0 100 106.18';
+    const trace = getHighwayRouteTrace(route);
+    if (!trace.d && !trace.start) return '';
+    const dot = point => (point
+        ? `<circle class="hw-thumb-node" cx="${point[0]}" cy="${point[1]}" r="2.1"/>`
+        : '');
+    const line = trace.single
+        ? `<circle class="hw-thumb-node" cx="${trace.start[0]}" cy="${trace.start[1]}" r="2.8"/>`
+        : `<path class="hw-thumb-route-halo" d="${trace.d}"/><path class="hw-thumb-route" d="${trace.d}"/>${dot(trace.start)}${dot(trace.end)}`;
+    return `
+        <span class="highway-route-thumb" aria-hidden="true">
+            <svg viewBox="${viewBox}" preserveAspectRatio="xMidYMid meet" focusable="false">
+                <use href="#korea-outline-path" class="hw-thumb-land"/>
+                ${line}
+            </svg>
+        </span>`;
+}
+
 function renderHighwayRouteList() {
     if (!highwayRouteExtraLoaded) {
         highwayRouteExtraLoaded = true;
@@ -11808,14 +12059,18 @@ function renderHighwayRouteList() {
     const list = $('#highway-route-list');
     const meta = $('#highway-traffic-meta');
     if (!list) return;
+    // 토큰 안내는 노선 목록과 별개로 항상 최신 상태로 맞춘다(목록이 비어도 안내는 뜬다).
+    renderHighwayTokenNotice();
+    if (!koreaOutline) {
+        // 윤곽은 한 번만 받고, 도착하면 목록을 한 번 다시 그려 썸네일을 채운다.
+        loadKoreaOutline().then(outline => { if (outline) renderHighwayRouteList(); });
+    }
     highwayRouteListRenders += 1;
     const index = highwayTrafficState.index;
     const data = highwayTrafficState.data;
 
     if (meta) {
-        if (z3CacheData && !hasFreshHighwayZ3Cache()) {
-            meta.textContent = '고속도로 CCTV 재생 토큰 갱신이 지연되어 영상 선택을 일시 중단했습니다.';
-        } else if (data) {
+        if (data) {
             const observed = formatHighwayObservedTime(data.observed_at);
             const jamCount = data.sections.filter(section => section.grade === 3).length;
             meta.textContent = `한국도로공사 실시간 소통${observed ? ` · ${observed} 기준` : ''} · 정체 ${jamCount}구간${data.stale ? ' · 최신 정보 지연' : ''}`;
@@ -11879,17 +12134,20 @@ function renderHighwayRouteList() {
                     : getHighwayRouteSectionEntries(route, 2).map(entry => entry.name);
                 return `
                     <button type="button" class="highway-route-card" data-hw-route="${escapeHtml(route.routeName)}" aria-label="${escapeHtml(route.routeName)} 노선 상세 보기">
-                        <span class="highway-route-card-head">
-                            <span class="highway-route-card-name">${escapeHtml(route.routeName)}</span>
-                            ${pill}
+                        ${renderHighwayRouteThumb(route)}
+                        <span class="highway-route-card-body">
+                            <span class="highway-route-card-head">
+                                <span class="highway-route-card-name">${escapeHtml(route.routeName)}</span>
+                                ${pill}
+                            </span>
+                            <span class="highway-route-card-meta">
+                                <span><b>${route.cctvs.length}</b>대 CCTV</span>
+                                <span class="highway-route-card-dot" aria-hidden="true">·</span>
+                                <span>지점 ${pointCount}곳</span>
+                            </span>
+                            <span class="highway-route-card-sections">${sectionNames.map(name => escapeHtml(name)).join(' · ')}</span>
+                            <span class="highway-route-card-cta">노선 보기<span aria-hidden="true">→</span></span>
                         </span>
-                        <span class="highway-route-card-meta">
-                            <span><b>${route.cctvs.length}</b>대 CCTV</span>
-                            <span class="highway-route-card-dot" aria-hidden="true">·</span>
-                            <span>지점 ${pointCount}곳</span>
-                        </span>
-                        <span class="highway-route-card-sections">${sectionNames.map(name => escapeHtml(name)).join(' · ')}</span>
-                        <span class="highway-route-card-cta">노선 보기<span aria-hidden="true">→</span></span>
                     </button>`;
             }).join('')}
         </div>`;
