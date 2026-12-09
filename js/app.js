@@ -2451,7 +2451,7 @@ function renderHighwaySearchResults(query) {
             </div>
         `).join('');
     } else {
-        resultsEl.innerHTML = `<div class="search-empty">‘${escapeHtml(query)}’에 맞는 노선이나 지점이 없습니다</div>`;
+        resultsEl.innerHTML = `<div class="search-empty">‘${escapeHtml(query)}’에 맞는 노선이나 지점이 없습니다. 고속도로 이름(예: 경부선)이나 지점 이름으로 다시 검색해 보세요.</div>`;
     }
     resultsEl.classList.add('active');
     $('#dim-overlay').classList.add('active');
@@ -2481,7 +2481,7 @@ async function renderWorldSearchResults(query, preloaded) {
             </div>
         `).join('');
     } else {
-        resultsEl.innerHTML = `<div class="search-empty">‘${escapeHtml(query)}’에 맞는 세계 라이브가 없습니다</div>`;
+        resultsEl.innerHTML = `<div class="search-empty">‘${escapeHtml(query)}’에 맞는 세계 라이브가 없습니다. 도시나 나라 이름으로 다시 검색해 보세요.</div>`;
     }
     resultsEl.classList.add('active');
     $('#dim-overlay').classList.add('active');
@@ -2503,7 +2503,7 @@ function renderSearchResults(data) {
                     </div>
                     <div class="search-result-actions">
                         <button class="btn-share-search" data-action="share-video" title="글로벌 영상 링크 복사" aria-label="글로벌 영상 링크 복사">${SEARCH_VIDEO_SHARE_SVG}</button>
-                        <span class="search-result-tag">World</span>
+                        <span class="search-result-tag">해외</span>
                     </div>
                 </div>`;
             }
@@ -2523,7 +2523,7 @@ function renderSearchResults(data) {
         resultsEl.classList.add('active');
         $('#dim-overlay').classList.add('active');
     } else {
-        resultsEl.innerHTML = '<div class="search-empty">검색 결과가 없습니다</div>';
+        resultsEl.innerHTML = '<div class="search-empty">찾는 장소가 없습니다. 동·역·도로 이름이나 랜드마크로 다시 검색해 보세요.</div>';
         resultsEl.classList.add('active');
     }
 }
@@ -8569,7 +8569,7 @@ function openCompareMode() {
 
     const entries = getCompareCameras();
     if (!entries.length) {
-        grid.innerHTML = '<div class="compare-empty">curated 카메라를 찾을 수 없습니다. 새로고침 후 다시 시도해 주세요.</div>';
+        grid.innerHTML = '<div class="compare-empty">비교할 추천 카메라를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.</div>';
     }
 
     entries.forEach(entry => {
