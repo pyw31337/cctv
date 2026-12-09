@@ -28,6 +28,7 @@ export function createWorldTourApi(ctx) {
         WORLD_TOUR_REGIONS,
         WORLD_TOUR_REGION_LABELS,
         WORLD_TOUR_REGION_COLORS,
+        WORLD_TOUR_COUNTRY_LABELS,
         WORLD_TOUR_SOURCE_ONLY_MARKER,
         WORLD_TOUR_WARNING_MARKER,
         WORLD_TOUR_IN_APP_MARKER,
@@ -42,6 +43,9 @@ export function createWorldTourApi(ctx) {
     } = ctx;
 
     const $ = selector => document.querySelector(selector);
+    // 세계 관광 라이브는 이제 날씨 팝업이 아니라 #world-view 안의 페이지다.
+    // (#world-list 가 있으면 페이지 모드, 없으면 옛 팝업 호스트로 폴백한다.)
+    const getWorldTourHost = () => document.getElementById('world-list') || $('#weather-list');
     let worldTourMapLibraryPromise = null;
     let worldTourLeafletMap = null;
     let worldTourLeafletMarkers = [];
@@ -458,18 +462,21 @@ function updateWorldTourHeaderSwitch(selected = null) {
     switchEl.innerHTML = renderWorldTourModeSwitch(selected);
 }
 
-function switchWorldTourViewMode(viewMode) {
-    const nextMode = viewMode === 'map' ? 'map' : 'video';
-    if (!document.body.classList.contains('world-tour-active')) return;
+function normalizeWorldTourViewMode(viewMode) {
+    return (viewMode === 'map' || viewMode === 'video') ? viewMode : 'list';
+}
 
-    const list = $('#weather-list');
-    const cardRail = list?.querySelector('.world-tour-card-rail');
-    const regionTabs = list?.querySelector('.world-tour-region-tabs');
+function switchWorldTourViewMode(viewMode) {
+    const nextMode = normalizeWorldTourViewMode(viewMode);
+    const list = getWorldTourHost();
+    if (!list) return;
+    const cardRail = list.querySelector('.world-tour-card-rail');
+    const regionTabs = list.querySelector('.world-tour-region-tabs');
     renderWorldTourCams(state.selectedWorldTourId, {
         viewMode: nextMode,
         cardScrollLeft: cardRail?.scrollLeft ?? state.worldTourCardScrollLeft,
         regionScrollLeft: regionTabs?.scrollLeft ?? state.worldTourRegionScrollLeft,
-        focusSelected: true
+        focusSelected: nextMode !== 'list'
     });
 }
 
@@ -738,7 +745,7 @@ function createWorldTourMarkerPopup(cam) {
     popup.className = 'world-tour-marker-popup';
     popup.innerHTML = `
         <strong>${escapeWorldTourHtml(cam.title)}</strong>
-        <span>${escapeWorldTourHtml(cam.city)} · ${escapeWorldTourHtml(cam.country)}</span>
+        <span>${escapeWorldTourHtml(cam.city)} · ${escapeWorldTourHtml(getWorldTourCountryLabel(cam.country))}</span>
         <div class="world-tour-marker-popup-actions">
             <button type="button" class="world-tour-marker-video-btn${primaryClass}">${primaryLabel}</button>
             <button type="button" class="world-tour-marker-share-btn">공유</button>
@@ -1619,8 +1626,500 @@ function scrollWorldTourListToSelected(results, id, options = {}) {
     return true;
 }
 
+// === 세계 관광 라이브 페이지 (#world-view) ================================
+// 날씨 팝업 안에 억지로 얹혀 있던 세계 보기를 독립 페이지로 옮기면서,
+// 목록(카드 그리드)·지도·영상 세 가지 보기를 같은 페이지 안에서 전환한다.
+// 데이터·재생·즐겨찾기·공유 로직은 기존 것을 그대로 쓴다.
+
+const WORLD_PAGE_PAGE_SIZE = 120;
+const WORLD_PAGE_REGION_ORDER = ['Asia', 'Europe', 'North America', 'Oceania', 'South America', 'Africa'];
+
+const WORLD_COUNTRY_ZONE = {
+    'South Korea': 'Asia/Seoul',
+    'Japan': 'Asia/Tokyo',
+    'United Arab Emirates': 'Asia/Dubai',
+    'Israel': 'Asia/Jerusalem',
+    'Malaysia': 'Asia/Kuala_Lumpur',
+    'United Kingdom': 'Europe/London',
+    'Ireland': 'Europe/Dublin',
+    'Switzerland': 'Europe/Zurich',
+    'Austria': 'Europe/Vienna',
+    'Germany': 'Europe/Berlin',
+    'Italy': 'Europe/Rome',
+    'Spain': 'Europe/Madrid',
+    'France': 'Europe/Paris',
+    'Sweden': 'Europe/Stockholm',
+    'Poland': 'Europe/Warsaw',
+    'Croatia': 'Europe/Zagreb',
+    'Slovenia': 'Europe/Ljubljana',
+    'Slovakia': 'Europe/Bratislava',
+    'Czech Republic': 'Europe/Prague',
+    'Iceland': 'Atlantic/Reykjavik',
+    'Bulgaria': 'Europe/Sofia',
+    'Greece': 'Europe/Athens',
+    'Andorra': 'Europe/Andorra',
+    'Norway': 'Europe/Oslo',
+    'Romania': 'Europe/Bucharest',
+    'San Marino': 'Europe/Rome',
+    'Malta': 'Europe/Malta',
+    'Brazil': 'America/Sao_Paulo',
+    'Mexico': 'America/Mexico_City',
+    'Bahamas': 'America/Nassau',
+    'Curaçao': 'America/Curacao',
+    'Turks and Caicos Islands': 'America/Grand_Turk',
+    'New Zealand': 'Pacific/Auckland'
+};
+
+const WORLD_COUNTRY_FLAG = {
+    'United States': '🇺🇸', 'Switzerland': '🇨🇭', 'Austria': '🇦🇹', 'Germany': '🇩🇪',
+    'Italy': '🇮🇹', 'Canada': '🇨🇦', 'Slovakia': '🇸🇰', 'Czech Republic': '🇨🇿',
+    'United Kingdom': '🇬🇧', 'South Korea': '🇰🇷', 'Spain': '🇪🇸', 'Sweden': '🇸🇪',
+    'Poland': '🇵🇱', 'Croatia': '🇭🇷', 'Slovenia': '🇸🇮', 'Iceland': '🇮🇸',
+    'Bulgaria': '🇧🇬', 'Brazil': '🇧🇷', 'Greece': '🇬🇷', 'France': '🇫🇷',
+    'New Zealand': '🇳🇿', 'Israel': '🇮🇱', 'Turks and Caicos Islands': '🇹🇨', 'Ireland': '🇮🇪',
+    'Andorra': '🇦🇩', 'Norway': '🇳🇴', 'Romania': '🇷🇴', 'Japan': '🇯🇵',
+    'San Marino': '🇸🇲', 'Bahamas': '🇧🇸', 'Curaçao': '🇨🇼', 'Malta': '🇲🇹',
+    'United Arab Emirates': '🇦🇪', 'Mexico': '🇲🇽', 'Malaysia': '🇲🇾'
+};
+
+function getWorldTourCountryLabel(country) {
+    const key = String(country || '').trim();
+    return (WORLD_TOUR_COUNTRY_LABELS && WORLD_TOUR_COUNTRY_LABELS[key]) || key;
+}
+
+function getWorldTourCountryFlag(country) {
+    return WORLD_COUNTRY_FLAG[String(country || '').trim()] || '🌐';
+}
+
+// 현지 시각: 나라별 대표 IANA 시간대를 쓰고, 여러 시간대가 섮인 미국·캐나다는
+// 경도로 시간대를 고른다. (DST는 브라우저 Intl이 알아서 처리한다.)
+function getWorldTourTimeZone(cam) {
+    const country = String(cam?.country || '').trim();
+    if (country === 'United States') {
+        const lng = Number(cam?.lng);
+        if (!Number.isFinite(lng)) return 'America/New_York';
+        if (lng < -140) return 'Pacific/Honolulu';
+        if (lng < -115) return 'America/Los_Angeles';
+        if (lng < -100) return 'America/Denver';
+        if (lng < -85) return 'America/Chicago';
+        return 'America/New_York';
+    }
+    if (country === 'Canada') {
+        const lng = Number(cam?.lng);
+        if (!Number.isFinite(lng)) return 'America/Toronto';
+        if (lng < -120) return 'America/Vancouver';
+        if (lng < -95) return 'America/Winnipeg';
+        if (lng < -70) return 'America/Toronto';
+        return 'America/Halifax';
+    }
+    const zone = WORLD_COUNTRY_ZONE[country];
+    if (zone) return zone;
+    const lng = Number(cam?.lng);
+    if (!Number.isFinite(lng)) return 'UTC';
+    const offset = Math.max(-11, Math.min(12, Math.round(lng / 15)));
+    return offset === 0 ? 'UTC' : (offset > 0 ? `Etc/GMT-${offset}` : `Etc/GMT+${Math.abs(offset)}`);
+}
+
+function formatWorldTourLocalTime(cam, now = new Date()) {
+    try {
+        return new Intl.DateTimeFormat('ko-KR', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+            timeZone: getWorldTourTimeZone(cam)
+        }).format(now);
+    } catch (_) {
+        return '';
+    }
+}
+
+function getWorldTourThumbUrl(cam) {
+    let url = String(cam?.thumbnailUrl || '').trim();
+    if (!url && cam?.videoId) url = `https://i.ytimg.com/vi/${encodeURIComponent(cam.videoId)}/hqdefault.jpg`;
+    if (!url) return '';
+    // Pages는 https라서 http 썸네일은 프록시를 거쳐야 mixed content로 막히지 않는다.
+    if (/^http:\/\//i.test(url)) return proxyWithOracle(url);
+    return url;
+}
+
+function renderWorldPageChips(cams) {
+    const counts = getWorldTourRegionCounts(cams);
+    const regions = [WORLD_TOUR_FAVORITE_REGION, ...WORLD_PAGE_REGION_ORDER]
+        .filter(region => region === WORLD_TOUR_FAVORITE_REGION || counts[region] > 0);
+    const chip = (region) => {
+        const isFav = region === WORLD_TOUR_FAVORITE_REGION;
+        const active = state.worldTourRegion === region;
+        const label = isFav ? '즐겨찾기' : getWorldTourRegionLabel(region);
+        return `
+            <button type="button" class="wp-chip${active ? ' is-on' : ''}${isFav ? ' wp-chip-fav' : ''}"
+                data-world-region="${escapeWorldTourHtml(region)}"
+                aria-pressed="${active}">
+                ${isFav ? `<span class="wp-chip-star">${WORLD_TOUR_STAR_SVG}</span>` : ''}
+                <span class="wp-chip-label">${escapeWorldTourHtml(label)}</span>
+                <span class="wp-chip-count">${counts[region] || 0}</span>
+            </button>`;
+    };
+    return `
+        <div class="wp-chips" role="tablist" aria-label="대륙·권역 필터">
+            <button type="button" class="wp-chip${state.worldTourRegion === 'All' ? ' is-on' : ''}"
+                data-world-region="All" aria-pressed="${state.worldTourRegion === 'All'}">
+                <span class="wp-chip-label">전체</span><span class="wp-chip-count">${counts.All || 0}</span>
+            </button>
+            ${regions.map(chip).join('')}
+        </div>`;
+}
+
+function renderWorldPageCountrySelect(cams) {
+    const entries = getWorldTourCountryEntries(cams, state.worldTourRegion || 'All');
+    const selected = entries.some(([country]) => country === state.worldTourListCountry)
+        ? state.worldTourListCountry
+        : 'All';
+    if (selected !== state.worldTourListCountry) state.worldTourListCountry = 'All';
+    return `
+        <select class="wp-country" data-world-tour-country-select aria-label="국가 필터" title="국가 필터">
+            <option value="All"${selected === 'All' ? ' selected' : ''}>모든 국가</option>
+            ${entries.map(([country, count]) => `
+                <option value="${escapeWorldTourHtml(country)}"${selected === country ? ' selected' : ''}>
+                    ${escapeWorldTourHtml(getWorldTourCountryLabel(country))} (${count})
+                </option>`).join('')}
+        </select>`;
+}
+
+function renderWorldPageModes() {
+    const modes = [
+        { key: 'list', label: '목록' },
+        { key: 'map', label: '지도' },
+        { key: 'video', label: '영상' }
+    ];
+    const current = normalizeWorldTourViewMode(state.worldTourViewMode);
+    return `
+        <div class="wp-modes" role="group" aria-label="세계 라이브 보기 방식">
+            ${modes.map(mode => `
+                <button type="button" class="wp-mode${current === mode.key ? ' is-on' : ''}"
+                    data-world-view="${mode.key}" aria-pressed="${current === mode.key}">${mode.label}</button>`).join('')}
+        </div>`;
+}
+
+function renderWorldPageCard(cam, selectedId) {
+    const id = escapeWorldTourHtml(cam.id);
+    const active = cam.id === selectedId;
+    const playable = canPlayWorldTourInApp(cam);
+    const thumb = getWorldTourThumbUrl(cam);
+    const flag = getWorldTourCountryFlag(cam.country);
+    const regionLabel = getWorldTourRegionLabel(cam.region);
+    const favorite = isWorldTourFavorite(cam);
+    const clock = formatWorldTourLocalTime(cam);
+    return `
+        <article class="wp-card${active ? ' is-active' : ''}${playable ? '' : ' is-external'}"
+            data-world-page-card="${id}" tabindex="0" role="button"
+            aria-label="${escapeWorldTourHtml(`${cam.title} ${playable ? '영상 보기' : '원본 사이트 열기'}`)}">
+            <div class="wp-card-media">
+                ${thumb
+                    ? `<img class="wp-card-thumb" src="${escapeWorldTourHtml(thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+                    : `<span class="wp-card-fallback" aria-hidden="true">${escapeWorldTourHtml(regionLabel)}</span>`}
+                <span class="wp-card-live">${playable ? 'LIVE' : '원본'}</span>
+                <button type="button" class="wp-card-fav${favorite ? ' is-on' : ''}"
+                    data-world-tour-favorite="${id}"
+                    aria-pressed="${favorite}"
+                    aria-label="${escapeWorldTourHtml(cam.title)} 즐겨찾기 ${favorite ? '해제' : '추가'}"
+                    title="${favorite ? '즐겨찾기 해제' : '즐겨찾기 추가'}">${WORLD_TOUR_STAR_SVG}</button>
+            </div>
+            <div class="wp-card-body">
+                <h3 class="wp-card-title">${escapeWorldTourHtml(cam.title)}</h3>
+                <p class="wp-card-loc"><span class="wp-card-flag" aria-hidden="true">${flag}</span>${escapeWorldTourHtml(cam.city || '')}${cam.city && cam.country ? ' · ' : ''}${escapeWorldTourHtml(getWorldTourCountryLabel(cam.country))}</p>
+                <div class="wp-card-foot">
+                    <span class="wp-card-region">${escapeWorldTourHtml(regionLabel)}</span>
+                    <span class="wp-card-clock" data-world-clock="${escapeWorldTourHtml(getWorldTourTimeZone(cam))}">현지 ${clock}</span>
+                </div>
+            </div>
+        </article>`;
+}
+
+function renderWorldPageSelected(selected) {
+    if (!selected) return '';
+    const id = escapeWorldTourHtml(selected.id);
+    const favorite = isWorldTourFavorite(selected);
+    const playable = canPlayWorldTourInApp(selected);
+    const flag = getWorldTourCountryFlag(selected.country);
+    return `
+        <div class="wp-selected" data-world-selected>
+            <span class="wp-selected-kicker">${escapeWorldTourHtml(getWorldTourRegionLabel(selected.region))} · ${flag} ${escapeWorldTourHtml(getWorldTourCountryLabel(selected.country))}</span>
+            <div class="wp-selected-title-row">
+                <h2 class="wp-selected-title">${escapeWorldTourHtml(selected.title)}</h2>
+                <button type="button" class="wp-card-fav wp-selected-fav${favorite ? ' is-on' : ''}"
+                    data-world-tour-favorite="${id}" aria-pressed="${favorite}"
+                    aria-label="즐겨찾기 ${favorite ? '해제' : '추가'}" title="즐겨찾기">${WORLD_TOUR_STAR_SVG}</button>
+            </div>
+            <p class="wp-selected-sub">${escapeWorldTourHtml(selected.subtitle || `${selected.city || ''} · ${getWorldTourCountryLabel(selected.country)}`)}</p>
+            <div class="wp-selected-meta">
+                <span class="wp-selected-clock" data-world-clock="${escapeWorldTourHtml(getWorldTourTimeZone(selected))}">현지 ${formatWorldTourLocalTime(selected)}</span>
+                <span class="wp-selected-source">${escapeWorldTourHtml(getWorldTourSourceLabel(selected))}</span>
+            </div>
+            <div class="wp-selected-actions">
+                <button type="button" class="wp-btn" data-world-share="${id}">공유</button>
+                ${selected.sourceUrl ? `<a class="wp-btn" href="${escapeWorldTourHtml(selected.sourceUrl)}" target="_blank" rel="noopener">원본</a>` : ''}
+                <button type="button" class="wp-btn wp-btn-ghost" data-world-neighbor="${escapeWorldTourHtml(selected.id)}" data-world-direction="-1">이전</button>
+                <button type="button" class="wp-btn wp-btn-ghost" data-world-neighbor="${escapeWorldTourHtml(selected.id)}" data-world-direction="1">다음</button>
+                ${playable ? '' : '<span class="wp-selected-note">원본 사이트에서만 재생</span>'}
+            </div>
+        </div>`;
+}
+
+function renderWorldPageStage(selected, visibleCams) {
+    const mode = normalizeWorldTourViewMode(state.worldTourViewMode);
+    if (mode === 'map') {
+        return `
+            <section class="wp-stage wp-stage-map" aria-label="세계 관광 라이브 지도">
+                <div id="world-tour-map" class="world-tour-map wp-map"
+                    aria-label="${escapeWorldTourHtml(selected.title)} 주변 관광 라이브 지도">
+                    <div class="world-tour-map-loading">OpenStreetMap 지도를 불러오는 중...</div>
+                </div>
+            </section>`;
+    }
+    return `
+        <section class="wp-stage wp-stage-video" aria-label="세계 관광 라이브 영상">
+            ${renderWorldTourVideoHero(selected)}
+        </section>`;
+}
+
+function renderWorldTourPage(selectedId, options = {}) {
+    return renderWorldPage(selectedId, options);
+}
+
+function renderWorldPage(selectedId, options = {}) {
+    const host = document.getElementById('world-list');
+    if (!host) return Promise.resolve();
+
+    const previousMode = normalizeWorldTourViewMode(state.worldTourViewMode);
+    if (options.viewMode) state.worldTourViewMode = normalizeWorldTourViewMode(options.viewMode);
+    if (options.region && isWorldTourRegionAvailable(options.region)) state.worldTourRegion = options.region;
+
+    cleanupWorldTourVideoPlayers(host);
+    if (!Array.isArray(state.worldTourCams)) {
+        host.innerHTML = '<div class="wp-loading">세계 라이브 카메라를 불러오는 중…</div>';
+    }
+
+    return loadWorldTourCams().then(cams => {
+        if (!host.isConnected) return;
+        if (!cams.length) {
+            host.innerHTML = '<div class="wp-empty">등록된 관광지 영상이 없습니다.</div>';
+            return;
+        }
+        sanitizeWorldTourListFilters(cams);
+
+        let visibleCams = getWorldTourVisibleCams(cams);
+        if (!visibleCams.length && state.worldTourRegion !== WORLD_TOUR_FAVORITE_REGION) {
+            state.worldTourRegion = 'All';
+            state.worldTourListCountry = 'All';
+            visibleCams = getWorldTourVisibleCams(cams);
+            if (!visibleCams.length) visibleCams = cams;
+        }
+
+        let selected = visibleCams.find(cam => cam.id === selectedId)
+            || cams.find(cam => cam.id === selectedId)
+            || visibleCams[0]
+            || cams[0];
+        if (selected && !visibleCams.includes(selected)) {
+            // 공유 링크·검색으로 들어온 카메라가 현재 필터 밖이면 필터를 풀어 준다.
+            state.worldTourListCountry = 'All';
+            if (state.worldTourRegion !== 'All' && state.worldTourRegion !== WORLD_TOUR_FAVORITE_REGION) {
+                state.worldTourRegion = selected.region || 'All';
+            }
+            visibleCams = getWorldTourVisibleCams(cams);
+            if (!visibleCams.length) visibleCams = cams;
+        }
+        if (!selected) selected = visibleCams[0] || cams[0];
+        state.selectedWorldTourId = selected.id;
+
+        const mode = normalizeWorldTourViewMode(state.worldTourViewMode);
+        const favoriteActive = state.worldTourRegion === WORLD_TOUR_FAVORITE_REGION;
+        state.worldPageLimit = Number(state.worldPageLimit) > 0 ? Number(state.worldPageLimit) : WORLD_PAGE_PAGE_SIZE;
+        const listCams = visibleCams.slice(0, state.worldPageLimit);
+
+        const countLabel = favoriteActive
+            ? `즐겨찾기 ${visibleCams.length}곳`
+            : `${getWorldTourRegionLabel(state.worldTourRegion)} ${visibleCams.length}곳`;
+        const meta = document.getElementById('world-page-meta');
+        if (meta) {
+            meta.textContent = `실시간 재생 확인 ${countLabel} · 지금 현지 시각 기준`;
+        }
+
+        let bodyHtml = '';
+        if (mode === 'list') {
+            bodyHtml = `
+                <div class="wp-grid-wrap">
+                    <div class="wp-count-line">${escapeWorldTourHtml(countLabel)}${visibleCams.length > listCams.length ? ` · 상위 ${listCams.length}곳 표시` : ''}</div>
+                    ${listCams.length
+                        ? `<div class="wp-grid">${listCams.map(cam => renderWorldPageCard(cam, selected.id)).join('')}</div>`
+                        : `<div class="wp-empty">${favoriteActive ? '아직 즐겨찾기한 세계 영상이 없습니다. 카드의 별을 눌러 모아보세요.' : '조건에 맞는 세계 라이브가 없습니다. 필터나 국가를 바꿔 보세요.'}</div>`}
+                    ${visibleCams.length > listCams.length
+                        ? `<button type="button" class="wp-more" data-world-more>더 보기 (${visibleCams.length - listCams.length}곳)</button>`
+                        : ''}
+                </div>`;
+        } else {
+            const sideCams = visibleCams
+                .filter(cam => cam.id !== selected.id)
+                .slice(0, 18);
+            bodyHtml = `
+                <div class="wp-body wp-body-${mode}">
+                    ${renderWorldPageStage(selected, visibleCams)}
+                    <aside class="wp-side">
+                        ${renderWorldPageSelected(selected)}
+                        <div class="wp-side-list" aria-label="다른 세계 라이브">
+                            ${sideCams.map(cam => renderWorldPageCard(cam, selected.id)).join('')}
+                        </div>
+                    </aside>
+                </div>`;
+        }
+
+        host.innerHTML = `
+            <div class="wp-shell" data-world-view-mode="${mode}">
+                <div class="wp-toolbar">
+                    ${renderWorldPageChips(cams)}
+                    <div class="wp-controls">
+                        ${renderWorldPageCountrySelect(cams)}
+                        ${renderWorldPageModes()}
+                    </div>
+                </div>
+                ${bodyHtml}
+            </div>`;
+
+        bindWorldPage(host, cams, selected, visibleCams);
+        syncWorldTourUrlState(selected, { viewMode: mode });
+        updateWorldTourHeaderSwitch(selected);
+
+        const pageEl = host.closest('.page');
+        const modeChanged = previousMode !== mode;
+        if (pageEl && modeChanged && options.keepScroll !== true) {
+            pageEl.scrollTop = 0;
+        }
+
+        if (mode === 'map') {
+            const mapCams = getWorldTourMapCams(visibleCams, selected.id);
+            requestAnimationFrame(() => initWorldTourMap(selected, mapCams));
+        } else if (mode === 'video') {
+            requestAnimationFrame(() => {
+                initWorldTourVideoPlayback();
+                initWorldTourSnapshotRefresh();
+                const outageHero = host.querySelector('.world-tour-outage-hero');
+                if (outageHero) showOutageAlternativeSuggestions(outageHero, selected);
+            });
+        }
+    }).catch(error => {
+        console.error('[WorldTour] page render failed:', error);
+        host.innerHTML = '<div class="wp-empty">세계 관광 라이브를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.</div>';
+    });
+}
+
+function bindWorldPage(host, cams, selected, visibleCams) {
+    const rerender = (extra = {}) => renderWorldCamsForPage(state.selectedWorldTourId, extra);
+
+    host.querySelectorAll('[data-world-region]').forEach(chip => {
+        chip.addEventListener('click', () => {
+            state.worldTourRegion = chip.dataset.worldRegion || 'All';
+            state.worldTourListRegion = state.worldTourRegion;
+            state.worldTourListCountry = 'All';
+            state.worldTourListSearch = '';
+            state.worldPageLimit = WORLD_PAGE_PAGE_SIZE;
+            rerender({ keepSelected: false });
+        });
+    });
+
+    host.querySelector('[data-world-tour-country-select]')?.addEventListener('change', event => {
+        state.worldTourListCountry = event.target.value || 'All';
+        state.worldPageLimit = WORLD_PAGE_PAGE_SIZE;
+        rerender({ keepSelected: false });
+    });
+
+    host.querySelectorAll('[data-world-view]').forEach(button => {
+        button.addEventListener('click', () => {
+            const nextMode = normalizeWorldTourViewMode(button.dataset.worldView);
+            if (nextMode === normalizeWorldTourViewMode(state.worldTourViewMode)) return;
+            state.worldTourViewMode = nextMode;
+            rerender({ keepSelected: true });
+        });
+    });
+
+    host.querySelectorAll('[data-world-tour-favorite]').forEach(button => {
+        button.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            toggleWorldTourFavorite(button.dataset.worldTourFavorite);
+            rerender({ keepSelected: true });
+        });
+    });
+
+    const openCard = card => {
+        const id = card.dataset.worldPageCard;
+        if (!id) return;
+        const cam = cams.find(item => String(item.id) === String(id));
+        if (!cam) return;
+        if (!canPlayWorldTourInApp(cam)) {
+            if (cam.sourceUrl) {
+                const opened = window.open(cam.sourceUrl, '_blank', 'noopener,noreferrer');
+                if (!opened) window.location.href = cam.sourceUrl;
+            }
+            return;
+        }
+        state.selectedWorldTourId = id;
+        state.worldTourViewMode = 'video';
+        renderWorldCamsForPage(id, { keepSelected: true });
+    };
+
+    host.querySelectorAll('[data-world-page-card]').forEach(card => {
+        card.addEventListener('click', event => {
+            if (event.target.closest('[data-world-tour-favorite]')) return;
+            openCard(card);
+        });
+        card.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            openCard(card);
+        });
+    });
+
+    host.querySelectorAll('[data-world-share]').forEach(button => {
+        button.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            const cam = cams.find(item => String(item.id) === String(button.dataset.worldShare)) || selected;
+            copyWorldTourShareLink(cam, { viewMode: state.worldTourViewMode });
+        });
+    });
+
+    host.querySelectorAll('[data-world-neighbor]').forEach(button => {
+        button.addEventListener('click', () => {
+            const currentId = button.dataset.worldNeighbor;
+            const direction = Number(button.dataset.worldDirection || 1);
+            const pool = visibleCams.length ? visibleCams : cams;
+            const index = pool.findIndex(cam => String(cam.id) === String(currentId));
+            if (index < 0) return;
+            const next = pool[(index + direction + pool.length) % pool.length];
+            if (!next || next.id === currentId) return;
+            state.selectedWorldTourId = next.id;
+            renderWorldCamsForPage(next.id, { keepSelected: true });
+        });
+    });
+
+    host.querySelector('[data-world-more]')?.addEventListener('click', () => {
+        state.worldPageLimit = Number(state.worldPageLimit || WORLD_PAGE_PAGE_SIZE) + WORLD_PAGE_PAGE_SIZE;
+        rerender({ keepSelected: true });
+    });
+}
+
+function renderWorldCamsForPage(selectedId, options = {}) {
+    return renderWorldPage(
+        options.keepSelected ? (selectedId || state.selectedWorldTourId) : state.selectedWorldTourId,
+        { viewMode: state.worldTourViewMode, keepScroll: true }
+    );
+}
+
 async function renderWorldTourCams(selectedId = state.selectedWorldTourId, options = {}) {
-    const list = $('#weather-list');
+    const pageHost = document.getElementById('world-list');
+    if (pageHost) {
+        return renderWorldPage(selectedId, options);
+    }
+    const list = getWorldTourHost();
     if (!list) return;
     cleanupWorldTourVideoPlayers(list);
     const previousCardRail = list.querySelector('.world-tour-card-rail');
@@ -2053,8 +2552,13 @@ function selectWorldTourCam(camId, source = 'card') {
     const oldId = state.selectedWorldTourId;
     state.selectedWorldTourId = camId;
 
-    const list = $('#weather-list');
+    const list = getWorldTourHost();
     if (!list) return;
+
+    // 페이지 카드(목록·지도·영상 공통)도 같은 선택 상태를 따른다.
+    list.querySelectorAll('[data-world-page-card]').forEach(card => {
+        card.classList.toggle('is-active', card.dataset.worldPageCard === camId);
+    });
 
     // 1. Update card active classes in the bottom rail
     const cards = list.querySelectorAll('.world-tour-card');
@@ -2122,6 +2626,19 @@ function selectWorldTourCam(camId, source = 'card') {
     if (selectedCam) {
         updateWorldTourHeaderSwitch(selectedCam);
         syncWorldTourUrlState(selectedCam, { viewMode: state.worldTourViewMode });
+        const summary = list.querySelector('[data-world-selected]');
+        if (summary) {
+            summary.outerHTML = renderWorldPageSelected(selectedCam);
+            list.querySelector('[data-world-selected] [data-world-share]')?.addEventListener('click', event => {
+                event.preventDefault();
+                copyWorldTourShareLink(selectedCam, { viewMode: state.worldTourViewMode });
+            });
+            list.querySelector('[data-world-selected] [data-world-tour-favorite]')?.addEventListener('click', event => {
+                event.preventDefault();
+                toggleWorldTourFavorite(selectedCam.id);
+                renderWorldCamsForPage(selectedCam.id, { keepSelected: true });
+            });
+        }
     }
 }
 

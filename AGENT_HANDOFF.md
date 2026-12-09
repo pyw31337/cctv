@@ -18,6 +18,25 @@
 
 ---
 
+## 1-1. 화면 구조 — 하단 4탭은 모두 같은 페이지 계층 (2026-12-09 개편)
+
+로그인 없이 동작하며, 하단 검색바+4탭(`4분할 · 지도 · 고속도로 · 세계`)이 유일한 모드 전환이다.
+네 탭은 모두 `<main id="main">` 안의 **동등한 `<section class="view">` 페이지**이고, 탭을 눌러도 팝업을 띄우지 않는다.
+
+| 탭 | 섹션 | 내용 |
+| --- | --- | --- |
+| 4분할 | `#video-view` | 4개 HLS 패널, 추천 기준 칩 |
+| 지도 | `#map-view` | Kakao 지도, 레이더/위성/바람, 날씨 팝업 버튼 |
+| 고속도로 | `#highway-view` | 노선 카드 목록 → 같은 페이지 안 노선 상세(구간 소통·지점·지도/4분할) |
+| 세계 | `#world-view` | 대륙 칩 + 보기 전환(목록·지도·영상), 카드에 썸네일·현지 시각 |
+
+- 모드 전환: `switchMode(mode)` 하나로 처리하고 `setActiveModeTab` 으로 탭 표시를 맞춘다. URL은 `?mode=...` + 해시 `#video/#map/#highway/#world`를 함께 유지하며, 탭 이동은 `pushState`로 히스토리에 남긴다.
+- 검색바는 탭에 따라 대상이 바뀐다(`SEARCH_PLACEHOLDERS`): 4분할·지도=국내 장소/CCTV, 고속도로=노선·IC/JC·지점, 세계=나라·도시·관광지.
+- 날씨 팝업(`#weather-layer`)은 날씨 전용이다. 세계 보기는 더 이상 이 팝업을 빌려 쓰지 않는다(`js/world-tour.js`의 `renderWorldPage`, 호스트 `#world-list`).
+- 고속도로 노선 데이터는 `data/highway_route_extra.json`(29개 노선 편입)과 `scripts/build_highway_route_extra.py`가 그대로 원천이다. 노선 스와이프 재생은 `state.highwayRouteCctvs` 순서를 쓴다.
+
+---
+
 ## 2. 핵심 불변 원칙 (Core Rules & Invariants)
 
 어느 에이전트가 어떤 작업을 하더라도 **다음 원칙을 절대로 위반해서는 안 됩니다**:

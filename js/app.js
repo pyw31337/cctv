@@ -189,14 +189,14 @@ const WORLD_TOUR_FAVORITE_REGION = 'Favorite';
 const WORLD_TOUR_REGIONS = ['All', 'North America', 'Europe', 'Asia', 'Oceania', 'South America', 'Africa'];
 const WORLD_TOUR_STAR_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star-icon lucide-star"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>';
 const WORLD_TOUR_REGION_LABELS = {
-    All: 'All',
-    Favorite: 'Favorite',
-    'North America': 'North America',
-    Europe: 'Europe',
-    Asia: 'Asia',
-    Oceania: 'Oceania',
-    'South America': 'South America',
-    Africa: 'Africa'
+    All: '전체',
+    Favorite: '즐겨찾기',
+    'North America': '미주',
+    Europe: '유럽',
+    Asia: '아시아',
+    Oceania: '오세아니아',
+    'South America': '중남미',
+    Africa: '아프리카'
 };
 const WORLD_TOUR_REGION_COLORS = {
     'North America': '#38bdf8',
@@ -206,6 +206,22 @@ const WORLD_TOUR_REGION_COLORS = {
     'South America': '#f59e0b',
     Africa: '#fb7185'
 };
+// 데이터의 country 값은 영문 그대로 두고, 화면에는 한글 이름을 쓴다.
+const WORLD_TOUR_COUNTRY_LABELS = {
+    'United States': '미국', 'Switzerland': '스위스', 'Austria': '오스트리아', 'Germany': '독일',
+    'Italy': '이탈리아', 'Canada': '캐나다', 'Slovakia': '슬로바키아', 'Czech Republic': '체코',
+    'United Kingdom': '영국', 'South Korea': '대한민국', 'Spain': '스페인', 'Sweden': '스웨덴',
+    'Poland': '폴란드', 'Croatia': '크로아티아', 'Slovenia': '슬로베니아', 'Iceland': '아이슬란드',
+    'Bulgaria': '불가리아', 'Brazil': '브라질', 'Greece': '그리스', 'France': '프랑스',
+    'New Zealand': '뉴질랜드', 'Israel': '이스라엘', 'Turks and Caicos Islands': '터크스케이커스',
+    'Ireland': '아일랜드', 'Andorra': '안도라', 'Norway': '노르웨이', 'Romania': '루마니아',
+    'Japan': '일본', 'San Marino': '산마리노', 'Bahamas': '바하마', 'Curaçao': '퀴라소',
+    'Malta': '몰타', 'United Arab Emirates': '아랍에미리트', 'Mexico': '멕시코', 'Malaysia': '말레이시아'
+};
+function getWorldTourCountryLabel(country) {
+    const key = String(country || '').trim();
+    return WORLD_TOUR_COUNTRY_LABELS[key] || key;
+}
 const WORLD_TOUR_SOURCE_ONLY_MARKER = {
     color: '#991b1b',
     fillColor: '#ef4444',
@@ -593,6 +609,10 @@ const state = {
     highwayRouteOverlays: [],
     highwayRouteCctvs: [],
     highwayRouteFilter: 'all',
+    highwayRouteSearch: '',
+    highwayDetailRoute: null,
+    highwayInitialRoute: null,
+    worldPageLimit: 120,
     mapInitialized: false,
     searchMarker: null, // Reference to the red marker
     initialSelectionId: null,
@@ -737,9 +757,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }).catch(() => {});
 
-    const isInitialWorldTour = !!state.initialWorldTourId || new URLSearchParams(window.location.search).get('mode') === 'world';
+    const isInitialWorldTour = !!state.initialWorldTourId || new URLSearchParams(window.location.search).get('mode') === 'world'
+        || String(window.location.hash || '') === '#world';
     if (!isInitialWorldTour) {
         renderVideoGrid();
+    }
+    if (isInitialWorldTour) {
+        // switchMode('world') 안에서 페이지가 한 번만 렌더되게 옵션을 넘긴다.
+        // 카메라 id 없이 #world 로만 들어오면 목록부터 보여준다.
+        state.pendingWorldOptions = {
+            selectedId: state.initialWorldTourId,
+            viewMode: state.initialWorldTourId
+                ? (state.initialWorldTourViewMode || 'video')
+                : 'list'
+        };
     }
     switchMode(state.mode);
     if (!isInitialWorldTour) {
@@ -751,15 +782,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (initialCctv) {
             openVideoLayer(initialCctv);
         }
-    }
-
-    if (isInitialWorldTour) {
-        $('#weather-layer')?.classList.add('active');
-        $('#weather-btn')?.classList.add('active');
-        openWorldTourPanel({
-            selectedId: state.initialWorldTourId,
-            viewMode: state.initialWorldTourViewMode || 'video'
-        }).catch(error => console.warn('[WorldTour] initial shared link failed:', error));
     }
 
     console.log('Initialization Complete.');
@@ -1442,6 +1464,7 @@ function restoreInitialViewState() {
     const cctvId = params.get('cctv');
     const worldTourId = params.get('world') || params.get('worldCam') || params.get('worldCamId');
     const worldTourViewMode = params.get('worldMode') || params.get('view') || 'video';
+    const hashMode = String(window.location.hash || '').replace(/^#/, '');
 
     if (Number.isFinite(lat) && Number.isFinite(lng)) {
         state.center = { lat, lng };
@@ -1454,8 +1477,10 @@ function restoreInitialViewState() {
         }
     }
 
-    if (mode === 'map' || mode === 'video') {
+    if (['video', 'map', 'highway', 'world'].includes(mode)) {
         state.mode = mode;
+    } else if (['video', 'map', 'highway', 'world'].includes(hashMode)) {
+        state.mode = hashMode;
     }
 
     if (cctvId) {
@@ -1467,9 +1492,16 @@ function restoreInitialViewState() {
         }
     }
 
-    if (worldTourId || mode === 'world') {
+    if (worldTourId || mode === 'world' || hashMode === 'world') {
         state.initialWorldTourId = worldTourId;
-        state.initialWorldTourViewMode = worldTourViewMode === 'map' ? 'map' : 'video';
+        state.initialWorldTourViewMode = ['map', 'video', 'list'].includes(worldTourViewMode)
+            ? worldTourViewMode
+            : 'video';
+    }
+
+    const initialRoute = params.get('route');
+    if (initialRoute && (mode === 'highway' || hashMode === 'highway')) {
+        state.highwayInitialRoute = initialRoute;
     }
 
     $('#search-input').value = state.keyword;
@@ -1536,16 +1568,86 @@ function setActiveModeTab(tab) {
 
 // 모드 오버레이(고속도로·세계)를 닫으면 보고 있던 모드 탭으로 돌아간다.
 function syncModeTabToView() {
-    setActiveModeTab(state.mode === 'map' ? 'map' : 'video');
+    setActiveModeTab(MODE_TAB_NAMES.includes(state.mode) ? state.mode : 'video');
 }
 
+// 세계 관광 라이브 페이지로 이동한다. 이미 세계 페이지면 바로 다시 렌더한다.
+function openWorldPage(options = {}) {
+    if (state.mode !== 'world') {
+        state.pendingWorldOptions = options;
+        switchMode('world');
+        return;
+    }
+    state.pendingWorldOptions = null;
+    const viewMode = options.viewMode || state.worldTourViewMode || 'list';
+    state.worldTourViewMode = viewMode;
+    if (options.selectedId) state.selectedWorldTourId = options.selectedId;
+    return renderWorldTourCams(state.selectedWorldTourId, {
+        viewMode,
+        focusSelected: !!options.selectedId,
+        listScrollToSelected: !!options.selectedId
+    }).then(() => {
+        startWorldPageClock();
+    }).catch(error => console.warn('[WorldTour] page open failed:', error));
+}
+
+// 예전 이름은 그대로 둔다(탭·테스트·즐겨찾기 진입점이 이 이름을 쓴다).
 function openWorldTourFromMenu() {
     closeAllOverlays();
-    const layer = $('#weather-layer');
-    if (!layer) return;
-    layer.classList.add('active');
-    $('#dim-overlay')?.classList.remove('active');
-    openWorldTourPanel({ viewMode: 'map' }).catch(error => console.warn('[WorldTour] menu open failed:', error));
+    return openWorldPage({ viewMode: 'list' });
+}
+
+const SEARCH_PLACEHOLDERS = {
+    video: '장소 · CCTV 검색 (예: 서울역)',
+    map: '장소 · CCTV 검색 (예: 서울역)',
+    highway: '노선명 · IC/JC · 지점 검색',
+    world: '나라 · 도시 · 관광지 검색'
+};
+
+function updateSearchPlaceholder(mode) {
+    const input = $('#search-input');
+    if (!input) return;
+    const next = SEARCH_PLACEHOLDERS[mode] || SEARCH_PLACEHOLDERS.video;
+    if (input.placeholder !== next) input.placeholder = next;
+}
+
+// 옛 세계 팝업 호스트로 들어오는 호출을 페이지 진입으로 돌린다.
+function openWorldTourPanel(options = {}) {
+    return openWorldPage(options);
+}
+
+// 세계 페이지 카드의 '현지 시각'을 15초마다 다시 계산한다(분 단위 표시).
+let worldPageClockTimer = null;
+function tickWorldPageClocks() {
+    const root = document.getElementById('world-list');
+    if (!root) return;
+    const now = new Date();
+    root.querySelectorAll('[data-world-clock]').forEach(el => {
+        const zone = el.dataset.worldClock;
+        if (!zone) return;
+        try {
+            const time = new Intl.DateTimeFormat('ko-KR', {
+                hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zone
+            }).format(now);
+            const next = `현지 ${time}`;
+            if (el.textContent !== next) el.textContent = next;
+        } catch (_) { /* unknown timezone */ }
+    });
+}
+
+function startWorldPageClock() {
+    stopWorldPageClock();
+    tickWorldPageClocks();
+    worldPageClockTimer = window.setInterval(() => {
+        if (document.hidden || state.mode !== 'world') return;
+        tickWorldPageClocks();
+    }, 15000);
+}
+
+function stopWorldPageClock() {
+    if (!worldPageClockTimer) return;
+    window.clearInterval(worldPageClockTimer);
+    worldPageClockTimer = null;
 }
 
 function setupModeTabs() {
@@ -1555,31 +1657,34 @@ function setupModeTabs() {
         const button = event.target.closest('[data-mode-tab]');
         if (!button || button.disabled) return;
         const tab = button.dataset.modeTab;
-
-        if (tab === 'video' || tab === 'map') {
-            if ($('#weather-layer')?.classList.contains('active')) closeWeather({ restoreDomesticMap: false });
-            closeHighwayPanel();
-            switchMode(tab);
-            return;
-        }
-
+        if (!MODE_TAB_NAMES.includes(tab)) return;
+        // 네 탭 모두 같은 방식으로 페이지를 바꾼다. 팝업은 없다.
+        if (tab === state.mode) return;
         if (tab === 'highway') {
-            if ($('#highway-layer')?.classList.contains('active')) {
-                closeHighwayPanel();
-                return;
-            }
+            pushModeHistory('highway');
             openHighwayPanel();
             return;
         }
-
         if (tab === 'world') {
-            if ($('#weather-layer')?.classList.contains('active') && document.body.classList.contains('world-tour-active')) {
-                closeWeather();
-                return;
-            }
+            pushModeHistory('world');
             openWorldTourFromMenu();
+            return;
         }
+        pushModeHistory(tab);
+        switchMode(tab);
     });
+}
+
+// 탭 이동을 브라우저 히스토리에 한 칸씩 남긴다(뒤로가기로 이전 탭).
+function pushModeHistory(mode) {
+    const params = new URLSearchParams(window.location.search);
+    params.set('mode', mode);
+    if (mode !== 'highway') params.delete('route');
+    const url = `${window.location.origin}${window.location.pathname}?${params.toString()}#${mode}`;
+    if (url === window.location.href) return;
+    try {
+        window.history.pushState({ mode }, '', url);
+    } catch (_) { /* history unavailable */ }
 }
 
 // === Event Listeners (Delegation) ===
@@ -1685,8 +1790,34 @@ function setupEventListeners() {
 
     setupModeTabs();
 
+    // 해시(#map/#highway/#world)로 돌아오거나 앞으로 갈 때도 탭을 맞춘다.
+    window.addEventListener('hashchange', () => {
+        const hashMode = String(window.location.hash || '').replace(/^#/, '');
+        if (MODE_TAB_NAMES.includes(hashMode) && hashMode !== state.mode) {
+            switchMode(hashMode);
+        }
+    });
+    window.addEventListener('popstate', () => {
+        const hashMode = String(window.location.hash || '').replace(/^#/, '');
+        if (MODE_TAB_NAMES.includes(hashMode) && hashMode !== state.mode) {
+            switchMode(hashMode);
+        }
+    });
+
     // Search Results Click (Delegation for items, share, bookmark, delete, cctv favorite, open compare)
     $('#search-results').addEventListener('click', (e) => {
+        const highwayResult = e.target.closest('[data-hw-route]');
+        if (highwayResult) {
+            e.preventDefault();
+            e.stopPropagation();
+            $('#search-results').classList.remove('active');
+            $('#dim-overlay').classList.remove('active');
+            $('#search-input').blur();
+            const routeName = highwayResult.dataset.hwRoute;
+            if (state.mode !== 'highway') switchMode('highway');
+            openHighwayRouteDetail(routeName);
+            return;
+        }
         const recentItem = e.target.closest('.recent-cctv-item');
         if (recentItem) {
             const deleteBtn = e.target.closest('[data-action="delete-recent-cctv"]');
@@ -1744,23 +1875,7 @@ function setupEventListeners() {
                 state.selectedWorldTourId = id;
                 state.worldTourRegion = 'All';
                 state.worldTourViewMode = 'video';
-                // 즐겨찾기 → World Tour 진입을 위해 #weather-layer 와
-                // #weather-btn 도 active 상태로 만들어야 한다 (toggleWeather 와 동일).
-                const weatherLayerEl = $('#weather-layer');
-                const weatherBtnEl = $('#weather-btn');
-                if (weatherLayerEl) weatherLayerEl.classList.add('active');
-                if (weatherBtnEl) weatherBtnEl.classList.add('active');
-                if (typeof openWorldTourPanel === 'function') {
-                    Promise.resolve(openWorldTourPanel({ selectedId: id, viewMode: 'video' })).catch(err =>
-                        console.warn('[favorites] world tour open failed:', err)
-                    );
-                } else if (typeof renderWorldTourCams === 'function') {
-                    renderWorldTourCams(id, {
-                        viewMode: 'video',
-                        focusSelected: true,
-                        listScrollToSelected: true
-                    });
-                }
+                openWorldPage({ selectedId: id, viewMode: 'video' });
                 return;
             }
             const id = favItem.dataset.cctvId;
@@ -1839,22 +1954,36 @@ function setupEventListeners() {
 }
 
 // === Mode Switching ===
+// 네 탭(4분할 · 지도 · 고속도로 · 세계)은 모두 <main> 안의 동등한 페이지다.
+// 탭을 누르면 해당 <section class="view"> 만 active 가 되고, URL 해시도 맞춘다.
 function switchMode(mode) {
+    if (!MODE_TAB_NAMES.includes(mode)) mode = 'video';
+    const previousMode = state.mode;
     state.mode = mode;
+
+    // 탭을 옮기면 다른 페이지 위에 떠 있던 날씨 팝업은 먼저 닫는다.
+    if ($('#weather-layer')?.classList.contains('active')) {
+        closeWeather({ restoreDomesticMap: false });
+    }
+
     // 4분할/일반 지도로 나가면 노선 오버레이는 정리한다.
     if (mode !== 'map' && state.highwayRouteActive) {
         clearHighwayRouteView({ restoreMarkers: false });
+    }
+    if (previousMode === 'world' && mode !== 'world') {
+        leaveWorldPage();
     }
 
     // Update Button States
     $$('.segment-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.mode === mode);
     });
-    syncModeTabToView();
+    setActiveModeTab(mode);
+    updateSearchPlaceholder(mode);
 
     // Update Views
     $$('.view').forEach(view => view.classList.remove('active'));
-    $(`#${mode}-view`).classList.add('active');
+    $(`#${mode}-view`)?.classList.add('active');
 
     // Move Indicator
     updateSegmentIndicator();
@@ -1880,8 +2009,28 @@ function switchMode(mode) {
         map.setCenter(new kakao.maps.LatLng(state.center.lat, state.center.lng));
     }
 
+    if (mode === 'highway') {
+        enterHighwayPage();
+    } else if (mode === 'world') {
+        const pending = state.pendingWorldOptions || {};
+        state.pendingWorldOptions = null;
+        // 탭으로 처음 들어오면 목록부터, 공유 링크로 들어오면 그 보기부터.
+        if (!pending.viewMode) state.worldTourViewMode = 'list';
+        state.initialWorldTourViewMode = null;
+        openWorldPage(pending);
+    }
+
     syncUrlState();
 }
+
+function leaveWorldPage() {
+    cleanupWorldTourVideoPlayers(document);
+    destroyWorldTourMap();
+    stopWorldPageClock();
+    document.body.classList.remove('world-tour-active');
+    state.worldTourListOpen = false;
+}
+
 
 function updateContextActionButton() {
     const btn = $('#weather-btn');
@@ -2120,6 +2269,16 @@ async function handleSearchInput(e) {
         return;
     }
 
+    // 탭별 검색 대상: 4분할·지도=국내 장소/CCTV, 고속도로=노선·지점, 세계=나라·도시·관광지
+    if (state.mode === 'highway') {
+        renderHighwaySearchResults(query);
+        return;
+    }
+    if (state.mode === 'world') {
+        renderWorldSearchResults(query);
+        return;
+    }
+
     // Debounce is handled by event listener, but ensuring async behavior
     const requestToken = ++searchRequestToken;
     try {
@@ -2139,6 +2298,31 @@ async function handleSearchSubmit() {
 
     // Hide mobile keyboard
     $('#search-input').blur();
+
+    if (state.mode === 'highway') {
+        const hits = searchHighwayRoutes(query, SEARCH_RESULT_LIMIT);
+        if (hits.length === 1) {
+            openHighwayRouteDetail(hits[0].route.routeName);
+            $('#search-results')?.classList.remove('active');
+        } else {
+            renderHighwaySearchResults(query);
+        }
+        return;
+    }
+    if (state.mode === 'world') {
+        const cams = await loadWorldTourCams().catch(() => []);
+        const needle = normalizeWorldTourText(query);
+        const hits = (Array.isArray(cams) ? cams : [])
+            .filter(cam => getWorldTourSearchText(cam).includes(needle))
+            .slice(0, SEARCH_RESULT_LIMIT);
+        if (hits.length === 1) {
+            $('#search-results')?.classList.remove('active');
+            openWorldTourFromSearchResult(hits[0].id, { name: hits[0].title });
+        } else {
+            renderWorldSearchResults(query, hits);
+        }
+        return;
+    }
 
     try {
         const results = await performHybridSearch(query);
@@ -2229,7 +2413,7 @@ function performHybridSearch(query) {
             : []
         ).map(cam => ({
             place_name: cam.title,
-            address_name: `${cam.city || ''} · ${cam.country || ''}`.replace(/^ ·\s+/, ''),
+            address_name: `${cam.city || ''} · ${getWorldTourCountryLabel(cam.country)}`.replace(/^ ·\s+/, ''),
             y: cam.lat,
             x: cam.lng,
             isWorldTourCam: true,
@@ -2242,6 +2426,59 @@ function performHybridSearch(query) {
         const combined = [...worldCams, ...regions, ...places];
         resolve(combined);
     });
+}
+
+// 고속도로 탭 검색: 노선명·IC/JC·지점명으로 노선을 찾는다.
+function renderHighwaySearchResults(query) {
+    const resultsEl = $('#search-results');
+    if (!resultsEl) return;
+    const hits = searchHighwayRoutes(query, SEARCH_RESULT_LIMIT);
+    if (hits.length) {
+        resultsEl.innerHTML = hits.map(hit => `
+            <div class="search-result-item" data-type="highway" data-hw-route="${escapeHtml(hit.route.routeName)}" data-name="${escapeHtml(hit.route.routeName)}">
+                <div class="search-result-icon">🛣️</div>
+                <div class="search-result-info">
+                    <div class="search-result-name">${escapeHtml(hit.route.routeName)}</div>
+                    <div class="search-result-address">${hit.pointHits.length ? escapeHtml(hit.pointHits.join(' · ')) : `고속도로 노선 · CCTV ${hit.route.cctvs.length}대`}</div>
+                </div>
+                <div class="search-result-actions"><span class="search-result-tag">노선</span></div>
+            </div>
+        `).join('');
+    } else {
+        resultsEl.innerHTML = `<div class="search-empty">‘${escapeHtml(query)}’에 맞는 노선이나 지점이 없습니다</div>`;
+    }
+    resultsEl.classList.add('active');
+    $('#dim-overlay').classList.add('active');
+}
+
+// 세계 탭 검색: 나라·도시·관광지 이름으로 세계 라이브 카메라를 찾는다.
+async function renderWorldSearchResults(query, preloaded) {
+    const resultsEl = $('#search-results');
+    if (!resultsEl) return;
+    const cams = Array.isArray(preloaded)
+        ? preloaded
+        : (await loadWorldTourCams().catch(() => []));
+    const needle = normalizeWorldTourText(query);
+    const hits = (Array.isArray(cams) ? cams : [])
+        .filter(cam => needle && getWorldTourSearchText(cam).includes(needle))
+        .slice(0, SEARCH_RESULT_LIMIT);
+
+    if (hits.length) {
+        resultsEl.innerHTML = hits.map(cam => `
+            <div class="search-result-item world-tour-search-result" data-type="world" data-world-cam-id="${escapeHtml(cam.id)}" data-name="${escapeHtml(cam.title)}" data-address="${escapeHtml(`${cam.city || ''} · ${getWorldTourCountryLabel(cam.country)}`)}">
+                <div class="search-result-icon">🌐</div>
+                <div class="search-result-info">
+                    <div class="search-result-name">${escapeHtml(cam.title)}</div>
+                    <div class="search-result-address">${escapeHtml(cam.city || '')} · ${escapeHtml(getWorldTourCountryLabel(cam.country))}</div>
+                </div>
+                <div class="search-result-actions"><span class="search-result-tag">세계</span></div>
+            </div>
+        `).join('');
+    } else {
+        resultsEl.innerHTML = `<div class="search-empty">‘${escapeHtml(query)}’에 맞는 세계 라이브가 없습니다</div>`;
+    }
+    resultsEl.classList.add('active');
+    $('#dim-overlay').classList.add('active');
 }
 
 function renderSearchResults(data) {
@@ -2372,29 +2609,16 @@ async function openWorldTourFromSearchResult(worldCamId, meta = {}) {
     if (cam) {
         saveSearchHistory({
             name: cam.title || meta.name || '전세계 라이브',
-            address: `${cam.city || ''} · ${cam.country || ''}`.replace(/^ ·\s+/, ''),
+            address: `${cam.city || ''} · ${getWorldTourCountryLabel(cam.country)}`.replace(/^ ·\s+/, ''),
             worldCamId: cam.id,
             isWorldTourCam: true,
             type: 'world'
         });
     }
 
-    const layer = $('#weather-layer');
-    const btn = $('#weather-btn');
-    layer?.classList.add('active');
-    btn?.classList.add('active');
-
-    if (typeof openWorldTourPanel === 'function') {
-        Promise.resolve(openWorldTourPanel({ selectedId: resolvedId, viewMode: 'video' })).catch(err =>
-            console.warn('[search] world tour open failed:', err)
-        );
-    } else if (typeof renderWorldTourCams === 'function') {
-        renderWorldTourCams(resolvedId, {
-            viewMode: 'video',
-            focusSelected: true,
-            listScrollToSelected: true
-        });
-    }
+    $('#search-results')?.classList.remove('active');
+    $('#dim-overlay')?.classList.remove('active');
+    openWorldPage({ selectedId: resolvedId, viewMode: 'video' });
 }
 
 // === Geolocation ===
@@ -4673,7 +4897,7 @@ function buildShareUrl(cctv) {
     if (cctv && cctv.id) {
         params.set('cctv', cctv.id);
     }
-    return `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+    return `${window.location.origin}${window.location.pathname}?${params.toString()}#${MODE_TAB_NAMES.includes(state.mode) ? state.mode : 'video'}`;
 }
 
 function buildCctvVideoShareUrl(cctv) {
@@ -4710,10 +4934,10 @@ function buildWorldTourShareUrl(camOrId, options = {}) {
     const params = new URLSearchParams();
     params.set('mode', 'world');
     params.set('world', id);
-    params.set('worldMode', options.viewMode === 'map' ? 'map' : 'video');
+    params.set('worldMode', ['map', 'video', 'list'].includes(options.viewMode) ? options.viewMode : 'video');
     const title = typeof camOrId === 'object' ? (camOrId?.title || camOrId?.name) : null;
     if (title) params.set('name', title);
-    return `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+    return `${window.location.origin}${window.location.pathname}?${params.toString()}#world`;
 }
 
 function fallbackCopyText(text) {
@@ -4845,6 +5069,23 @@ function buildOgImageUrl(cctv) {
 
 function syncUrlState() {
     const activeCctv = findCctvById(state.activeCctvId);
+    // ?mode=... 는 공유 링크 호환용으로 남기고, 탭 상태는 해시(#video/#map/#highway/#world)로도
+    // 남겨 새로고침·뒤로가기에서 지금 보던 탭을 그대로 복원한다.
+    if (state.mode === 'world' && state.selectedWorldTourId) {
+        const worldUrl = buildWorldTourShareUrl(state.selectedWorldTourId, { viewMode: state.worldTourViewMode });
+        if (worldUrl) {
+            window.history.replaceState({}, '', worldUrl);
+            return;
+        }
+    }
+    if (state.mode === 'highway') {
+        const params = new URLSearchParams(window.location.search);
+        params.set('mode', 'highway');
+        if (state.highwayDetailRoute) params.set('route', state.highwayDetailRoute);
+        else params.delete('route');
+        window.history.replaceState({}, '', `${window.location.origin}${window.location.pathname}?${params.toString()}#highway`);
+        return;
+    }
     const nextUrl = buildShareUrl(activeCctv);
     window.history.replaceState({}, '', nextUrl);
 }
@@ -7626,8 +7867,7 @@ function cleanupVideo(container) {
 
 function isWorldTourModeActiveOrPending() {
     const params = new URLSearchParams(window.location.search);
-    return document.body.classList.contains('world-tour-active')
-        || $('#weather-layer')?.classList.contains('world-tour-layer')
+    return state.mode === 'world'
         || !!state.initialWorldTourId
         || params.get('mode') === 'world';
 }
@@ -8591,24 +8831,18 @@ function updateSearchMarker(lat, lng) {
 function toggleWeather() {
     const layer = $('#weather-layer');
     const btn = $('#weather-btn');
+    if (!layer) return;
     const isOpen = layer.classList.contains('active');
 
     if (isOpen) {
         closeWeather({ restoreDomesticMap: true });
     } else {
         // Close search first
-        $('#search-results').classList.remove('active');
-
+        $('#search-results')?.classList.remove('active');
         layer.classList.add('active');
         btn?.classList.add('active');
-
-        if (state.mode === 'map') {
-            $('#dim-overlay').classList.remove('active');
-            openWorldTourPanel();
-        } else {
-            $('#dim-overlay').classList.add('active');
-            openWeatherPanel();
-        }
+        $('#dim-overlay').classList.add('active');
+        openWeatherPanel();
     }
 }
 
@@ -8650,31 +8884,6 @@ function openWeatherPanel() {
     fetchWeather();
 }
 
-async function openWorldTourPanel(options = {}) {
-    const layer = $('#weather-layer');
-    const content = layer?.querySelector('.weather-content');
-    cleanupDomesticVideoGrid();
-    layer?.classList.add('world-tour-layer');
-    content?.classList.add('world-tour-content');
-    document.body.classList.add('world-tour-active');
-    state.modeBeforeWorldTour = state.mode === 'map' ? 'map' : 'video';
-    setActiveModeTab('world');
-    // 호출 측에서 viewMode 를 명시하지 않으면 기존 동작인 'map' 으로 시작한다.
-    state.worldTourViewMode = options.viewMode || 'map';
-    state.worldTourListOpen = false;
-    $('#weather-title').textContent = '세계 관광 라이브 지도';
-    if (options.selectedId) {
-        state.selectedWorldTourId = options.selectedId;
-    }
-    if (!isWorldTourRegionAvailable(state.worldTourRegion)) {
-        state.worldTourRegion = 'All';
-    }
-    await renderWorldTourCams(state.selectedWorldTourId, {
-        viewMode: state.worldTourViewMode,
-        focusSelected: !!options.selectedId,
-        listScrollToSelected: !!options.selectedId
-    });
-}
 
 
 // Returns Korean World Tour cams whose title/city/country/region matches the
@@ -9157,6 +9366,7 @@ const WORLD_TOUR_MODULE_CONTEXT = {
     WORLD_TOUR_REGIONS,
     WORLD_TOUR_REGION_LABELS,
     WORLD_TOUR_REGION_COLORS,
+    WORLD_TOUR_COUNTRY_LABELS,
     WORLD_TOUR_SOURCE_ONLY_MARKER,
     WORLD_TOUR_WARNING_MARKER,
     WORLD_TOUR_IN_APP_MARKER,
@@ -9538,7 +9748,6 @@ function closeAllOverlays() {
     $('#search-results').classList.remove('active');
     $('#dim-overlay').classList.remove('active');
     closeWeather();
-    closeHighwayPanel();
 }
 
 // === Utilities ===
@@ -10851,7 +11060,7 @@ function refreshHighwayTrafficBadges() {
         const active = state.nearestCctvs.find(item => item.id === state.activeCctvId) || findCctvById(state.activeCctvId);
         if (active) renderVideoLayerTrafficBadge(active);
     }
-    if ($('#highway-layer')?.classList.contains('active')) renderHighwayRouteList();
+    if (state.mode === 'highway') renderHighwayRouteList();
 }
 
 function isPlayableHighwayCandidate(cctv) {
@@ -10928,7 +11137,7 @@ function applyHighwayCctvSelection(targetCctvs, bannerHtml) {
         ...targetCctvs.map(decorateHighwaySelection),
         ...state.nearestCctvs.filter(cctv => !seenIds.has(cctv.id))
     ].slice(0, NEAREST_RESULT_LIMIT);
-    closeHighwayPanel();
+    closeHighwayRouteDetail({ silent: true });
     if (state.mode !== 'video') switchMode('video');
     showCctvRestoreBanner(bannerHtml);
     renderVideoGrid();
@@ -10936,25 +11145,21 @@ function applyHighwayCctvSelection(targetCctvs, bannerHtml) {
 }
 
 // 6. Highway route selector (SERVICE_ANALYSIS Phase 2 "Highway list selector").
-async function showHighwayRouteCctvs(routeName, buttonEl) {
-    const openOnMap = state.mode === 'map';
+// target: 'video'(4분할) | 'map'(지도 위 노선). 없으면 지금 보는 페이지를 따른다.
+async function showHighwayRouteCctvs(routeName, buttonEl, target) {
     const origText = buttonEl ? buttonEl.textContent : '';
     if (buttonEl) {
         buttonEl.disabled = true;
         buttonEl.textContent = '불러오는 중...';
     }
-    closeHighwayPanel();
-
-    // Yield to the browser to paint modal closure and feedback immediately
-    await new Promise(resolve => setTimeout(resolve, 16));
 
     try {
         const route = getHighwayRouteItem(routeName) || getHighwayRouteCatalog().find(item => item.routeName === routeName);
         if (!route) return;
         if (!await ensureHighwayPlaybackReady()) return;
 
-        // 지도보기에서 노선을 고르면 4분할로 튀지 않고 지도 위에 그 노선을 편다.
-        if (openOnMap) {
+        const destination = target || (state.mode === 'map' ? 'map' : 'video');
+        if (destination === 'map') {
             await showHighwayRouteOnMap(routeName);
             return;
         }
@@ -11211,7 +11416,6 @@ function renderHighwayRoutePointChips(routeName, points) {
 }
 
 async function showHighwayRouteOnMap(routeName) {
-    closeHighwayPanel();
     if (state.mode !== 'map') switchMode('map');
     if (!state.mapInitialized) initMap();
     if (!map) {
@@ -11356,11 +11560,73 @@ function bindHighwayRouteFilter() {
         const chip = event.target.closest('[data-filter]');
         if (!chip) return;
         state.highwayRouteFilter = chip.dataset.filter;
+        closeHighwayRouteDetail({ silent: true });
         renderHighwayRouteList();
     });
 }
 
 let highwayRouteExtraLoaded = false;
+let highwayRouteListRenders = 0;
+
+// 노선의 지점 이름(IC/JC/휴게소 등)을 중복 없이 뽑는다.
+function getHighwayRoutePointNames(route, limit = Infinity) {
+    const names = [];
+    const seen = new Set();
+    (route?.cctvs || []).forEach(cctv => {
+        const point = getHighwayCctvInfo(cctv)?.point;
+        if (!point || seen.has(point)) return;
+        seen.add(point);
+        names.push(point);
+    });
+    return names.slice(0, limit);
+}
+
+// 카드/상세에 보여줄 '주요 구간'. 소통 데이터가 있으면 그 노선의 구간을,
+// 없으면 실제 CCTV 지점의 첫·끝 이름을 쓴다.
+function getHighwayRouteSectionEntries(route, limit = 3) {
+    const sections = (highwayTrafficState.data?.sections || [])
+        .filter(section => normalizeHighwayRouteName(section.routeName) === route.routeName);
+    if (sections.length) {
+        return [...sections]
+            .sort((a, b) => (b.grade || 0) - (a.grade || 0))
+            .slice(0, limit)
+            .map(section => ({
+                name: String(section.conzoneName || '').replace(/\s*-\s*/g, '–'),
+                grade: section.grade,
+                speed: section.speed
+            }));
+    }
+    const points = getHighwayRoutePointNames(route);
+    if (points.length >= 2) return [{ name: `${points[0]} – ${points[points.length - 1]}` }];
+    return points.map(name => ({ name }));
+}
+
+function normalizeHighwayQuery(value) {
+    return String(value || '').replace(/\s+/g, '').toLowerCase();
+}
+
+// 노선명 또는 노선 안의 지점명(IC/JC/나들목…)으로 검색한다.
+function searchHighwayRoutes(query, limit = 12) {
+    const needle = normalizeHighwayQuery(query);
+    if (!needle) return [];
+    const results = [];
+    for (const route of getHighwayRouteCatalog()) {
+        const nameHit = normalizeHighwayQuery(route.routeName).includes(needle);
+        const pointHits = [];
+        if (needle.length >= 1) {
+            for (const point of getHighwayRoutePointNames(route)) {
+                if (normalizeHighwayQuery(point).includes(needle)) {
+                    pointHits.push(point);
+                    if (pointHits.length >= 3) break;
+                }
+            }
+        }
+        if (!nameHit && !pointHits.length) continue;
+        results.push({ route, nameHit, pointHits });
+        if (results.length >= limit) break;
+    }
+    return results;
+}
 
 function renderHighwayRouteList() {
     if (!highwayRouteExtraLoaded) {
@@ -11370,19 +11636,19 @@ function renderHighwayRouteList() {
     const list = $('#highway-route-list');
     const meta = $('#highway-traffic-meta');
     if (!list) return;
+    highwayRouteListRenders += 1;
     const index = highwayTrafficState.index;
     const data = highwayTrafficState.data;
 
     if (meta) {
-        if (data) {
+        if (z3CacheData && !hasFreshHighwayZ3Cache()) {
+            meta.textContent = '고속도로 CCTV 재생 토큰 갱신이 지연되어 영상 선택을 일시 중단했습니다.';
+        } else if (data) {
             const observed = formatHighwayObservedTime(data.observed_at);
             const jamCount = data.sections.filter(section => section.grade === 3).length;
             meta.textContent = `한국도로공사 실시간 소통${observed ? ` · ${observed} 기준` : ''} · 정체 ${jamCount}구간${data.stale ? ' · 최신 정보 지연' : ''}`;
         } else {
-            meta.textContent = '고속도로 노선별 실시간 CCTV';
-        }
-        if (z3CacheData && !hasFreshHighwayZ3Cache()) {
-            meta.textContent = '고속도로 CCTV 재생 토큰 갱신이 지연되어 영상 선택을 일시 중단했습니다.';
+            meta.textContent = '노선을 고르면 구간 소통과 CCTV 지점을 한눈에 볼 수 있습니다';
         }
     }
 
@@ -11406,81 +11672,222 @@ function renderHighwayRouteList() {
     renderHighwayRouteFilter(routes);
     bindHighwayRouteFilter();
 
+    const query = String(state.highwayRouteSearch || '').trim();
     const activeFilter = getHighwayRouteFilter();
-    const visibleRoutes = activeFilter === 'all'
+    let visibleRoutes = activeFilter === 'all'
         ? routes
         : routes.filter(route => highwayRouteInitial(route.routeName) === activeFilter);
+
+    let matchedPoints = new Map();
+    if (query) {
+        const hits = searchHighwayRoutes(query, 60);
+        matchedPoints = new Map(hits.map(hit => [hit.route.routeName, hit.pointHits]));
+        visibleRoutes = hits
+            .map(hit => visibleRoutes.find(route => route.routeName === hit.route.routeName))
+            .filter(Boolean);
+    }
+
     if (!visibleRoutes.length) {
-        list.innerHTML = '<div class="highway-route-empty-filter">이 초성에 해당하는 노선이 없습니다.</div>';
+        list.innerHTML = query
+            ? `<div class="highway-route-empty-filter">‘${escapeHtml(query)}’에 맞는 노선이나 지점이 없습니다.</div>`
+            : '<div class="highway-route-empty-filter">이 초성에 해당하는 노선이 없습니다.</div>';
         return;
     }
 
-    list.innerHTML = visibleRoutes.map(route => {
-        const gradeMeta = HIGHWAY_GRADE_META[route.summary?.grade];
-        const pill = gradeMeta
-            ? `<span class="highway-grade-pill tone-${gradeMeta.tone}">${gradeMeta.label}${Number.isFinite(route.summary.avgSpeed) ? ` · ${route.summary.avgSpeed}km/h` : ''}</span>`
-            : '';
-        const mapMode = state.mode === 'map';
-        const actionLabel = mapMode ? '지도보기' : '도로보기';
-        return `
-            <div class="highway-route-item">
-                <span class="highway-route-label">
-                    <span class="highway-route-name">${escapeHtml(route.routeName)}</span>
-                    <span class="highway-route-count" aria-label="CCTV ${route.cctvs.length}대">${route.cctvs.length}</span>
-                </span>
-                ${pill}
-                <button type="button" class="highway-route-view ${mapMode ? 'is-map-mode' : ''}" data-route="${escapeHtml(route.routeName)}" aria-label="${escapeHtml(route.routeName)} ${actionLabel}">${actionLabel}</button>
-            </div>
-        `;
-    }).join('');
+    list.innerHTML = `
+        <div class="highway-route-grid">
+            ${visibleRoutes.map(route => {
+                const gradeMeta = HIGHWAY_GRADE_META[route.summary?.grade];
+                const pill = gradeMeta
+                    ? `<span class="highway-grade-pill tone-${gradeMeta.tone}">${gradeMeta.label}${Number.isFinite(route.summary.avgSpeed) ? ` · ${route.summary.avgSpeed}km/h` : ''}</span>`
+                    : '';
+                const pointCount = getHighwayRoutePointNames(route).length;
+                const sectionNames = (matchedPoints.get(route.routeName) || []).length
+                    ? matchedPoints.get(route.routeName)
+                    : getHighwayRouteSectionEntries(route, 2).map(entry => entry.name);
+                return `
+                    <button type="button" class="highway-route-card" data-hw-route="${escapeHtml(route.routeName)}" aria-label="${escapeHtml(route.routeName)} 노선 상세 보기">
+                        <span class="highway-route-card-head">
+                            <span class="highway-route-card-name">${escapeHtml(route.routeName)}</span>
+                            ${pill}
+                        </span>
+                        <span class="highway-route-card-meta">
+                            <span><b>${route.cctvs.length}</b>대 CCTV</span>
+                            <span class="highway-route-card-dot" aria-hidden="true">·</span>
+                            <span>지점 ${pointCount}곳</span>
+                        </span>
+                        <span class="highway-route-card-sections">${sectionNames.map(name => escapeHtml(name)).join(' · ')}</span>
+                        <span class="highway-route-card-cta">노선 보기<span aria-hidden="true">→</span></span>
+                    </button>`;
+            }).join('')}
+        </div>`;
 }
 
-async function openHighwayPanel() {
-    const layer = $('#highway-layer');
-    if (!layer) return;
-    // 무선망이 느리거나 재생 토큰 캐시가 아직 없을 때 예전에는 조용히
-    // return해서 메뉴를 눌러도 아무 일이 없었다. 캐시를 먼저 당겨오고
-    // 패널은 바로 연다(노선 목록은 캐시 없이도 렌더링된다).
-    if (!hasFreshHighwayZ3Cache()) {
-        try { await loadZ3Cache(); } catch (_) {}
+function renderHighwayRouteDetail(routeName) {
+    const detail = $('#highway-route-detail');
+    if (!detail) return;
+    const route = getHighwayRouteItem(routeName) || getHighwayRouteCatalog().find(item => item.routeName === routeName);
+    if (!route) return;
+
+    const { summary, gradeMeta, trafficText } = buildHighwayRouteSummary(routeName, route.cctvs);
+    const sections = (highwayTrafficState.data?.sections || [])
+        .filter(section => normalizeHighwayRouteName(section.routeName) === routeName)
+        .sort((a, b) => (a.conzoneName || '').localeCompare(b.conzoneName || ''));
+    const points = getHighwayRoutePointNames(route, 60);
+    const playableCount = route.cctvs.filter(isPlayableHighwayCandidate).length;
+
+    detail.innerHTML = `
+        <div class="highway-detail-head">
+            <button type="button" class="highway-detail-back" data-hw-back>
+                <span aria-hidden="true">←</span> 노선 목록
+            </button>
+            <span class="highway-detail-kicker">고속도로 노선</span>
+            <div class="highway-detail-title-row">
+                <h2 class="highway-detail-title">${escapeHtml(routeName)}</h2>
+                ${gradeMeta ? `<span class="highway-grade-pill tone-${gradeMeta.tone}">${escapeHtml(trafficText)}</span>` : ''}
+            </div>
+            <p class="highway-detail-meta">CCTV ${route.cctvs.length}대 · 재생 가능 ${playableCount}대 · 지점 ${points.length}곳</p>
+            <div class="highway-detail-actions">
+                <button type="button" class="highway-detail-action is-primary" data-hw-action="map">지도에서 노선 보기</button>
+                <button type="button" class="highway-detail-action" data-hw-action="split">4분할로 재생</button>
+            </div>
+        </div>
+        <section class="highway-detail-section" aria-label="구간 소통">
+            <h3>구간 소통${sections.length ? ` <span>${sections.length}구간</span>` : ''}</h3>
+            ${sections.length
+                ? `<ul class="highway-detail-rows">
+                    ${sections.map(section => {
+                        const tone = HIGHWAY_GRADE_META[section.grade]?.tone || 'free';
+                        const label = HIGHWAY_GRADE_META[section.grade]?.label || '정보 없음';
+                        return `<li>
+                            <span class="highway-detail-row-name">${escapeHtml(String(section.conzoneName || '').replace(/\s*-\s*/g, '–'))}</span>
+                            <span class="highway-grade-pill tone-${tone}">${label}${Number.isFinite(section.speed) ? ` · ${section.speed}km/h` : ''}</span>
+                        </li>`;
+                    }).join('')}
+                </ul>`
+                : '<p class="highway-detail-empty">구간 소통 정보가 아직 없습니다. 지점 목록에서 바로 영상을 볼 수 있습니다.</p>'}
+        </section>
+        <section class="highway-detail-section" aria-label="노선 지점">
+            <h3>노선 지점 <span>${points.length}곳</span></h3>
+            <div class="highway-detail-points" id="highway-detail-points">
+                ${points.map(point => `<button type="button" class="highway-point-chip" data-hw-point="${escapeHtml(point)}">${escapeHtml(point)}</button>`).join('')}
+            </div>
+        </section>
+    `;
+
+    detail.hidden = false;
+    const listEl = $('#highway-route-list');
+    if (listEl) listEl.hidden = true;
+
+    detail.querySelector('[data-hw-back]')?.addEventListener('click', () => closeHighwayRouteDetail());
+    detail.querySelectorAll('[data-hw-action]').forEach(button => {
+        button.addEventListener('click', () => {
+            const action = button.dataset.hwAction;
+            if (action === 'map') {
+                showHighwayRouteOnMap(routeName);
+            } else {
+                showHighwayRouteCctvs(routeName, button, 'video');
+            }
+        });
+    });
+    detail.querySelectorAll('[data-hw-point]').forEach(button => {
+        button.addEventListener('click', () => {
+            const point = button.dataset.hwPoint;
+            const cctv = route.cctvs.find(item => getHighwayCctvInfo(item)?.point === point && isPlayableHighwayCandidate(item))
+                || route.cctvs.find(item => getHighwayCctvInfo(item)?.point === point);
+            if (cctv) openVideoLayer(cctv);
+        });
+    });
+
+    const pageEl = detail.closest('.page');
+    if (pageEl) pageEl.scrollTop = 0;
+}
+
+function openHighwayRouteDetail(routeName) {
+    if (!routeName) return;
+    state.highwayDetailRoute = routeName;
+    renderHighwayRouteDetail(routeName);
+    syncUrlState();
+}
+
+function closeHighwayRouteDetail(options = {}) {
+    const detail = $('#highway-route-detail');
+    if (!detail || detail.hidden) {
+        state.highwayDetailRoute = null;
+        return;
     }
+    state.highwayDetailRoute = null;
+    detail.hidden = true;
+    detail.innerHTML = '';
+    const listEl = $('#highway-route-list');
+    if (listEl) listEl.hidden = false;
+    if (!options.silent) syncUrlState();
+}
+
+function enterHighwayPage() {
     $('#search-results')?.classList.remove('active');
     if ($('#weather-layer')?.classList.contains('active')) closeWeather({ restoreDomesticMap: false });
-    layer.classList.add('active');
-    $('#highway-btn')?.classList.add('active');
-    $('#dim-overlay')?.classList.add('active');
-    setActiveModeTab('highway');
-    document.body.classList.add('panel-overlay-open');
     renderHighwayRouteList();
+    if (state.highwayInitialRoute) {
+        const initialRoute = state.highwayInitialRoute;
+        state.highwayInitialRoute = null;
+        loadHighwayRouteExtra().then(() => openHighwayRouteDetail(initialRoute));
+    }
     Promise.all([loadHighwayTraffic(), loadZ3Cache()]).then(() => {
-        if (layer.classList.contains('active')) renderHighwayRouteList();
+        if (state.mode !== 'highway') return;
+        renderHighwayRouteList();
+        if (state.highwayDetailRoute) renderHighwayRouteDetail(state.highwayDetailRoute);
         refreshHighwayTrafficBadges();
     }).catch(() => {});
 }
 
+async function openHighwayPanel() {
+    // 예전 팝업 진입 함수 이름은 유지하고, 이제는 페이지로 이동한다.
+    if (state.mode === 'highway') {
+        enterHighwayPage();
+        return;
+    }
+    switchMode('highway');
+}
+
 function closeHighwayPanel() {
-    const layer = $('#highway-layer');
-    if (!layer || !layer.classList.contains('active')) return;
-    layer.classList.remove('active');
-    $('#highway-btn')?.classList.remove('active');
-    $('#dim-overlay')?.classList.remove('active');
-    document.body.classList.remove('panel-overlay-open');
-    syncModeTabToView();
+    if (state.mode !== 'highway') return;
+    closeHighwayRouteDetail({ silent: true });
+    switchMode('video');
 }
 
 function toggleHighwayPanel() {
-    if ($('#highway-layer')?.classList.contains('active')) closeHighwayPanel();
+    if (state.mode === 'highway') closeHighwayPanel();
     else openHighwayPanel();
 }
+
 function initHighwayTrafficUi() {
-    $('#highway-btn')?.addEventListener('click', toggleHighwayPanel);
-    $('#highway-close')?.addEventListener('click', closeHighwayPanel);
     $('#highway-route-list')?.addEventListener('click', event => {
-        const routeButton = event.target.closest('.highway-route-view');
-        if (routeButton?.dataset.route) showHighwayRouteCctvs(routeButton.dataset.route, routeButton);
+        const card = event.target.closest('[data-hw-route]');
+        if (card?.dataset.hwRoute) openHighwayRouteDetail(card.dataset.hwRoute);
     });
-    $('#highway-layer')?.addEventListener('click', event => {
-        if (event.target.id === 'highway-layer') closeHighwayPanel();
+
+    const searchInput = $('#highway-route-search');
+    if (searchInput) {
+        searchInput.addEventListener('input', debounce(() => {
+            state.highwayRouteSearch = searchInput.value || '';
+            closeHighwayRouteDetail({ silent: true });
+            renderHighwayRouteList();
+        }, 180));
+        searchInput.addEventListener('keydown', event => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            const results = searchHighwayRoutes(searchInput.value, 1);
+            if (results.length) openHighwayRouteDetail(results[0].route.routeName);
+        });
+    }
+    $('#highway-route-search-clear')?.addEventListener('click', () => {
+        if (searchInput) {
+            searchInput.value = '';
+            searchInput.focus();
+        }
+        state.highwayRouteSearch = '';
+        renderHighwayRouteList();
     });
 }
 

@@ -158,22 +158,24 @@ def test_world_tour_http_hls_is_proxied_for_https_pages():
     assert all(item.get("playbackStatus") == "verified" and not item.get("sourceOnly") for item in ongjin)
 
 
-def test_world_tour_header_switch_is_next_to_close_button():
+def test_world_tour_view_switch_lives_in_the_world_page():
+    # 세계 보기는 날씨 팝업에서 빠져 #world-view 페이지가 됐다. 보기 전환(목록·지도·영상)은
+    # 페이지 상단 도구줄의 .wp-modes 에 있고, 날씨 팝업 헤더에는 두지 않는다.
     index_html = (ROOT / "index.html").read_text(encoding="utf-8")
     app_js = read_world_tour_frontend()
     style_css = (ROOT / "css/style.css").read_text(encoding="utf-8")
 
-    assert '<div id="world-tour-header-switch" class="world-tour-header-switch"' in index_html
-    assert index_html.index('id="world-tour-header-switch"') < index_html.index('id="weather-close"')
-    assert "$('#world-tour-header-switch')?.addEventListener('click'" in app_js
-    assert "function updateWorldTourHeaderSwitch(selected = null)" in app_js
+    assert 'id="world-view"' in index_html
+    assert 'id="world-list"' in index_html
+    assert 'id="world-tour-header-switch"' not in index_html
+    assert 'id="highway-layer"' not in index_html
+    assert 'id="highway-view"' in index_html
     assert "function switchWorldTourViewMode(viewMode)" in app_js
+    assert "data-world-view=\"${mode.key}\"" in app_js
+    assert "function renderWorldPageModes()" in app_js
     assert "updateWorldTourHeaderSwitch(selected);" in app_js
-    assert "updateWorldTourHeaderSwitch(null);" in app_js
-    assert ".world-tour-header-switch" in style_css
-    assert ".world-tour-header-switch .world-tour-mode-switch" in style_css
-    assert "--world-tour-action-height: 38px;" in style_css
-    assert "background: #31c690;" in style_css
+    assert ".wp-modes" in style_css
+    assert ".wp-mode.is-on" in style_css
 
 
 def test_world_tour_large_lists_are_render_bounded():

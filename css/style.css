@@ -6258,3 +6258,879 @@ body.map-moving *::after {
   box-sizing: border-box;
 }
 :where(.lds-chip, .lds-badge, .chip, .badge) { font-variant-numeric: tabular-nums; }
+
+/* ==========================================================================
+   풀페이지 뷰 (고속도로 · 세계)
+   네 탭 모두 <main> 안의 같은 .view 페이지다. 팝업이 아니라 페이지이므로
+   상단 제목 → 도구(필터·검색·보기 전환) → 내용 순서로 읽힌다.
+   LDS: 박스 중첩 대신 구분선과 여백, 선택은 배경색 반전, 배지·칩 텍스트 정중앙.
+   ========================================================================== */
+.page {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: max(24px, env(safe-area-inset-top)) 18px calc(var(--bottom-bar-space) + 20px);
+}
+
+.page-head {
+    max-width: 1120px;
+    margin: 0 auto 16px;
+}
+
+.page-eyebrow {
+    display: block;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+.page-title {
+    margin-top: 8px;
+    font-size: clamp(26px, 3.4vw, 38px);
+    font-weight: 900;
+    letter-spacing: -0.05em;
+    line-height: 1.04;
+}
+
+.page-meta {
+    margin-top: 8px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+.page-tools {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 1120px;
+    margin: 0 auto 6px;
+}
+
+.page-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.55);
+    color: var(--text-secondary);
+}
+
+.page-search svg { flex: 0 0 auto; opacity: 0.7; }
+
+.page-search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+}
+
+.page-search input::placeholder { color: rgba(148, 163, 184, 0.72); }
+.page-search input::-webkit-search-cancel-button { display: none; }
+
+.page-search button {
+    flex: 0 0 auto;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.16);
+    color: var(--text-secondary);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.page-search:has(input:not(:placeholder-shown)) button { display: inline-flex; }
+
+/* --- 고속도로 페이지 --------------------------------------------------- */
+#highway-view .highway-route-filter {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 2px 0 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.highway-traffic-meta { font-size: 12px; color: var(--text-secondary); }
+
+.highway-route-list { max-width: 1120px; margin: 0 auto; }
+.highway-route-list[hidden] { display: none; }
+
+.highway-route-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(258px, 1fr));
+    column-gap: 30px;
+    border-top: 1px solid var(--border-color);
+}
+
+.highway-route-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    padding: 18px 4px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--transition);
+}
+
+.highway-route-card:hover,
+.highway-route-card:focus-visible {
+    background: rgba(148, 163, 184, 0.07);
+    outline: none;
+}
+
+.highway-route-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+}
+
+.highway-route-card-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 18px;
+    font-weight: 850;
+    letter-spacing: -0.03em;
+}
+
+.highway-route-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.highway-route-card-meta b { color: var(--text-primary); font-weight: 800; }
+.highway-route-card-dot { opacity: 0.5; }
+
+.highway-route-card-sections {
+    min-height: 17px;
+    font-size: 12px;
+    color: rgba(148, 163, 184, 0.92);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.highway-route-card-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 2px;
+    color: #86efac;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+@media (max-width: 560px) {
+    .highway-route-grid { grid-template-columns: 1fr; column-gap: 0; }
+    .highway-route-card { padding: 15px 2px 14px; }
+    .highway-route-card-name { font-size: 16.5px; }
+}
+
+.highway-route-detail { max-width: 1120px; margin: 0 auto; }
+.highway-route-detail[hidden] { display: none; }
+
+.highway-detail-head { padding-top: 4px; }
+
+.highway-detail-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    margin-bottom: 14px;
+    padding: 0 12px 0 10px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+.highway-detail-back:hover { color: var(--text-primary); border-color: rgba(148, 163, 184, 0.45); }
+
+.highway-detail-kicker {
+    display: block;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+.highway-detail-title-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.highway-detail-title {
+    font-size: clamp(28px, 4vw, 44px);
+    font-weight: 900;
+    letter-spacing: -0.055em;
+    line-height: 1;
+}
+
+.highway-detail-meta {
+    margin-top: 10px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.highway-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+}
+
+.highway-detail-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 20px;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+    transition: background var(--transition), border-color var(--transition);
+}
+
+.highway-detail-action:hover { border-color: rgba(134, 239, 172, 0.6); }
+.highway-detail-action.is-primary {
+    border-color: transparent;
+    background: var(--accent);
+    color: #04240f;
+}
+
+.highway-detail-section {
+    margin-top: 30px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border-color);
+}
+
+.highway-detail-section h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+}
+
+.highway-detail-section h3 span {
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.highway-detail-rows { list-style: none; margin-top: 6px; }
+
+.highway-detail-rows li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+    font-size: 13.5px;
+}
+
+.highway-detail-rows li:last-child { border-bottom: 0; }
+
+.highway-detail-row-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 650;
+}
+
+.highway-detail-empty {
+    margin-top: 10px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.highway-detail-points {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 12px;
+}
+
+.highway-point-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 34px;
+    padding: 0 13px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.highway-point-chip:hover { border-color: var(--accent); color: #dcfce7; }
+
+/* --- 세계 페이지 ------------------------------------------------------- */
+/* 노선 상세를 열면 초성 칩은 잠시 숨긴다(검색은 그대로 두어 바로 다른 노선으로 이동). */
+#highway-view:has(#highway-route-detail:not([hidden])) .highway-route-filter { display: none; }
+
+#world-view .page { padding-left: 16px; padding-right: 16px; }
+
+.wp-loading,
+.wp-empty {
+    padding: 44px 8px;
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.wp-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    max-width: 1240px;
+    margin: 0 auto;
+}
+
+.wp-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.wp-chips {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    padding: 2px 0 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.wp-chips::-webkit-scrollbar { display: none; }
+
+.wp-chip {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 0 14px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 750;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+
+.wp-chip:hover { color: var(--text-primary); border-color: rgba(148, 163, 184, 0.45); }
+
+.wp-chip.is-on {
+    border-color: transparent;
+    background: var(--accent);
+    color: #04240f;
+}
+
+.wp-chip-count {
+    font-size: 11px;
+    font-weight: 800;
+    opacity: 0.6;
+    font-variant-numeric: tabular-nums;
+}
+
+.wp-chip.is-on .wp-chip-count { opacity: 0.72; }
+
+.wp-chip-star {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    color: #fbbf24;
+}
+
+.wp-chip-star svg { width: 14px; height: 14px; }
+.wp-chip.is-on .wp-chip-star { color: #04240f; }
+
+.wp-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.wp-country {
+    flex: 1 1 170px;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 38px;
+    padding: 0 34px 0 14px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 999px;
+    background-color: rgba(15, 23, 42, 0.6);
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 13px center;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+.wp-modes {
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.5);
+}
+
+.wp-mode {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+    transition: background var(--transition), color var(--transition);
+}
+
+.wp-mode.is-on { background: var(--accent); color: #04240f; }
+
+.wp-count-line {
+    margin: 2px 0 12px;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.wp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+    gap: 14px;
+}
+
+@media (max-width: 560px) {
+    .wp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+
+.wp-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 16px;
+    background: rgba(15, 23, 42, 0.55);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.wp-card:hover,
+.wp-card:focus-visible {
+    border-color: rgba(134, 239, 172, 0.5);
+    background: rgba(15, 23, 42, 0.78);
+    outline: none;
+}
+
+.wp-card.is-active { border-color: var(--accent); }
+
+.wp-card-media {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: #020617;
+}
+
+.wp-card-thumb {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.wp-card-fallback {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+        radial-gradient(circle at 30% 20%, rgba(34, 197, 94, 0.28), transparent 60%),
+        linear-gradient(135deg, #0b2b2e, #0b1b39);
+    color: #bbf7d0;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    line-height: 1;
+}
+
+.wp-card-live {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 6px;
+    background: rgba(2, 6, 23, 0.8);
+    color: #86efac;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    line-height: 1;
+}
+
+.wp-card-live::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    margin-right: 4px;
+    border-radius: 999px;
+    background: #22c55e;
+    animation: wp-pulse 1.8s ease-in-out infinite;
+}
+
+.wp-card.is-external .wp-card-live { color: #fca5a5; }
+.wp-card.is-external .wp-card-live::before { background: #ef4444; animation: none; }
+
+@keyframes wp-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+.wp-card-fav {
+    position: absolute;
+    right: 6px;
+    top: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(2, 6, 23, 0.62);
+    color: #cbd5e1;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.wp-card-fav svg { width: 16px; height: 16px; }
+.wp-card-fav:hover { color: #fde68a; }
+.wp-card-fav.is-on { color: #fbbf24; }
+
+.wp-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding: 11px 12px 12px;
+}
+
+.wp-card-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+}
+
+.wp-card-loc {
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.wp-card-flag { margin-right: 4px; }
+
+.wp-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 3px;
+}
+
+.wp-card-region {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
+    padding: 0 8px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 999px;
+    color: #cbd5e1;
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.wp-card-clock {
+    color: #86efac;
+    font-size: 11px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.wp-more {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 46px;
+    margin-top: 16px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 14px;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.wp-more:hover { border-color: var(--accent); }
+
+/* 지도·영상 보기: 스테이지 + 옆 목록(데스크톱 2단, 모바일 1단) */
+.wp-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    gap: 20px;
+    align-items: start;
+}
+
+@media (max-width: 980px) {
+    .wp-body { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+
+.wp-stage {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 18px;
+    background: #020617;
+}
+
+.wp-stage-video .world-tour-hero { padding: 0; }
+
+.wp-stage-video .world-tour-video {
+    min-height: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.wp-stage-video .world-tour-video iframe { height: 100%; }
+
+.wp-stage-map { height: clamp(320px, 58vh, 640px); }
+
+.wp-map {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+}
+
+.wp-side {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.wp-selected {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 16px 16px 15px;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 16px;
+    background: rgba(15, 23, 42, 0.6);
+}
+
+.wp-selected-kicker {
+    color: #86efac;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.wp-selected-title-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.wp-selected-title {
+    min-width: 0;
+    font-size: clamp(20px, 2.4vw, 26px);
+    font-weight: 900;
+    letter-spacing: -0.04em;
+    line-height: 1.15;
+}
+
+.wp-selected-fav {
+    position: static;
+    flex: 0 0 auto;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: transparent;
+}
+
+.wp-selected-sub {
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    line-height: 1.55;
+}
+
+.wp-selected-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    color: #cbd5e1;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.wp-selected-clock {
+    color: #86efac;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.wp-selected-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.wp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 34px;
+    padding: 0 14px;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 800;
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.wp-btn:hover { border-color: rgba(134, 239, 172, 0.6); }
+.wp-btn-ghost { color: var(--text-secondary); }
+
+.wp-selected-note {
+    align-self: center;
+    color: #fca5a5;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.wp-side-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (max-width: 560px) {
+    .wp-side-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
