@@ -1029,6 +1029,7 @@ function cctvUrlShardKey(lat, lng) {
 }
 
 const _urlShardCache = new Map();
+const _urlShardLoaded = new Set();   // 성공적으로 받은 셀 — 그 셀에 없는 카메라는 전체 목록에도 주소가 없다
 let _urlShardsUnavailable = false;
 let _urlShardNotFoundCount = 0;
 const URL_SHARD_NOT_FOUND_LIMIT = 3;
@@ -1052,6 +1053,7 @@ function loadUrlShard(key) {
                     if (row[2]) cctv.directUrl = row[2];
                     applied += 1;
                 });
+                _urlShardLoaded.add(key);
                 return applied;
             } catch (error) {
                 lastError = error;
@@ -1119,7 +1121,11 @@ async function ensureUrlsFor(cctvs) {
         await Promise.all([...keys].map(key => loadUrlShard(key)));
     }
 
-    const still = pending.filter(cctv => !cctvHasUrl(cctv));
+    // 셀을 받았는데도 주소가 없는 카메라는 전체 목록(cctv_core.json, 약 8MB)에도 주소가 없다(2026-12-09 확인:
+    // 서울 469_1587 셀 미포함 31대 모두 core에서도 url 없음). 그런 카메라 때문에 첫 화면에서 8MB를 받지 않는다.
+    const still = pending.filter(cctv => !cctvHasUrl(cctv) && !(
+        Number.isFinite(cctv.lat) && Number.isFinite(cctv.lng) && _urlShardLoaded.has(cctvUrlShardKey(cctv.lat, cctv.lng))
+    ));
     if (still.length && !state.urlIndexComplete) {
         console.warn(`[CCTV] ${still.length} camera(s) still without a URL; loading the full catalogue.`);
         await loadCoreUrlsFallback();
