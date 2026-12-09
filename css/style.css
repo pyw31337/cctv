@@ -4665,8 +4665,8 @@ body.world-tour-active #pwa-install-prompt {
     display: none;
     position: fixed;
     /* Fixed to viewport, not panel */
-    bottom: 72px;
-    /* Above header (header-inner padding + content ~60px + gap) */
+    bottom: calc(var(--bottom-bar-space) + 8px + env(safe-area-inset-bottom, 0px));
+    /* 하단 검색바·4탭 위 */
     right: 16px;
     width: 48px;
     height: 48px;
@@ -5353,8 +5353,8 @@ body.map-moving *::after {
 /* 3. Precipitation Restore Banner */
 .precip-restore-banner {
     position: fixed;
-    /* The header bar sits at the bottom; keep its buttons clickable. */
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);
+    /* The bottom bar sits at the bottom; keep its buttons clickable. */
+    bottom: calc(var(--bottom-bar-space) + 8px + env(safe-area-inset-bottom, 0px));
     left: 50%;
     transform: translateX(-50%) translateY(100px);
     background: rgba(15, 23, 42, 0.92);
@@ -5858,8 +5858,8 @@ body.map-moving *::after {
     position: absolute;
     left: 12px;
     right: 12px;
-    /* 하단 검색/메뉴 바(#header, z-index 1002) 위에 올린다. */
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 62px);
+    /* 하단 검색바·4탭 바로 위에 올린다. */
+    bottom: calc(var(--bottom-bar-space) + 4px + env(safe-area-inset-bottom, 0px));
     z-index: 103;
     display: flex;
     align-items: center;
