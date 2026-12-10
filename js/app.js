@@ -1742,7 +1742,7 @@ function renderSavedPage() {
     if (meta) {
         meta.textContent = total > 0
             ? `즐겨찾기 ${total}개 · 최근 검색 ${history.length}개`
-            : '별표를 누른 장소·CCTV·세계 라이브와 최근 검색을 모아 둡니다';
+            : '';
     }
 }
 
@@ -12245,11 +12245,22 @@ function renderHighwayRouteList() {
 
     if (meta) {
         if (data) {
-            const observed = formatHighwayObservedTime(data.observed_at);
             const jamCount = data.sections.filter(section => section.grade === 3).length;
-            meta.textContent = `한국도로공사 실시간 소통${observed ? ` · ${observed} 기준` : ''} · 정체 ${jamCount}구간${data.stale ? ' · 최신 정보 지연' : ''}`;
+            meta.textContent = `정체 ${jamCount}구간${data.stale ? ' · 최신 정보 지연' : ''}`;
         } else {
-            meta.textContent = '노선을 고르면 구간 소통과 CCTV 지점을 한눈에 볼 수 있습니다';
+            meta.textContent = '';
+        }
+    }
+    // 출처·기준 시각은 (i) 마크 툴팁으로 이동한다(화면에는 정체 구간 수만 둔다).
+    var hwTip = document.getElementById('highwayInfoTip');
+    if (hwTip) {
+        if (data) {
+            var observed = formatHighwayObservedTime(data.observed_at);
+            hwTip.textContent = '한국도로공사 실시간 소통' +
+                (observed ? ' · ' + observed + ' 기준' : '') +
+                (data.stale ? ' · 최신 정보가 지연되고 있습니다.' : '');
+        } else {
+            hwTip.textContent = '고속도로 소통 정보를 불러오는 중입니다.';
         }
     }
 
