@@ -17,7 +17,8 @@
 
 대안 1) IC·JC 이름 매칭 — **기각**. 노선 소통구간의 IC/JC 이름이 들어간 도시 카메라 335대를 재 보니,
 태그 카메라 500m 이내는 52대뿐이고 283대는 0.5~2km 이상 떨어진 시내 도로·시설이었다(교차로명이 IC 이름을 딴 경우).
-대안 2) OSM 고속도로 형상 — 2026-12-08 현재 overpass-api.de가 상시 과부하(502), kumi 미러 DB 오류, ru/jp 미러 무응답.
-  살아나면 `way[highway=motorway][name~"고속도로"]` 형상을 받아 노선별 폴리라인을 만들고,
-  위 2번 규칙만 적용하면 도심 구간까지 같은 기준으로 붙는다.
-대안 3) OSM API 0.6 `map?bbox=` 소형 박스 반복 — 서버가 받아 주면 도심 구간만 부분 수집 가능.
+대안 2) OSM 고속도로 형상 — **채택(2026-12-10)**. Overpass는 여전히 막혀 있지만
+  Geofabrik 대한민국 PBF를 받아 pyosmium으로 `network=KR:expressway` 관계를 직접 뽑으면 된다.
+  카드 썸네일은 이제 실제 선형(`data/highway_polylines.json`)을 쓰고, 위 2번 규칙(도시 CCTV 편입)은 그대로 둔다.
+  자세한 방법은 [HIGHWAY_POLYLINES.md](HIGHWAY_POLYLINES.md).
+대안 3) OSM API 0.6 `map?bbox=` 소형 박스 반복 — 채택하지 않음(PBF 한 번으로 충분).

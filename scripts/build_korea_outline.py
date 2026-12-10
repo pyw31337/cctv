@@ -89,13 +89,19 @@ def main() -> None:
 
     data = load_geojson(args.src)
     rings = []
+    province_rings: list[tuple[str, list]] = []
     for feature in data.get("features", []):
+        name = str((feature.get("properties") or {}).get("name") or "")
         for ring in iter_rings(feature):
             if len(ring) >= 4 and ring_area(ring) >= MIN_RING_AREA:
                 coords = [(float(lng), float(lat)) for lng, lat in ring]
                 if coords[0] != coords[-1]:
                     coords.append(coords[0])
-                rings.append(simplify(coords, SIMPLIFY_TOL))
+                simplified = simplify(coords, SIMPLIFY_TOL)
+                rings.append(simplified)
+                # 확대 카드(짧은 노선)에서 배경으로 깔 시·도 경계 — 같은 윤곽을 시·도별로 나눠 둔다.
+                if name:
+                    province_rings.append((name, simplified))
 
     lngs = [lng for ring in rings for lng, _ in ring]
     lats = [lat for ring in rings for _, lat in ring]
@@ -111,14 +117,25 @@ def main() -> None:
         return ((lng - lng_center) * cos_lat * kx + VIEW_WIDTH / 2,
                 (lat_max - lat) * kx)
 
-    parts = []
-    for ring in rings:
+    def ring_path(ring) -> str:
         coords = [project(lng, lat) for lng, lat in ring]
         if len(coords) < 3:
-            continue
+            return ""
         head = f"M{coords[0][0]:.1f} {coords[0][1]:.1f}"
         body = "".join(f"L{x:.1f} {y:.1f}" for x, y in coords[1:-1])
-        parts.append(f"{head}{body}Z")
+        return f"{head}{body}Z"
+
+    parts = []
+    for ring in rings:
+        path = ring_path(ring)
+        if path:
+            parts.append(path)
+
+    provinces = {}
+    for name, ring in province_rings:
+        path = ring_path(ring)
+        if path:
+            provinces[name] = provinces.get(name, "") + path
 
     payload = {
         "_note": "대한민국 시·도 경계(통계청 2013 간이본) 합성 실루엣. scripts/build_korea_outline.py 생성 — 손으로 고치지 않는다.",
@@ -135,10 +152,12 @@ def main() -> None:
                    "latMin": round(lat_min, 4), "latMax": round(lat_max, 4)},
         "points": sum(len(ring) for ring in rings),
         "path": "".join(parts),
+        "provinces": [{"name": name, "path": path} for name, path in provinces.items()],
     }
     OUT.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"rings={len(rings)} points={payload['points']} viewBox={payload['viewBox']} bytes={OUT.stat().st_size}")
-    print(f"path 길이 {len(payload['path'])}")
+    print(f"path 길이 {len(payload['path'])} · 시·도 {len(payload['provinces'])}개 "
+          f"({sum(len(p['path']) for p in payload['provinces'])}자)")
 
 
 if __name__ == "__main__":

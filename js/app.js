@@ -11952,9 +11952,11 @@ function searchHighwayRoutes(query, limit = 12) {
     return results;
 }
 
-// === 고속도로 노선 썸네일 (전국 윤곽 + 실제 CCTV 좌표 궤적) ===
+// === 고속도로 노선 썸네일 (전국 윤곽 + OSM 실제 노선 선형) ===
 // 윤곽·투영 상수는 scripts/build_korea_outline.py가 만든 data/korea_outline.json을 그대로 쓴다.
-// 노선선은 data/cctv_core.json의 카메라 실좌표에서 계산하고, 보이지 않는 곳의 추정 좌표는 쓰지 않는다.
+// 노선 선은 scripts/build_highway_polylines.py가 OSM 노선 관계에서 뽑은 실측 선형(data/highway_polylines.json)을 쓴다.
+// 카메라가 1~2대뿐인 노선도 실제 도로 전체가 그려지고, 전국 축척에서 너무 작아지는 노선은
+// 권역으로 확대해 그리고 모서리 미니맵에 전국 위치를 함께 보여준다.
 let koreaOutline = null;
 let koreaOutlineRequest = null;
 
@@ -11992,17 +11994,50 @@ function ensureKoreaOutlineDefs(outline) {
     document.body.appendChild(holder);
 }
 
-function projectKoreaLatLng(lat, lng) {
+function projectKoreaLatLngPrecise(lat, lng) {
     const projection = koreaOutline?.projection;
     if (!projection) return null;
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
     const x = (lng - projection.lngCenter) * projection.cosLat * projection.k + projection.width / 2;
     const y = (projection.latMax - lat) * projection.k;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-    return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+    return [x, y];
 }
 
-// 노선 궤적 path와 두 끝점(시작·끝)을 viewBox 좌표로 만든다.
+function projectKoreaLatLng(lat, lng) {
+    const point = projectKoreaLatLngPrecise(lat, lng);
+    if (!point) return null;
+    return [Math.round(point[0] * 10) / 10, Math.round(point[1] * 10) / 10];
+}
+
+// --- 노선 실측 선형 로드 -----------------------------------------------------
+const HIGHWAY_POLYLINES_URL = 'data/highway_polylines.json';
+const HW_THUMB_ZOOM_SPAN = 16;   // viewBox 단위(1≈7km) — 노선 폭이 이보다 짧으면 권역 확대
+const HW_THUMB_MIN_SPAN = 3.2;   // 확대해도 이보다 좁게 당기지 않는다(약 22km — 도시 하나가 화면에 남도록)
+const HW_THUMB_ASPECT = 56 / 59; // 카드 썸네일 가로/세로 비
+const HW_THUMB_WIDTH_PX = 56;    // 카드 썸네일 가로(px) — 선 굵기를 화면 픽셀로 맞출 때 쓴다
+const HW_THUMB_INSET_RATIO = 0.3; // 확대 카드 전국 미니맵 폭 비율
+let highwayPolylines = null;
+let highwayPolylinesRequest = null;
+
+function loadHighwayPolylines() {
+    if (highwayPolylines) return Promise.resolve(highwayPolylines);
+    if (highwayPolylinesRequest) return highwayPolylinesRequest;
+    highwayPolylinesRequest = fetch(HIGHWAY_POLYLINES_URL, { cache: 'no-cache' })
+        .then(response => (response.ok ? response.json() : null))
+        .then(data => {
+            highwayPolylines = data?.routes ? data : { routes: {} };
+            if (Object.keys(highwayPolylines.routes).length) renderHighwayRouteList();
+            return highwayPolylines;
+        })
+        .catch(() => {
+            highwayPolylines = { routes: {} };
+            return highwayPolylines;
+        });
+    return highwayPolylinesRequest;
+}
+
+// --- CCTV 궤적(선형 데이터가 없을 때의 대체) ---------------------------------
 const highwayRouteTraceCache = new Map();
 
 function getHighwayRouteTrace(route) {
@@ -12029,24 +12064,159 @@ function getHighwayRouteTrace(route) {
     return traces;
 }
 
+// --- 노선 선형 → 카드 뷰박스 좌표 ---------------------------------------------
+// {name, d(전국 좌표 path), bbox, lines: [{d, start, end}], minSpan}
+const highwayThumbGeometryCache = new Map();
+
+function roundThumbCoord(value) {
+    return Math.round(value * 100) / 100;
+}
+
+function buildHighwayThumbGeometry(routeName) {
+    if (highwayThumbGeometryCache.has(routeName)) return highwayThumbGeometryCache.get(routeName);
+    const data = highwayPolylines?.routes?.[routeName];
+    const lines = [];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const line of data?.lines || []) {
+        const points = [];
+        for (const pair of line) {
+            if (!Array.isArray(pair) || pair.length < 2) continue;
+            const point = projectKoreaLatLngPrecise(pair[0] / 10000, pair[1] / 10000);
+            if (point) points.push([roundThumbCoord(point[0]), roundThumbCoord(point[1])]);
+        }
+        if (points.length < 2) continue;
+        for (const [x, y] of points) {
+            if (x < minX) minX = x;
+            if (y < minY) minY = y;
+            if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
+        }
+        lines.push({
+            d: `M${points.map(([x, y]) => `${x} ${y}`).join('L')}`,
+            start: points[0],
+            end: points[points.length - 1]
+        });
+    }
+    if (!lines.length) {
+        highwayThumbGeometryCache.set(routeName, null);
+        return null;
+    }
+    const geometry = {
+        d: lines.map(line => line.d).join(''),
+        lines,
+        bbox: [minX, minY, maxX, maxY],
+        span: Math.max(maxX - minX, maxY - minY)
+    };
+    highwayThumbGeometryCache.set(routeName, geometry);
+    return geometry;
+}
+
+// 확대 카드의 뷰박스: 노선 바운딩박스에 여백을 두고 카드 비율(56:59)에 맞춘다.
+function buildHighwayThumbView(bbox) {
+    const [minX, minY, maxX, maxY] = bbox;
+    let width = Math.max((maxX - minX) * 1.34, HW_THUMB_MIN_SPAN);
+    let height = Math.max((maxY - minY) * 1.34, HW_THUMB_MIN_SPAN);
+    if (width / height > HW_THUMB_ASPECT) {
+        height = width / HW_THUMB_ASPECT;
+    } else {
+        width = height * HW_THUMB_ASPECT;
+    }
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    return { x: centerX - width / 2, y: centerY - height / 2, w: width, h: height };
+}
+
+function formatThumbNumber(value) {
+    return String(Math.round(value * 1000) / 1000);
+}
+
+// 선 굵기는 화면 픽셀 기준으로 잡고 viewBox 배율로 나눠 사용자 단위로 바꾼다.
+// (전국 카드와 확대 카드의 선 굵기가 같아 보이게 하고, 렌더러의 vector-effect 지원 여부에 기대지 않는다.)
+function thumbStroke(px, view) {
+    return formatThumbNumber(Math.max(px * (view.w / HW_THUMB_WIDTH_PX), 0.01));
+}
+
+// 확대 카드 오른쪽 위에 얹는 전국 미니맵(현재 보고 있는 권역을 사각형으로 표시).
+function renderHighwayThumbInset(view, outlineViewBox) {
+    const nationalWidth = Number(outlineViewBox[2]) || 100;
+    const nationalHeight = Number(outlineViewBox[3]) || 106.18;
+    const insetWidth = view.w * HW_THUMB_INSET_RATIO;
+    const insetHeight = insetWidth * (nationalHeight / nationalWidth);
+    const pad = view.w * 0.035;
+    const x = view.x + view.w - insetWidth - pad;
+    const y = view.y + pad;
+    // 미니맵은 축소돼 있어 같은 픽셀 굵기를 쓰려면 inset 배율로 한 번 더 나눈다.
+    const insetScale = nationalWidth / (insetWidth * (HW_THUMB_WIDTH_PX / view.w));
+    const spark = px => formatThumbNumber(Math.max(px * insetScale, 0.2));
+    return `
+        <svg class="hw-thumb-inset" x="${formatThumbNumber(x)}" y="${formatThumbNumber(y)}"
+             width="${formatThumbNumber(insetWidth)}" height="${formatThumbNumber(insetHeight)}"
+             viewBox="${outlineViewBox.join(' ')}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+            <rect class="hw-thumb-inset-plate" x="${formatThumbNumber(Number(outlineViewBox[0]) || 0)}"
+                  y="${formatThumbNumber(Number(outlineViewBox[1]) || 0)}"
+                  width="${formatThumbNumber(nationalWidth)}" height="${formatThumbNumber(nationalHeight)}" rx="5"
+                  stroke-width="${spark(0.5)}"/>
+            <use href="#korea-outline-path" class="hw-thumb-inset-land" stroke-width="${spark(0.3)}"/>
+            <rect class="hw-thumb-inset-window" x="${formatThumbNumber(view.x)}" y="${formatThumbNumber(view.y)}"
+                  width="${formatThumbNumber(view.w)}" height="${formatThumbNumber(view.h)}" stroke-width="${spark(0.7)}"/>
+        </svg>`;
+}
+
+function renderHighwayThumbProvinces(outline, view) {
+    const provinces = outline?.provinces;
+    if (!Array.isArray(provinces) || !provinces.length) return '';
+    const width = thumbStroke(0.5, view);
+    return `<g class="hw-thumb-provinces">${provinces
+        .map(province => `<path d="${province.path}" stroke-width="${width}"/>`)
+        .join('')}</g>`;
+}
+
 function renderHighwayRouteThumb(route) {
     if (!koreaOutline) return '';
-    const viewBox = koreaOutline.viewBox?.length === 4
-        ? koreaOutline.viewBox.join(' ')
-        : '0 0 100 106.18';
-    const trace = getHighwayRouteTrace(route);
-    if (!trace.d && !trace.start) return '';
-    const dot = point => (point
-        ? `<circle class="hw-thumb-node" cx="${point[0]}" cy="${point[1]}" r="2.1"/>`
-        : '');
-    const line = trace.single
-        ? `<circle class="hw-thumb-node" cx="${trace.start[0]}" cy="${trace.start[1]}" r="2.8"/>`
-        : `<path class="hw-thumb-route-halo" d="${trace.d}"/><path class="hw-thumb-route" d="${trace.d}"/>${dot(trace.start)}${dot(trace.end)}`;
+    if (!highwayPolylines) loadHighwayPolylines();
+    const outlineViewBox = koreaOutline.viewBox?.length === 4
+        ? koreaOutline.viewBox
+        : [0, 0, 100, 106.18];
+    const geometry = buildHighwayThumbGeometry(route.routeName);
+    const trace = geometry ? null : getHighwayRouteTrace(route);
+    if (!geometry && !trace?.d && !trace?.start) return '';
+
+    const zoom = Boolean(geometry) && geometry.span <= HW_THUMB_ZOOM_SPAN;
+    const view = zoom
+        ? buildHighwayThumbView(geometry.bbox)
+        : { x: outlineViewBox[0], y: outlineViewBox[1], w: outlineViewBox[2], h: outlineViewBox[3] };
+    const viewBox = `${formatThumbNumber(view.x)} ${formatThumbNumber(view.y)} ${formatThumbNumber(view.w)} ${formatThumbNumber(view.h)}`;
+    const nodeRadius = zoom ? Math.max(view.w * 0.012, 0.06) : 2.1;
+    const haloWidth = thumbStroke(zoom ? 3.6 : 4, view);
+    const routeWidth = thumbStroke(zoom ? 2 : 1.7, view);
+    const landWidth = thumbStroke(0.5, view);
+
+    let line = '';
+    if (geometry) {
+        const ends = geometry.lines
+            .map(item => item.end)
+            .filter(Boolean)
+            .map(point => `<circle class="hw-thumb-node" cx="${point[0]}" cy="${point[1]}" r="${formatThumbNumber(nodeRadius)}"/>`)
+            .join('');
+        line = `<path class="hw-thumb-route-halo" d="${geometry.d}" stroke-width="${haloWidth}"/>`
+            + `<path class="hw-thumb-route" d="${geometry.d}" stroke-width="${routeWidth}"/>${ends}`;
+    } else {
+        const dot = point => (point
+            ? `<circle class="hw-thumb-node" cx="${point[0]}" cy="${point[1]}" r="${formatThumbNumber(nodeRadius)}"/>`
+            : '');
+        line = trace.single
+            ? `<circle class="hw-thumb-node" cx="${trace.start[0]}" cy="${trace.start[1]}" r="${formatThumbNumber(nodeRadius * 1.3)}"/>`
+            : `<path class="hw-thumb-route-halo" d="${trace.d}" stroke-width="${haloWidth}"/>`
+                + `<path class="hw-thumb-route" d="${trace.d}" stroke-width="${routeWidth}"/>${dot(trace.start)}${dot(trace.end)}`;
+    }
+
     return `
-        <span class="highway-route-thumb" aria-hidden="true">
+        <span class="highway-route-thumb${zoom ? ' is-zoom' : ''}" aria-hidden="true">
             <svg viewBox="${viewBox}" preserveAspectRatio="xMidYMid meet" focusable="false">
-                <use href="#korea-outline-path" class="hw-thumb-land"/>
+                <use href="#korea-outline-path" class="hw-thumb-land" stroke-width="${landWidth}"/>
+                ${zoom ? renderHighwayThumbProvinces(koreaOutline, view) : ''}
                 ${line}
+                ${zoom ? renderHighwayThumbInset(view, outlineViewBox) : ''}
             </svg>
         </span>`;
 }
@@ -12065,6 +12235,7 @@ function renderHighwayRouteList() {
         // 윤곽은 한 번만 받고, 도착하면 목록을 한 번 다시 그려 썸네일을 채운다.
         loadKoreaOutline().then(outline => { if (outline) renderHighwayRouteList(); });
     }
+    if (!highwayPolylines) loadHighwayPolylines();
     highwayRouteListRenders += 1;
     const index = highwayTrafficState.index;
     const data = highwayTrafficState.data;

@@ -6567,20 +6567,27 @@ body.map-moving *::after {
     display: block;
     width: 100%;
     height: 100%;
-    overflow: visible;
+    /* 권역으로 확대한 카드는 viewBox 밖(전국 윤곽)이 보이지 않게 잘라 낸다. */
+    overflow: hidden;
 }
 
+/* 선 굵기는 카드마다 js/app.js가 화면 픽셀 기준으로 계산해 stroke-width 속성으로 넣는다
+   (전국 카드·확대 카드가 같은 굵기로 보이게). 여기서는 색과 모양만 정한다. */
 .hw-thumb-land {
     fill: rgba(148, 163, 184, 0.28);
     stroke: rgba(148, 163, 184, 0.6);
-    stroke-width: 0.8;
+    stroke-linejoin: round;
+}
+
+.hw-thumb-provinces path {
+    fill: none;
+    stroke: rgba(148, 163, 184, 0.38);
     stroke-linejoin: round;
 }
 
 .hw-thumb-route-halo {
     fill: none;
     stroke: rgba(74, 222, 128, 0.28);
-    stroke-width: 7;
     stroke-linecap: round;
     stroke-linejoin: round;
 }
@@ -6588,12 +6595,36 @@ body.map-moving *::after {
 .hw-thumb-route {
     fill: none;
     stroke: #4ade80;
-    stroke-width: 3;
     stroke-linecap: round;
     stroke-linejoin: round;
 }
 
 .hw-thumb-node { fill: #bbf7d0; }
+
+/* 권역 확대 카드: 안쪽은 옅게 깔고 경계는 살짝만. */
+.highway-route-thumb.is-zoom .hw-thumb-land {
+    fill: rgba(148, 163, 184, 0.16);
+    stroke: rgba(148, 163, 184, 0.55);
+}
+
+/* 모서리 전국 미니맵 — 지금 카드가 전국의 어느 권역인지 보여준다. */
+.hw-thumb-inset { overflow: hidden; }
+
+.hw-thumb-inset-plate {
+    fill: rgba(15, 23, 42, 0.72);
+    stroke: rgba(148, 163, 184, 0.35);
+}
+
+.hw-thumb-inset-land {
+    fill: rgba(203, 213, 225, 0.42);
+    stroke: rgba(148, 163, 184, 0.6);
+    stroke-linejoin: round;
+}
+
+.hw-thumb-inset-window {
+    fill: rgba(74, 222, 128, 0.45);
+    stroke: rgba(134, 239, 172, 0.95);
+}
 
 .highway-route-card:hover .hw-thumb-land { fill: rgba(148, 163, 184, 0.3); }
 .highway-route-card:hover .hw-thumb-route { stroke: #86efac; }

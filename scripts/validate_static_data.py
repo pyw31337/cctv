@@ -20,6 +20,7 @@ DEFAULT_FILES = (
     'cctv_data_pre_audit_v2.json',
     'data/status.json',
     'data/stream_mappings.json',
+    'data/highway_polylines.json',
 )
 
 
@@ -67,8 +68,40 @@ def validate_file(path: Path) -> int:
             for error in identity_errors:
                 print(f'{path}: {error}', file=sys.stderr)
             return 1
+    if path.name == 'highway_polylines.json':
+        errors = validate_highway_polylines(payload)
+        if errors:
+            for error in errors:
+                print(f'{path}: {error}', file=sys.stderr)
+            return 1
     print(f'{path}: OK')
     return 0
+
+
+def validate_highway_polylines(payload) -> list[str]:
+    """고속도로 노선 선형(scripts/build_highway_polylines.py)의 좌표·구조 검사."""
+    errors: list[str] = []
+    routes = payload.get('routes')
+    if not isinstance(routes, dict) or len(routes) < 50:
+        return [f'routes missing or too few ({len(routes) if isinstance(routes, dict) else 0})']
+    for name, data in routes.items():
+        lines = data.get('lines')
+        if not isinstance(lines, list) or not lines:
+            errors.append(f'{name}: no lines')
+            continue
+        for line in lines:
+            for point in line:
+                if not (isinstance(point, list) and len(point) == 2 and all(isinstance(v, int) for v in point)):
+                    errors.append(f'{name}: bad point {point!r}')
+                    break
+                lat, lon = point[0] / 10000, point[1] / 10000
+                if not (33.0 <= lat <= 39.5 and 124.0 <= lon <= 132.0):
+                    errors.append(f'{name}: point outside Korea {lat},{lon}')
+                    break
+        bbox = data.get('bbox')
+        if not (isinstance(bbox, list) and len(bbox) == 4):
+            errors.append(f'{name}: bad bbox')
+    return errors[:20]
 
 
 def run_route_geometry_check() -> int:
