@@ -12027,7 +12027,10 @@ function loadHighwayPolylines() {
         .then(response => (response.ok ? response.json() : null))
         .then(data => {
             highwayPolylines = data?.routes ? data : { routes: {} };
-            if (Object.keys(highwayPolylines.routes).length) renderHighwayRouteList();
+            if (Object.keys(highwayPolylines.routes).length) {
+                highwayThumbGeometryCache.clear();
+                renderHighwayRouteList();
+            }
             return highwayPolylines;
         })
         .catch(() => {
@@ -12098,7 +12101,7 @@ function buildHighwayThumbGeometry(routeName) {
         });
     }
     if (!lines.length) {
-        highwayThumbGeometryCache.set(routeName, null);
+        // 선형 파일이 아직 도착하지 않았을 수 있으므로 null은 캐시하지 않는다.
         return null;
     }
     const geometry = {

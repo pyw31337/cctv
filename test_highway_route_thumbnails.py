@@ -170,6 +170,11 @@ class HighwayThumbFrontendTests(unittest.TestCase):
         self.assertEqual(len(provinces), 17)
         self.assertIn("renderHighwayThumbProvinces", APP_JS)
 
+    def test_late_polyline_load_is_not_cached_as_missing(self):
+        # 첫 렌더가 선형 파일보다 먼저 끝나도, 파일이 도착하면 다시 계산해 확대 카드를 그린다.
+        self.assertIn("highwayThumbGeometryCache.clear();", APP_JS)
+        self.assertIn("null은 캐시하지 않는다", APP_JS)
+
     def test_falls_back_to_camera_trace_without_polylines(self):
         # 선형 파일을 못 받아도 기존 CCTV 궤적으로 카드가 비지 않는다.
         self.assertIn("function getHighwayRouteTrace(", APP_JS)
