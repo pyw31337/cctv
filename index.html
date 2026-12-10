@@ -120,11 +120,15 @@
         </div>
     </header>
 
+    <!-- 데이터 갱신 배너: data/cache_status.json의 generated_at을 아래 인라인 스크립트가 채운다. -->
+    <div class="data-banner" id="dataBanner" role="status" style="margin:10px 12px 0;padding:9px 12px;border:1px solid rgba(148,163,184,.35);border-radius:12px;background:rgba(15,23,42,.85);color:#dbe7f3;font-size:12.5px;line-height:1.6">데이터 갱신 정보를 확인하는 중…</div>
+
     <!-- Main Content -->
     <main id="main">
         <!-- Video View -->
         <section id="video-view" class="view active">
             <!-- 추천 기준(정렬)은 하단 검색줄의 필터로 옮겼다 — 여기 상단 줄은 두지 않는다. -->
+            <p class="first-action" role="note" style="margin:10px 12px 0;color:var(--text-secondary);font-size:13px;line-height:1.6">지금 바로 위 검색창에 장소(예: 서울역)를 입력하거나 지도 탭에서 핀을 눌러 CCTV를 재생하세요. 마음에 드는 영상은 별표로 저장할 수 있습니다.</p>
             <div class="video-grid" id="video-grid">
                 <!-- Video panels with controls -->
                 <div class="video-panel" data-slot="0">
@@ -137,7 +141,7 @@
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 2v5l3 3v2h-6v8l-1 1-1-1v-8H5v-2l3-3V2z"/></svg>
                         </button>
                     </div>
-                    <div class="video-placeholder">Loading...</div>
+                    <div class="video-placeholder">CCTV를 불러오는 중… 계속 비어 있으면 새로고침하거나 다른 장소를 검색해 보세요.</div>
                     <button class="panel-floating-close" type="button" title="닫기" aria-label="이 칸 닫기">×</button>
                 </div>
                 <div class="video-panel" data-slot="1">
@@ -150,7 +154,7 @@
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 2v5l3 3v2h-6v8l-1 1-1-1v-8H5v-2l3-3V2z"/></svg>
                         </button>
                     </div>
-                    <div class="video-placeholder">Loading...</div>
+                    <div class="video-placeholder">CCTV를 불러오는 중… 계속 비어 있으면 새로고침하거나 다른 장소를 검색해 보세요.</div>
                     <button class="panel-floating-close" type="button" title="닫기" aria-label="이 칸 닫기">×</button>
                 </div>
                 <div class="video-panel" data-slot="2">
@@ -163,7 +167,7 @@
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 2v5l3 3v2h-6v8l-1 1-1-1v-8H5v-2l3-3V2z"/></svg>
                         </button>
                     </div>
-                    <div class="video-placeholder">Loading...</div>
+                    <div class="video-placeholder">CCTV를 불러오는 중… 계속 비어 있으면 새로고침하거나 다른 장소를 검색해 보세요.</div>
                     <button class="panel-floating-close" type="button" title="닫기" aria-label="이 칸 닫기">×</button>
                 </div>
                 <div class="video-panel" data-slot="3">
@@ -176,7 +180,7 @@
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 2v5l3 3v2h-6v8l-1 1-1-1v-8H5v-2l3-3V2z"/></svg>
                         </button>
                     </div>
-                    <div class="video-placeholder">Loading...</div>
+                    <div class="video-placeholder">CCTV를 불러오는 중… 계속 비어 있으면 새로고침하거나 다른 장소를 검색해 보세요.</div>
                     <button class="panel-floating-close" type="button" title="닫기" aria-label="이 칸 닫기">×</button>
                 </div>
             </div>
@@ -404,6 +408,32 @@
                     });
             });
         }
+    </script>
+    <script>
+        // 데이터 갱신 배너 — data/cache_status.json의 generated_at(Z3 CCTV 목록
+        // 캐시 갱신 시각)을 읽어 표시한다. 저장소 자체 SLA가 없어 7일 넘게
+        // 갱신되지 않으면 오래된 데이터로 안내한다. 날짜를 하드코딩하지 않고,
+        // 읽기에 실패하면 실패 안내를 보여 준다.
+        (function () {
+            var banner = document.getElementById('dataBanner');
+            if (!banner) return;
+            var STALE_MS = 7 * 24 * 60 * 60 * 1000;
+            fetch('data/cache_status.json', { cache: 'no-cache' })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (d) {
+                    var raw = (d && d.generated_at) || null;
+                    if (!raw) throw new Error('no generated_at');
+                    var at = new Date(raw);
+                    var label = String(raw).slice(0, 10) + ' ' + String(raw).slice(11, 16) + ' (UTC)';
+                    var stale = !isNaN(at.getTime()) && (Date.now() - at.getTime() > STALE_MS);
+                    banner.textContent = 'CCTV 목록 마지막 갱신: ' + label +
+                        (stale ? ' · 오래된 데이터입니다. 일부 CCTV가 현재와 다를 수 있습니다.'
+                               : ' · 목록 기준 시각이며, 영상은 실시간으로 재생됩니다.');
+                })
+                .catch(function () {
+                    banner.textContent = '데이터 갱신 정보를 불러오지 못했습니다. 목록이 최신이 아닐 수 있으니 새로고침 후 다시 확인해 주세요.';
+                });
+        })();
     </script>
 </body>
 
