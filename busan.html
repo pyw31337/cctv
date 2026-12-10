@@ -169,7 +169,8 @@
                     $(this).children('.dropdown-menu')[0].classList.add('show');
                 });
 
-                $(document).on('mouseout', '.m-dropdown', function () {
+                $(document).on('mouseout', '.m-dropdown', function (e) {
+                    if (e.relatedTarget && this.contains(e.relatedTarget)) return;
                     var $self = $(this);
                     $self.children('.dropdown-toggle')[0].blur();
                     $self.children('.dropdown-menu')[0].classList.remove('show');
