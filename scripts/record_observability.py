@@ -95,9 +95,21 @@ if analysis:
     admin.write_text(json.dumps(status, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"CCTV analysis: {analysis['metrics_count']} metric groups · {analysis['quality']['issue_count']} quality warnings"
           f" · retention {counts.get('verified_retention_rate')} · canary failed {counts.get('canary_failed')}")
+    # §20 — 관리 화면·허브가 읽는 일별 누적 원장(data/admin/history.json)도 같은 실행에서 한 점 쌓는다.
+    try:
+        import admin_history
+        admin_history.main([])
+        history_ready = True
+    except SystemExit:
+        history_ready = False
+    except Exception as exc:  # noqa: BLE001 — 이력 기록 실패가 관측 원장 기록을 막지 않게
+        print(f"::warning::관리 이력 기록 실패: {type(exc).__name__}: {exc}")
+        history_ready = False
     if do_commit:
-        analyze_catalog.commit(["data/cctv_analysis.json", "data/admin/status.json"],
-                               "chore(data): CCTV 분석·관리 상태 갱신 [skip ci]")
+        paths = ["data/cctv_analysis.json", "data/admin/status.json"]
+        if history_ready:
+            paths.append("data/admin/history.json")
+        analyze_catalog.commit(paths, "chore(data): CCTV 분석·관리 상태·일별 원장 갱신 [skip ci]")
 else:
     print(f"CCTV analysis failed: {analysis_error}")
 

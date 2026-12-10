@@ -60,6 +60,8 @@
 <meta name="twitter:image" content="https://pyw31337.github.io/cctv/og-1200x630.png?v=20261210-f1135a44">
 <link rel="manifest" href="site.webmanifest?v=20261210-f1135a44">
 <!-- /brand:brand-2026-12-07 -->
+    <link rel="stylesheet" href="https://pyw31337.github.io/lets/css/lds-info.css">
+<script src="https://pyw31337.github.io/lets/js/lds-info.js" defer></script>
 </head>
 
 <body>
@@ -93,6 +95,7 @@
                         </button>
                         <button class="search-clear" id="search-clear" type="button" aria-label="검색어 지우기">&times;</button>
                     </div>
+                    <button type="button" class="lds-info" id="dataInfo" data-info="CCTV 목록 기준 시각을 확인하는 중입니다" aria-label="목록·갱신 기준 안내"></button>
                 </div>
             </div>
             <nav class="mode-tabs" id="mode-tabs" role="tablist" aria-label="렛츠뷰 메뉴">
@@ -120,15 +123,14 @@
         </div>
     </header>
 
-    <!-- 데이터 갱신 배너: data/cache_status.json의 generated_at을 아래 인라인 스크립트가 채운다. -->
-    <div class="data-banner" id="dataBanner" role="status" style="margin:10px 12px 0;padding:9px 12px;border:1px solid rgba(148,163,184,.35);border-radius:12px;background:rgba(15,23,42,.85);color:#dbe7f3;font-size:12.5px;line-height:1.6">데이터 갱신 정보를 확인하는 중…</div>
+    <!-- 목록 기준 시각은 §21 에 따라 상시 문구로 두지 않는다. 검색줄 옆 ⓘ 로만 보여 주고,
+         7일 넘게 갱신되지 않았을 때만 경고 한 줄을 띄운다(경고는 화면의 내용이라 예외). -->
+    <div class="data-stale" id="dataStale" role="status" hidden style="margin:8px 12px 0;padding:8px 12px;border:1px solid rgba(251,113,133,.45);border-radius:10px;background:rgba(76,5,25,.55);color:#fecdd3;font-size:12.5px;line-height:1.5"></div>
 
     <!-- Main Content -->
     <main id="main">
         <!-- Video View -->
         <section id="video-view" class="view active">
-            <!-- 추천 기준(정렬)은 하단 검색줄의 필터로 옮겼다 — 여기 상단 줄은 두지 않는다. -->
-            <p class="first-action" role="note" style="margin:10px 12px 0;color:var(--text-secondary);font-size:13px;line-height:1.6">지금 바로 위 검색창에 장소(예: 서울역)를 입력하거나 지도 탭에서 핀을 눌러 CCTV를 재생하세요. 마음에 드는 영상은 별표로 저장할 수 있습니다.</p>
             <div class="video-grid" id="video-grid">
                 <!-- Video panels with controls -->
                 <div class="video-panel" data-slot="0">
@@ -410,13 +412,10 @@
         }
     </script>
     <script>
-        // 데이터 갱신 배너 — data/cache_status.json의 generated_at(Z3 CCTV 목록
-        // 캐시 갱신 시각)을 읽어 표시한다. 저장소 자체 SLA가 없어 7일 넘게
-        // 갱신되지 않으면 오래된 데이터로 안내한다. 날짜를 하드코딩하지 않고,
-        // 읽기에 실패하면 실패 안내를 보여 준다.
+        // 목록 갱신 시각은 ⓘ 툴팁으로만 보여 준다(§21). 7일 넘게 갱신되지 않았을 때만 경고 줄을 띄운다.
         (function () {
-            var banner = document.getElementById('dataBanner');
-            if (!banner) return;
+            var btn = document.getElementById('dataInfo');
+            var warn = document.getElementById('dataStale');
             var STALE_MS = 7 * 24 * 60 * 60 * 1000;
             fetch('data/cache_status.json', { cache: 'no-cache' })
                 .then(function (r) { return r.ok ? r.json() : null; })
@@ -424,14 +423,17 @@
                     var raw = (d && d.generated_at) || null;
                     if (!raw) throw new Error('no generated_at');
                     var at = new Date(raw);
-                    var label = String(raw).slice(0, 10) + ' ' + String(raw).slice(11, 16) + ' (UTC)';
+                    var kst = isNaN(at.getTime()) ? String(raw).replace('T', ' ').slice(0, 16)
+                        : at.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
                     var stale = !isNaN(at.getTime()) && (Date.now() - at.getTime() > STALE_MS);
-                    banner.textContent = 'CCTV 목록 마지막 갱신: ' + label +
-                        (stale ? ' · 오래된 데이터입니다. 일부 CCTV가 현재와 다를 수 있습니다.'
-                               : ' · 목록 기준 시각이며, 영상은 실시간으로 재생됩니다.');
+                    if (btn) btn.setAttribute('data-info', 'CCTV 목록 기준 ' + kst + ' (한국 시간) · 이 시각은 목록 기준이고, 영상은 실시간으로 재생됩니다.');
+                    if (stale && warn) {
+                        warn.hidden = false;
+                        warn.textContent = 'CCTV 목록이 ' + kst + ' 기준이라 지금과 다를 수 있습니다. 새로고침해 주세요.';
+                    }
                 })
                 .catch(function () {
-                    banner.textContent = '데이터 갱신 정보를 불러오지 못했습니다. 목록이 최신이 아닐 수 있으니 새로고침 후 다시 확인해 주세요.';
+                    if (btn) btn.setAttribute('data-info', '목록 갱신 정보를 불러오지 못했습니다. 목록이 최신이 아닐 수 있습니다.');
                 });
         })();
     </script>
