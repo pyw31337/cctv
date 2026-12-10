@@ -12168,7 +12168,7 @@ function renderHighwayThumbInset(view, outlineViewBox) {
 function renderHighwayThumbProvinces(outline, view) {
     const provinces = outline?.provinces;
     if (!Array.isArray(provinces) || !provinces.length) return '';
-    const width = thumbStroke(0.5, view);
+    const width = thumbStroke(0.4, view);
     return `<g class="hw-thumb-provinces">${provinces
         .map(province => `<path d="${province.path}" stroke-width="${width}"/>`)
         .join('')}</g>`;
