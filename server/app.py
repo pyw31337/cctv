@@ -972,11 +972,16 @@ if _RESOLVE_MODULES_OK:
             return build_public_proxy_url(raw_url)
         return raw_url
 
-    def _z3_hls_fetch(app_url, deadline):
-        """fetch_z3_hls_url with a deadline-bounded timeout."""
+    def _z3_hls_fetch(app_url, deadline, session=None):
+        """fetch_z3_hls_url with a deadline-bounded timeout.
+
+        ``session`` is the per-call session shared with the probe, so the
+        signed playlist is fetched on the connection the probe reuses.
+        """
         return verified_request(
             'GET',
             app_url + '!hls',
+            session=session,
             timeout=(2.0, deadline.timeout_for(6.0)),
             headers={
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
@@ -984,9 +989,14 @@ if _RESOLVE_MODULES_OK:
             },
         )
 
-    def _resolve_z3(cctvip, cctv_id, deadline):
+    def _resolve_z3(cctvip, cctv_id, deadline, session=None):
         """Mirror the /utic kind=Z3 branch. Returns
-        (playable_url, cache_age_min). Raises _ResolveFailure."""
+        (raw_url, cache_age_min). Raises _ResolveFailure.
+
+        The caller probes the RAW url and applies _make_playable_url only
+        for the payload: probing the proxy-wrapped form changes host and
+        breaks the Nimble session binding the probe must preserve.
+        """
         cache_map, _, _ = _z3_snapshot()
         age_min = _z3_cache_age_min()
         app_url = (cache_map or {}).get(str(cctvip))
@@ -1002,7 +1012,7 @@ if _RESOLVE_MODULES_OK:
                 raise _ResolveFailure(
                     'no_url', message='도로공사 영상 주소를 찾지 못했습니다.')
         deadline.check()
-        resp = _z3_hls_fetch(app_url, deadline)
+        resp = _z3_hls_fetch(app_url, deadline, session=session)
         body = resp.text.strip() if resp.status_code < 400 else ''
         if resp.status_code >= 400 or not body.startswith('http'):
             # One bounded retry with a re-read map (a concurrent refresh may
@@ -1010,7 +1020,7 @@ if _RESOLVE_MODULES_OK:
             fresh_map, _, _ = _z3_snapshot()
             fresh_url = (fresh_map or {}).get(str(cctvip))
             if fresh_url and fresh_url != app_url:
-                resp = _z3_hls_fetch(fresh_url, deadline)
+                resp = _z3_hls_fetch(fresh_url, deadline, session=session)
                 body = resp.text.strip() if resp.status_code < 400 else ''
             if resp.status_code >= 400 or not body.startswith('http'):
                 status = resp.status_code
@@ -1021,10 +1031,18 @@ if _RESOLVE_MODULES_OK:
                 if status >= 500:
                     raise _ResolveFailure('upstream_down')
                 raise _ResolveFailure('resolver_error')
-        return _make_playable_url(body), age_min
+        return body, age_min
 
-    def _resolve_utic_jsp(params, deadline):
-        """Mirror the /utic general (JSP scrape) branch. Returns a raw URL."""
+    def _resolve_utic_jsp(params, deadline, session=None):
+        """Mirror the /utic general (JSP scrape) branch. Returns a raw URL.
+
+        Timeout raised to (2, 10) to match the legacy /utic route: JSP
+        TTFB was measured at 1.7s / 11.4s / 11.8s, so the old 5s read
+        timeout cut slow-but-alive pages off. NOTE: static-HTML scraping
+        still cannot extract AJAX-loaded stream URLs (the page loads its
+        stream via /jsp/map/cctvStream.jsp, which needs the UTIC key);
+        that extraction is a follow-up, not part of this patch.
+        """
         utic_key = get_utic_api_key()
         if not utic_key:
             raise _ResolveFailure('resolver_error', message='서버에 UTIC 키가 설정되지 않았습니다.')
@@ -1035,8 +1053,8 @@ if _RESOLVE_MODULES_OK:
             'Referer': UTIC_GUIDE_REFERER,
         }
         deadline.check()
-        resp = verified_request('GET', jsp_url, headers=headers,
-                                timeout=(2.0, deadline.timeout_for(5.0)))
+        resp = verified_request('GET', jsp_url, headers=headers, session=session,
+                                timeout=(2.0, deadline.timeout_for(10.0)))
         if resp.status_code != 200:
             raise _ResolveFailure('upstream_down')
         html = resp.text
@@ -1057,7 +1075,7 @@ if _RESOLVE_MODULES_OK:
             real_url = f'https://www.utic.go.kr{real_url}'
         return real_url
 
-    def _resolve_gits(cctvip, route_id, svc_link_id, deadline):
+    def _resolve_gits(cctvip, route_id, svc_link_id, deadline, session=None):
         """Mirror the /gits branch. Returns a raw URL."""
         query = urlencode({k: v for k, v in {
             'cctvId': cctvip,
@@ -1089,6 +1107,7 @@ if _RESOLVE_MODULES_OK:
                 hls_token_url = 'https:' + hls_token_url
             deadline.check()
             hls_resp = verified_request('GET', hls_token_url, headers=gits_headers,
+                                        session=session,
                                         timeout=(2.0, deadline.timeout_for(4.0)))
             if hls_resp.status_code == 200:
                 m3u8_url = hls_resp.text.strip()
@@ -1099,7 +1118,7 @@ if _RESOLVE_MODULES_OK:
             return match_video.group(1).replace('http://', 'https://')
         raise _ResolveFailure('no_url', message='GITS에서 영상 주소를 찾지 못했습니다.')
 
-    def _resolve_kb(cctvip, deadline):
+    def _resolve_kb(cctvip, deadline, session=None):
         """Mirror the /kb branch. Returns a raw URL.
 
         The legacy handler fetches the kbsapi manifest through
@@ -1115,6 +1134,7 @@ if _RESOLVE_MODULES_OK:
         }
         deadline.check()
         resp = verified_request('GET', utic_api_url, headers=headers,
+                                session=session,
                                 timeout=(2.0, deadline.timeout_for(5.0)))
         if resp.status_code != 200:
             raise _ResolveFailure('upstream_down')
@@ -1128,7 +1148,7 @@ if _RESOLVE_MODULES_OK:
         if deadline.remaining() >= 3.0 and 'kbsapi.loomex.net/v1/api/cctvRequest' in kbs_url:
             try:
                 manifest = verified_request(
-                    'GET', kbs_url, headers=headers,
+                    'GET', kbs_url, headers=headers, session=session,
                     timeout=(1.5, deadline.timeout_for(2.0)))
                 if manifest.status_code == 200:
                     wowza_query = extract_wowza_query_from_kbs_manifest(manifest.text)
@@ -1213,7 +1233,7 @@ if _RESOLVE_MODULES_OK:
             logger.info('Jeju resolve upstream failed for %s: %s', cctv_id, exc)
             raise _ResolveFailure('upstream_down')
 
-    def _resolve_daejeon(cctv_id, cctvip, deadline):
+    def _resolve_daejeon(cctv_id, cctvip, deadline, session=None):
         """Mirror the /daejeon branch. Returns (raw MP4 URL, already_probed).
 
         The legacy handler probes minute MP4 files with Range requests; the
@@ -1253,6 +1273,7 @@ if _RESOLVE_MODULES_OK:
             )
             try:
                 resp = verified_request('GET', real_url, headers=probe_headers,
+                                        session=session,
                                         timeout=(1.0, 1.5), stream=True)
                 try:
                     if resp.status_code in (200, 206):
@@ -1282,7 +1303,7 @@ if _RESOLVE_MODULES_OK:
             raise _ResolveFailure('unsupported')
         return url, kind
 
-    def _dispatch_resolver(hints, cctv_id, deadline):
+    def _dispatch_resolver(hints, cctv_id, deadline, session=None):
         """Pick a provider resolver from catalog hints. Returns
         (playable_url, url_kind, resolver_name, expires_in_s, cache_age_min,
         already_probed, verified_at_epoch_or_None)."""
@@ -1291,11 +1312,19 @@ if _RESOLVE_MODULES_OK:
         cctvip = hints['cctvip']
         if source == 'UTIC' or kind:
             if kind == 'Z3' and cctvip:
-                url, age_min = _resolve_z3(cctvip, cctv_id, deadline)
+                url, age_min = _resolve_z3(cctvip, cctv_id, deadline, session=session)
                 return url, 'hls', 'z3', Z3_TOKEN_VALIDITY_SECONDS, age_min, False, None
             if kind in ('EE', 'EEE', 'KB') and cctvip:
-                url = _resolve_kb(cctvip, deadline)
+                url = _resolve_kb(cctvip, deadline, session=session)
                 return url, 'hls', 'kbs', None, None, False, None
+            if not kind:
+                # Fix 5: a UTIC row with no kind whose catalog URL is
+                # already a direct stream was misrouted to the JSP scrape
+                # (which cannot extract it) and failed as no_url.
+                direct_url = hints['direct_url']
+                if direct_url and infer_url_kind(direct_url) in ('hls', 'mp4'):
+                    url, url_kind = _resolve_direct(hints, deadline)
+                    return url, url_kind, 'direct', None, None, False, None
             params = {
                 'key': get_utic_api_key() or '',
                 'cctvid': hints['cctvid'] or cctv_id,
@@ -1307,22 +1336,34 @@ if _RESOLVE_MODULES_OK:
                 'cctvpasswd': '',
                 'cctvport': '',
             }
-            url = _resolve_utic_jsp(params, deadline)
+            url = _resolve_utic_jsp(params, deadline, session=session)
             return url, 'hls', 'utic', None, None, False, None
         if source == 'GITS':
             gid = cctvip or hints['cctvid'] or cctv_id
             gid = str(gid).replace('GITS_', '').strip()
-            url = _resolve_gits(gid, '', '', deadline)
+            url = _resolve_gits(gid, '', '', deadline, session=session)
             return url, 'hls', 'gits', None, None, False, None
         if source == 'JEJU':
             url = _resolve_jeju(cctv_id, deadline)
             return url, infer_url_kind(url), 'jeju', None, None, False, None
         if source == 'DAEJEON':
-            url, probed = _resolve_daejeon(cctv_id, cctvip, deadline)
+            url, probed = _resolve_daejeon(cctv_id, cctvip, deadline, session=session)
             return url, 'mp4', 'daejeon', None, None, probed, (time.time() if probed else None)
         if source == 'KBS':
             if cctvip:
-                url = _resolve_kb(cctvip, deadline)
+                url = _resolve_kb(cctvip, deadline, session=session)
+                return url, 'hls', 'kbs', None, None, False, None
+            # Fix 4: KBS rows carry no cctvip in their URL, but their
+            # original_id IS the cctvIp for getGyeonggiCctvUrl.do
+            # (provider_hints stores it as cctvid). Use it — numeric
+            # only — to fetch a fresh token instead of probing the
+            # expired catalog Wowza URL. NOTE: live check 2026-12-11
+            # returned 'null' for the tested ids, so the fresh-token
+            # benefit is NOT yet confirmed live; the dispatch is still
+            # strictly better than probing a known-expired URL.
+            kb_ip = hints['cctvid']
+            if kb_ip and kb_ip.isdigit() and SAFE_ID_PATTERN.fullmatch(kb_ip):
+                url = _resolve_kb(kb_ip, deadline, session=session)
                 return url, 'hls', 'kbs', None, None, False, None
             url, url_kind = _resolve_direct(hints, deadline)
             return url, url_kind, 'kbs', None, None, False, None
@@ -1345,33 +1386,49 @@ if _RESOLVE_MODULES_OK:
         if hints['cctvip'] and not SAFE_ID_PATTERN.fullmatch(hints['cctvip']):
             raise _ResolveFailure('resolver_error', message='cctvip 형식이 올바르지 않습니다.')
         fallback_url = hints['direct_url'] or hints['url'] or None
+        # One session per call, shared by the resolver and the probe:
+        # Nimble binds the signed session to the connection/client that
+        # fetched the master playlist, so the probe must reuse it.
+        # (A process-global session would mix cookies/connections
+        # across cameras; a fresh session per call cannot.)
+        session = requests.Session()
         try:
-            url, url_kind, resolver, expires_in_s, cache_age_min, probed, verified_epoch = (
-                _dispatch_resolver(hints, cctv, deadline)
-            )
-        except _ResolveFailure as exc:
-            _note_resolver_outcome(_resolver_name_for(hints), False, exc.reason)
-            if exc.fallback_direct_url is None:
-                exc.fallback_direct_url = fallback_url
-            raise
-        verified_at = _iso_from_epoch(verified_epoch) if verified_epoch else None
-        if not probed and url_kind in ('hls', 'mp4'):
-            deadline.check()
-            probe = _PROBE_CACHE.verify(url, deadline)
-            if not probe.ok:
-                _note_resolver_outcome(resolver, False, 'upstream_down')
-                raise _ResolveFailure(
-                    'upstream_down',
-                    message='영상 주소를 받았지만 재생 목록을 확인할 수 없습니다.',
-                    fallback_direct_url=fallback_url,
+            try:
+                url, url_kind, resolver, expires_in_s, cache_age_min, probed, verified_epoch = (
+                    _dispatch_resolver(hints, cctv, deadline, session=session)
                 )
-            verified_at = _iso_from_epoch(probe.checked_at)
-        _note_resolver_outcome(resolver, True)
-        payload = success_payload(
-            cctv, canonical, url, url_kind, resolver, verified_at,
-            cache_age_min=cache_age_min, expires_in_s=expires_in_s,
-        )
-        return payload, resolver
+            except _ResolveFailure as exc:
+                _note_resolver_outcome(_resolver_name_for(hints), False, exc.reason)
+                if exc.fallback_direct_url is None:
+                    exc.fallback_direct_url = fallback_url
+                raise
+            verified_at = _iso_from_epoch(verified_epoch) if verified_epoch else None
+            if not probed and url_kind in ('hls', 'mp4'):
+                deadline.check()
+                # Probe the RAW url: the proxy-wrapped form changes host
+                # and breaks the session binding the probe must preserve.
+                probe = _PROBE_CACHE.verify(url, deadline, session=session)
+                if not probe.ok:
+                    _note_resolver_outcome(resolver, False, 'upstream_down')
+                    # Fix 6: the probe detail is the only way to tell a
+                    # session 403 from a dead upstream; log it.
+                    logger.warning(
+                        'Resolve probe failed for %s (resolver=%s): %s',
+                        cctv, resolver, probe.detail)
+                    raise _ResolveFailure(
+                        'upstream_down',
+                        message='영상 주소를 받았지만 재생 목록을 확인할 수 없습니다.',
+                        fallback_direct_url=fallback_url,
+                    )
+                verified_at = _iso_from_epoch(probe.checked_at)
+            _note_resolver_outcome(resolver, True)
+            payload = success_payload(
+                cctv, canonical, _make_playable_url(url), url_kind, resolver, verified_at,
+                cache_age_min=cache_age_min, expires_in_s=expires_in_s,
+            )
+            return payload, resolver
+        finally:
+            session.close()
 
     def _resolver_name_for(hints):
         source = (hints['source'] or '').upper()
@@ -1381,6 +1438,9 @@ if _RESOLVE_MODULES_OK:
                 return 'z3'
             if kind in ('EE', 'EEE', 'KB'):
                 return 'kbs'
+            if not kind and hints['direct_url'] \
+                    and infer_url_kind(hints['direct_url']) in ('hls', 'mp4'):
+                return 'direct'
             return 'utic'
         if source == 'GITS':
             return 'gits'
