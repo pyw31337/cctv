@@ -8,7 +8,14 @@ HTTP 404 를 반환하면 cctv_data.json 에 status='manual_check' 로 마킹.
   - HTTP 404 만 broken 처리 (timeout/네트워크 오류는 일시적일 수 있으니 무시)
   - 이전엔 manual_check/disabled 였지만 이번에 ok 인 카메라는 status='active' 로 회복
   - data/utic_audit_history.json 에 결과 누적 (디버깅/모니터링용)
+
+P0-3 정정:
+  - 이미 직접 스트림 주소(.m3u8/.mp4)인 카메라는 워커 /utic 을 거치지 않고 그
+    주소를 직접 찐다. 워커는 쿼리가 없는 직접 URL 에 404 를 내서 멀쩡한 직영
+    카메라(L180075/L180076)를 broken 으로 찍었다.
+  - 최근 카나리에서 통과한 카메라는 404 판정에서 제외한다 (실측이 감사보다 우선).
 """
+import calendar
 import json
 import os
 import sys
@@ -24,6 +31,9 @@ from cctv_runtime import worker_proxy_base
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CCTV_DATA = os.path.join(ROOT, "cctv_data.json")
 AUDIT_LOG = os.path.join(ROOT, "data", "utic_audit_history.json")
+CANARY_STATUS_FILE = os.path.join(ROOT, "data", "canary_status.json")
+# 카나리 통과 기록이 이 시간 안에 있으면 감사 404 판정을 뒤집는다.
+CANARY_OK_MAX_AGE_HOURS = 48
 WORKER = f"{worker_proxy_base()}/utic"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (cctv-audit/1.0; +https://pyw31337.github.io/cctv/)",
@@ -49,9 +59,71 @@ def is_target(cam):
     return cid.startswith("L") or cid.startswith("E")
 
 
+def is_direct_stream_url(url):
+    """이 URL이 이미 재생 가능한 직접 스트림 주소인가.
+
+    UTIC JSP 엔드포인트가 아니라 .m3u8/.mp4 같은 미디어 URL이면 워커 /utic을
+    거치지 않고 그 주소를 직접 찔러야 한다. 워커는 쿼리가 없는 직접 URL에 404를
+    내서 멀쩡한 직영 카메라(L180075 마석사거리, L180076 마석윗3)를 broken으로
+    찍었다. 직접 스트림은 HTTP 200·정상 HLS 매니페스트로 확인됐다.
+    """
+    try:
+        path = urllib.parse.urlparse(url).path.lower()
+    except Exception:
+        return False
+    return path.endswith(".m3u8") or path.endswith(".mp4") or ".m3u8" in path
+
+
+def probe_direct_stream(url):
+    """직접 스트림 URL을 찔러 ok/404/기타로 분류 (워커 경유 없음)."""
+    try:
+        req = urllib.request.Request(url, headers=HEADERS)
+        r = urllib.request.urlopen(req, timeout=TIMEOUT, context=ctx)
+        body = r.read(500).decode(errors="replace").strip()
+        if body.startswith("#EXTM3U") or body.startswith("http") or "#EXTINF" in body:
+            return "ok"
+        return f"weird_{r.status}"
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return "404"
+        return f"http_{e.code}"
+    except Exception as e:
+        return f"err_{type(e).__name__}"
+
+
+def load_canary_ok_ids():
+    """최근 카나리에서 통과한 카메라 ID 집합 (감사 오탐의 두 번째 방어선).
+
+    카나리는 실제 HLS 세그먼트 도달을 확인하므로, 워커 404 판정보다 실측이
+    우선한다. data/canary_status.json 이 없거나 오래됐으면 빈 집합을 내어
+    기존 감사 동작을 그대로 유지한다.
+    """
+    try:
+        with open(CANARY_STATUS_FILE, "r", encoding="utf-8") as f:
+            snapshot = json.load(f)
+    except (OSError, ValueError):
+        return set()
+    ok_ids = set()
+    now = time.time()
+    for cid, rec in (snapshot.get("cameras") or {}).items():
+        if not isinstance(rec, dict) or not rec.get("ok"):
+            continue
+        checked_at = rec.get("checked_at") or snapshot.get("generated_at") or ""
+        try:
+            checked_ts = calendar.timegm(time.strptime(checked_at, "%Y-%m-%dT%H:%M:%SZ"))
+        except (ValueError, TypeError):
+            continue
+        if now - checked_ts <= CANARY_OK_MAX_AGE_HOURS * 3600:
+            ok_ids.add(cid)
+    return ok_ids
+
+
 def check_one(cam):
     """한 카메라를 worker /utic 으로 호출해 ok/404/기타 분류."""
     url = cam.get("url", "")
+    # P0-3: 이미 직접 스트림 주소인 카메라는 워커를 거치지 않고 직접 찐다.
+    if is_direct_stream_url(url):
+        return cam["id"], probe_direct_stream(url)
     try:
         qs = urllib.parse.urlparse(url).query
     except Exception:
@@ -107,6 +179,16 @@ def main(limit=None):
 
     broken_ids = set(by_status.get("404", []))
     ok_ids = set(by_status.get("ok", []))
+
+    # P0-3: 최근 카나리 통과 카메라는 감사 404 판정에서 제외한다. 카나리는 실제 HLS
+    # 세그먼트 도달을 확인하므로 워커 404보다 실측이 우선한다. 제외된 카메라는
+    # 아래 회복 경로를 타서 다음 실행에서 status='active'로 돌아간다.
+    canary_ok = load_canary_ok_ids()
+    canary_rescued = broken_ids & canary_ok
+    if canary_rescued:
+        print(f"[audit] canary allowlist rescued {len(canary_rescued)} camera(s) from 404: {sorted(canary_rescued)[:20]}")
+        broken_ids -= canary_ok
+        ok_ids |= canary_rescued
     print(f"[audit] confirmed broken (404): {len(broken_ids)}, ok: {len(ok_ids)}")
 
     # === cctv_data.json status 업데이트 ===

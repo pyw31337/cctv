@@ -998,15 +998,22 @@ function cctvHasUrl(cctv) {
 /**
  * Kick off a URL fetch for a camera that still has none and call `onReady`
  * afterwards. Returns true when a retry was scheduled (so the caller stops).
+ *
+ * `isStillValid` (optional) is checked when the URL finally arrives: the user
+ * may have searched elsewhere while the shard was loading, and a late
+ * callback must not resurrect a camera they have already moved on from.
+ * Callers that need a panel-level check can also guard inside `onReady`.
  */
-function retryWithCameraUrl(cctv, onReady, limit = 2) {
+function retryWithCameraUrl(cctv, onReady, limit = 2, isStillValid) {
     if (!cctv) return false;
     if (cctv._noUrl) return false;
     const attempts = Number(cctv._urlAttempts || 0);
     if (attempts >= limit) return false;
     cctv._urlAttempts = attempts + 1;
     ensureUrlsFor([cctv]).then(() => {
-        if (cctvHasUrl(cctv)) onReady();
+        if (!cctvHasUrl(cctv)) return;
+        if (typeof isStillValid === 'function' && !isStillValid()) return;
+        onReady();
     }).catch(() => {});
     return true;
 }
@@ -1017,6 +1024,12 @@ function refreshCameraPlayer(cctv) {
     const panel = Array.from(document.querySelectorAll('.video-panel'))
         .find(node => node.dataset.activeCctvId === cctv.id || node.dataset.cctvId === cctv.id);
     if (panel) {
+        // P0-1/P0-2 guard: the slot may have been re-rendered for a different
+        // camera while this camera's URL shard was loading. dataset.cctvId
+        // alone is stale-prone, so the slot's expected camera (written at
+        // render start) must match, and the render token must still be current.
+        if (panel.dataset.expectedCctvId !== cctv.id) return;
+        if (panel.dataset.renderToken && Number(panel.dataset.renderToken) !== (state.videoGridRenderToken || 0)) return;
         const index = Number(panel.dataset.cctvIndex || 0);
         attachStreamToPanel(panel, cctv, Number.isFinite(index) ? index : 0);
         return;
@@ -2110,6 +2123,25 @@ function setupEventListeners() {
             return;
         }
 
+        // P1-5: a domestic CCTV name hit jumps straight to that camera: move
+        // the grid there, then open its layer (the P0-1 guard shows a loading
+        // state while the URL shard arrives, and drops the open if the user
+        // moved on meanwhile).
+        const cctvId = item.dataset.cctvId;
+        if (cctvId) {
+            const cctv = state.cctvById?.get(cctvId) || findCctvById(cctvId);
+            if (cctv) {
+                e.preventDefault();
+                $('#search-results').classList.remove('active');
+                $('#dim-overlay').classList.remove('active');
+                if (cctv.lat && cctv.lng) {
+                    selectPlace(cctv.lat, cctv.lng, cctv.name, cctv.address || cctv.name);
+                }
+                openVideoLayer(cctv);
+                return;
+            }
+        }
+
         selectSearchResult(item);
     };
     $('#search-results').addEventListener('click', handleSearchResultsClick);
@@ -2530,6 +2562,41 @@ async function handleSearchSubmit() {
     }
 }
 
+// P1-5: search the domestic CCTV catalogue by camera name, so "마석역" can
+// offer the 마석사거리 camera directly instead of only moving the map.
+// Normalised substring match (spaces stripped); a trailing "역" is also tried
+// without the suffix, because place-style queries ("마석역") rarely appear
+// verbatim in camera names ("마석사거리"). Only playable, addressable cameras
+// are offered; the audit-flag exclusion (with the P0-3 canary defense)
+// applies here too. Synchronous scan of ~20k names: a few ms.
+function searchDomesticCctvsByName(query, limit = 5) {
+    const needle = String(query || '').replace(/\s+/g, '').toLowerCase();
+    if (needle.length < 2 || !state.cctvById) return [];
+    const base = needle.length > 2 && needle.endsWith('역') ? needle.slice(0, -1) : needle;
+    const scored = [];
+    for (const cctv of state.cctvById.values()) {
+        if (!cctv) continue;
+        if (!CctvPlayabilityEngine.isPlayableCandidate(cctv)) continue;
+        const name = String(cctv.name || '').replace(/\s+/g, '').toLowerCase();
+        if (!name) continue;
+        let score = -1;
+        if (name.startsWith(needle)) score = 0;
+        else if (name.includes(needle)) score = 1;
+        else if (base !== needle && name.includes(base)) score = 2;
+        if (score < 0) continue;
+        scored.push({ cctv, score });
+    }
+    scored.sort((a, b) => a.score - b.score || String(a.cctv.name || '').length - String(b.cctv.name || '').length);
+    return scored.slice(0, limit).map(({ cctv }) => ({
+        place_name: cctv.name,
+        address_name: `${getSourceMeta(cctv).label} · CCTV`,
+        y: cctv.lat,
+        x: cctv.lng,
+        isDomesticCctv: true,
+        cctvId: cctv.id
+    }));
+}
+
 // === Hybrid Search Logic ===
 function performHybridSearch(query) {
     return new Promise(async (resolve) => {
@@ -2583,6 +2650,9 @@ function performHybridSearch(query) {
             : Promise.resolve([])
         );
 
+        // P1-5: domestic CCTV catalogue by camera name (synchronous scan).
+        const cctvHits = searchDomesticCctvsByName(query);
+
         // Execute Parallel. World Tour data must be loaded here because the
         // search box is often the first place a user discovers global cams.
         const [places, regions] = await Promise.all([placePromise, regionPromise, worldPromise]);
@@ -2603,9 +2673,10 @@ function performHybridSearch(query) {
             worldCamId: cam.id
         }));
 
-        // Merge order: world-tour Korean cams → regions → places. World Tour
-        // entries are the most specific (landmark name match), so they win.
-        const combined = [...worldCams, ...regions, ...places];
+        // Merge order: world-tour Korean cams → domestic CCTV name matches →
+        // regions → places. World Tour entries and camera name matches are the
+        // most specific (landmark / camera name match), so they win.
+        const combined = [...worldCams, ...cctvHits, ...regions, ...places];
         resolve(combined);
     });
 }
@@ -2668,6 +2739,22 @@ function renderSearchResults(data) {
 
     if (data.length > 0) {
         resultsEl.innerHTML = data.slice(0, SEARCH_RESULT_LIMIT).map(place => {
+            if (place.isDomesticCctv) {
+                // P1-5: a domestic CCTV name hit. data-cctv-id routes the click
+                // to openVideoLayer (see handleSearchResultsClick).
+                return `
+                <div class="search-result-item cctv-search-result" data-cctv-id="${escapeHtml(place.cctvId)}" data-lat="${escapeHtml(place.y)}" data-lng="${escapeHtml(place.x)}" data-name="${escapeHtml(place.place_name)}" data-address="${escapeHtml(place.address_name || '')}">
+                    <div class="search-result-icon">📹</div>
+                    <div class="search-result-info">
+                        <div class="search-result-name">${escapeHtml(place.place_name)}</div>
+                        <div class="search-result-address">${escapeHtml(place.address_name || '')}</div>
+                    </div>
+                    <div class="search-result-actions">
+                        <button class="btn-share-search" data-action="share-video" title="4분할 영상으로 열기" aria-label="4분할 영상으로 열기">${SEARCH_VIDEO_SHARE_SVG}</button>
+                        <span class="search-result-tag">CCTV</span>
+                    </div>
+                </div>`;
+            }
             if (place.isWorldTourCam) {
                 // Distinct row: jumps into the world-tour player on click.
                 return `
@@ -2737,6 +2824,10 @@ function selectPlace(lat, lng, name, address) {
 
     // Update CCTVs
     updateNearestCctvs();
+    // P2-3: a camera that burned its 2 URL retries in an earlier search gets
+    // a fresh budget when the user searches again — otherwise one transient
+    // shard failure permanently disables retries for the session.
+    state.nearestCctvs.forEach(cctv => { if (cctv) delete cctv._urlAttempts; });
     renderServiceStatusBanner();
     renderVideoGrid();
     renderMapMarkers(); // Update markers on map
@@ -3304,7 +3395,13 @@ const CctvPlayabilityEngine = {
         const status = String(cctv.status || '').toLowerCase();
         const reason = String(cctv.health_reason || cctv.disabled_reason || cctv.status_note || '').toLowerCase();
 
-        if (status === 'manual_check' && /(?:http[_ -]?(?:404|410)|maintenance|점검|no[_ -]?stream|stream[_ -]?missing|not[_ -]?found|invalid[_ -]?(?:url|stream))/.test(reason)) {
+        // P0-3 defense: a recent canary pass (a real HLS segment was reached)
+        // beats an audit flag. The UTIC audit probes the worker /utic endpoint
+        // rather than the actual stream, so direct-stream cameras can be
+        // wrongly flagged http_404 (L180075/L180076). Measured evidence wins
+        // over the flag; without a fresh canary record the flag still applies.
+        const canaryPassed = getCanaryCameraRecord(cctv)?.ok === true;
+        if (!canaryPassed && status === 'manual_check' && /(?:http[_ -]?(?:404|410)|maintenance|점검|no[_ -]?stream|stream[_ -]?missing|not[_ -]?found|invalid[_ -]?(?:url|stream))/.test(reason)) {
             return false;
         }
 
@@ -3733,6 +3830,19 @@ function getCameraHealthMeta(cctv) {
         if (!isStoredPlaybackHealthFresh(playbackHealth)) {
             state.cameraPlaybackHealth.delete(cctv.id);
             queueStoredPlaybackHealthPersist();
+        } else if (playbackHealth.status === 'PLAYING') {
+            // P1-3 (second display path): the layer title and panel health
+            // read shortLabel/longLabel straight from the stored record. A
+            // record from minutes ago must not read as a live frame either.
+            return {
+                regionKey: inferRegionKey(cctv),
+                status: playbackHealth.status,
+                shortLabel: '최근에 재생됨',
+                longLabel: `${cctv.name || 'CCTV'} 최근에 이 브라우저에서 재생된 적이 있습니다`,
+                tone: 'ok-soft',
+                penalty: playbackHealth.penalty,
+                lastUpdated: playbackHealth.lastUpdated
+            };
         } else {
             return {
                 regionKey: inferRegionKey(cctv),
@@ -3844,14 +3954,39 @@ function getCameraHealthMeta(cctv) {
     };
 }
 
+// P1-3: only the panel that is showing THIS camera right now can claim a
+// confirmed frame. Video elements carry the camera they show in
+// dataset.activeCctvId (set by renderVideoGrid / attachStreamToPanel /
+// openVideoLayer), so a decoded frame is checkable in one query.
+function isCameraCurrentlyPlayingFrames(cctv) {
+    if (!cctv?.id || typeof document === 'undefined') return false;
+    let video = null;
+    try {
+        video = document.querySelector(`video[data-active-cctv-id="${CSS.escape(cctv.id)}"]`);
+    } catch (_) {
+        return false;
+    }
+    return Boolean(video && video.readyState >= 2 && video.videoWidth > 0);
+}
+
 function getCameraPlaybackConfidence(cctv, health = getCameraHealthMeta(cctv)) {
+    // P1-3: "프레임 확인됨" is only honest for the panel that is showing this
+    // camera right now. A stored record only proves it played at some point
+    // in the last 15 minutes — downgraded to "recently played" below.
+    if (isCameraCurrentlyPlayingFrames(cctv)) {
+        return {
+            tone: 'ok',
+            label: '프레임 확인됨',
+            title: '현재 화면에서 영상 프레임이 확인되었습니다.'
+        };
+    }
     const playbackHealth = cctv && cctv.id ? state.cameraPlaybackHealth.get(cctv.id) : null;
     if (playbackHealth && isStoredPlaybackHealthFresh(playbackHealth)) {
         if (playbackHealth.status === 'PLAYING') {
             return {
-                tone: 'ok',
-                label: '현재 브라우저에서 재생 확인',
-                title: '방금 이 브라우저에서 영상 프레임이 확인되었습니다.'
+                tone: 'ok-soft',
+                label: '최근에 재생됨',
+                title: `최근 ${Math.max(1, Math.round(PLAYBACK_HEALTH_OK_TTL_MS / 60000))}분 안에 이 브라우저에서 재생된 적이 있습니다. 현재 화면의 재생 상태와 다를 수 있습니다.`
             };
         }
         if (playbackHealth.status === 'PLAYBACK_ERROR' || playbackHealth.tone === 'danger') {
@@ -5857,6 +5992,11 @@ function renderVideoGrid() {
         resetPanelRetryState(panel);
 
         if (cctv) {
+            // P0-2: record what this slot is about to show BEFORE any async
+            // work, so late URL callbacks for the previous camera can be
+            // recognised as stale (see refreshCameraPlayer).
+            panel.dataset.expectedCctvId = cctv.id;
+            panel.dataset.renderToken = String(renderToken);
             const delay = index * 120; // Start all four feeds quickly without a request burst.
             // Warm the verified fallback while the primary feed is loading.
             prepareManualRetryFallback(panel, cctv);
@@ -5868,23 +6008,45 @@ function renderVideoGrid() {
                     await withTimeout(ensureUrlsFor([cctv]), 2500);
                 }
                 if (state.videoGridRenderToken !== renderToken) return;
-                // Create and insert video element
-                const video = createVideoElement(cctv);
-                wrapper.appendChild(video);
-                if (video.tagName === 'VIDEO') {
-                    video.dataset.activeCctvId = cctv.id;
-                    video.dataset.sourceIndex = '0';
-                    video._activeCctv = cctv;
-                }
+                // Show "connecting" at once so the slot is not blank while the
+                // primary probe below runs.
                 const loadingCopy = getStreamLoadingCopy(cctv);
                 const loadingIndicator = showStreamLoadingIndicator(wrapper, loadingCopy.title, loadingCopy.detail);
+                // P1-1: pre-verify the primary camera before drawing it. A
+                // failed primary is swapped for a verified nearby fallback
+                // from the start instead of showing a black panel for 12s.
+                // Resolver-only cameras (no probeable URL) skip straight to
+                // the player; the watchdog + failover still cover them.
+                // At most 4 probes run at once (one per slot).
+                let slotCctv = cctv;
+                if (cctvHasUrl(cctv) && getStandbyProbeUrl(cctv)) {
+                    const primaryOk = await probePrimaryCamera(cctv);
+                    if (state.videoGridRenderToken !== renderToken) return;
+                    if (!primaryOk) {
+                        const verifiedFallback = await withTimeout(
+                            prepareVerifiedManualRetryFallback(panel, cctv), 6000, null
+                        );
+                        if (state.videoGridRenderToken !== renderToken) return;
+                        if (verifiedFallback) slotCctv = verifiedFallback;
+                    }
+                }
+                // Create and insert video element
+                const video = createVideoElement(slotCctv);
+                wrapper.appendChild(video);
+                if (video.tagName === 'VIDEO') {
+                    video.dataset.activeCctvId = slotCctv.id;
+                    video.dataset.sourceIndex = '0';
+                    video._activeCctv = slotCctv;
+                }
                 bindStreamLoadingIndicator(wrapper, video, loadingIndicator);
 
-                panel.dataset.cctvId = cctv.id;
+                panel.dataset.cctvId = slotCctv.id;
+                panel.dataset.expectedCctvId = slotCctv.id;
+                panel.dataset.renderToken = String(renderToken);
                 panel.dataset.slotIndex = index;
                 panel.dataset.cctvIndex = index;
-                scheduleVideoHealthProbe(panel, cctv, video);
-                prepareManualRetryFallback(panel, cctv);
+                scheduleVideoHealthProbe(panel, slotCctv, video);
+                prepareManualRetryFallback(panel, slotCctv);
             }, delay);
 
             // Update dropdown trigger with compact status dot instead of status text.
@@ -6128,6 +6290,52 @@ async function probeStandbyCandidate(candidate) {
         setStandbyProbeCache(candidate, false, error?.name || 'probe-failed');
     } finally {
         clearTimeout(timer);
+    }
+    return false;
+}
+
+// P1-1: pre-verify a primary (slot) camera the same way the standby probe
+// verifies fallback candidates — fetch its probeable URL (direct .m3u8,
+// GITS/KB proxy, ...) and confirm a manifest arrives. One retry separates a
+// transient upstream delay from a dead feed. Unlike probeStandbyCandidate this
+// deliberately does NOT record PLAYING health: a probe is not playback
+// (see P1-3). Returns true when the camera is worth drawing, false when the
+// slot should start from a verified fallback instead. Resolver-only cameras
+// (no probeable URL) return true: the player + watchdog still cover them.
+async function probePrimaryCamera(cctv) {
+    if (!cctv || !cctvHasUrl(cctv)) return false;
+    const cached = getStandbyProbeCache(cctv);
+    if (cached) return cached.ok === true;
+    const probeUrl = getStandbyProbeUrl(cctv);
+    if (!probeUrl) return true;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+        if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 400));
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), STANDBY_FALLBACK_PROBE_TIMEOUT_MS);
+        try {
+            const response = await fetch(probeUrl, {
+                cache: 'no-store',
+                redirect: 'follow',
+                signal: controller.signal,
+                headers: probeUrl.includes('.mp4') ? { Range: 'bytes=0-2048' } : undefined
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const contentType = response.headers.get('content-type') || '';
+            const finalUrl = response.url || probeUrl;
+            let ok = response.ok;
+            if (probeUrl.includes('.m3u8') || finalUrl.includes('.m3u8') || contentType.includes('mpegurl')) {
+                const text = await response.text();
+                ok = text.includes('#EXTM3U') || text.includes('#EXTINF');
+            }
+            if (ok) {
+                setStandbyProbeCache(cctv, true, 'primary-probe-ok');
+                return true;
+            }
+        } catch (error) {
+            if (attempt === 1) setStandbyProbeCache(cctv, false, error?.name || 'primary-probe-failed');
+        } finally {
+            clearTimeout(timer);
+        }
     }
     return false;
 }
@@ -6509,9 +6717,16 @@ function initPanelControls() {
 function attachStreamToPanel(panel, cctv, cctvIndex) {
     resetPanelRetryState(panel);
 
+    // P0-2: from here on this panel belongs to cctv. (Re-asserted after
+    // cleanupVideo below, which drops stale panel identity.)
+    if (cctv) panel.dataset.expectedCctvId = cctv.id;
+
     // Swapping to a camera from another tile: make sure its URL is present.
-    if (cctv && !cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => {
-        if (panel && panel.isConnected) attachStreamToPanel(panel, cctv, cctvIndex);
+    if (cctv && !cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => attachStreamToPanel(panel, cctv, cctvIndex), 2, () => {
+        // P0-1 guard (same pattern as prepareManualRetryFallback): the panel
+        // may have been re-rendered for another camera while the URL shard
+        // was loading. Attach only if this panel still expects this camera.
+        return Boolean(panel) && panel.isConnected && panel.dataset.expectedCctvId === cctv.id;
     })) {
         return;
     }
@@ -6543,6 +6758,8 @@ function attachStreamToPanel(panel, cctv, cctvIndex) {
 
     // Update panel data
     panel.dataset.cctvId = cctv.id;
+    panel.dataset.expectedCctvId = cctv.id;
+    panel.dataset.renderToken = String(state.videoGridRenderToken || 0);
     panel.dataset.cctvIndex = cctvIndex;
     scheduleVideoHealthProbe(panel, cctv, video);
     prepareManualRetryFallback(panel, cctv);
@@ -8035,6 +8252,16 @@ function cleanupVideo(container) {
     if (panel && panel._loadingTimer) {
         clearTimeout(panel._loadingTimer);
         panel._loadingTimer = null;
+    }
+
+    // P0-2: drop the stale camera identity together with the player. A late
+    // URL callback for the old camera must not match this panel again — the
+    // slot's new identity is written at render start (renderVideoGrid /
+    // attachStreamToPanel), and refreshCameraPlayer requires the match.
+    if (panel && panel.dataset) {
+        delete panel.dataset.cctvId;
+        delete panel.dataset.expectedCctvId;
+        delete panel.dataset.renderToken;
     }
 
     const video = container.querySelector('video');
@@ -9748,9 +9975,46 @@ function getCameraNavigationList() {
     return state.nearestCctvs;
 }
 
+// Shown while openVideoLayer waits for a camera's URL shard: the layer opens
+// at once (so the user sees a reaction instead of nothing) and the guarded
+// retry callback fills it in when the address arrives — or drops it if the
+// user moved on. If the address never arrives, the loading state is replaced
+// by an error after 30s instead of spinning forever.
+function showVideoLayerUrlLoading(cctv) {
+    const layer = $('#video-layer');
+    const frame = $('#video-frame');
+    if (!layer || !frame) return;
+    cleanupVideo(frame);
+    state.activeCctvId = cctv.id;
+    const titleEl = $('#video-layer-title');
+    if (titleEl) titleEl.textContent = cctv.name || 'CCTV';
+    showStreamLoadingIndicator(frame, '영상 주소를 받아오는 중', '주소가 도착하면 자동으로 재생합니다.');
+    layer.classList.add('active');
+    syncUrlState();
+    setTimeout(() => {
+        if (state.activeCctvId !== cctv.id) return;
+        if (cctvHasUrl(cctv)) return;
+        if (!layer.classList.contains('active')) return;
+        cleanupVideo(frame);
+        frame.appendChild(createErrorPlaceholder({
+            message: '영상 주소를 받아오지 못했습니다',
+            detail: '이 카메라는 재생 주소를 아직 받지 못했습니다. 다른 카메라를 골라 보세요.',
+            cctv
+        }));
+    }, 30000);
+}
+
 function openVideoLayer(cctv) {
     if (!cctv) return;
-    if (!cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => openVideoLayer(cctv))) {
+    if (!cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => openVideoLayer(cctv), 2, () => {
+        // P0-1 guard: only open if the layer is still waiting for THIS camera.
+        // closeVideoLayer clears state.activeCctvId and opening another camera
+        // replaces it, so a stale callback drops silently instead of popping
+        // an old camera's layer over the current screen.
+        return state.activeCctvId === cctv.id
+            && document.querySelector('#video-layer')?.classList.contains('active');
+    })) {
+        showVideoLayerUrlLoading(cctv);
         return;
     }
     if (isKnownUnavailableCamera(cctv)) {
@@ -10719,15 +10983,31 @@ function setupVideoLayerSwipe() {
 }
 
 // 4. Hls Live Check & Live Badge Rendering
+// P1-2: LEVEL_LOADED only proves the playlist arrived, not that any frame
+// did — a black screen used to wear a LIVE badge. Remember the manifest
+// signal, but attach the badge only once the first frame is actually decoded
+// (readyState >= 2 && videoWidth > 0). Until then the loading indicator
+// ("영상 연결 중") is the honest state.
 function bindHlsLiveCheck(hls, video) {
     if (!hls || !video) return;
-    hls.on(Hls.Events.LEVEL_LOADED, (event, data) => {
-        const isLive = data && data.details && data.details.live;
-        if (isLive) {
+    const attachLiveBadgeIfFrame = () => {
+        if (video.dataset.isLive === 'true') return;
+        if (video.dataset.hlsManifestLive !== 'true') return;
+        if (video.readyState >= 2 && video.videoWidth > 0) {
             video.controls = false;
             video.dataset.isLive = 'true';
             ensureLiveBadge(video);
         }
+    };
+    hls.on(Hls.Events.LEVEL_LOADED, (event, data) => {
+        const isLive = data && data.details && data.details.live;
+        if (isLive) {
+            video.dataset.hlsManifestLive = 'true';
+            attachLiveBadgeIfFrame();
+        }
+    });
+    ['loadeddata', 'playing', 'canplay'].forEach(eventName => {
+        video.addEventListener(eventName, attachLiveBadgeIfFrame);
     });
 }
 
@@ -11461,6 +11741,14 @@ function getHighwayRouteItem(routeName) {
     return cachedHighwayRouteMap?.get(routeName) || null;
 }
 
+// P1-4: the toast count is capped at NEAREST_RESULT_LIMIT, so a full route
+// reads "CCTV 100개" while the list says 190 points and the detail says 60.
+// Say "최대" when the cap bit, so the three numbers stop looking like they
+// disagree about the same thing.
+function formatHighwayCctvCount(count) {
+    return count >= NEAREST_RESULT_LIMIT ? `최대 ${count}개` : `${count}개`;
+}
+
 function applyHighwayCctvSelection(targetCctvs, bannerHtml) {
     if (targetCctvs.length === 0) return false;
     if (!state.backupNearestCctvs) {
@@ -11535,7 +11823,7 @@ async function showHighwayRouteCctvs(routeName, buttonEl, target) {
 
         applyHighwayCctvSelection(
             ranked,
-            `🛣 <strong>${escapeHtml(routeName)}</strong> CCTV ${ranked.length}개${summaryText ? ` · ${escapeHtml(summaryText)}` : ''}`
+            `🛣 <strong>${escapeHtml(routeName)}</strong> CCTV ${formatHighwayCctvCount(ranked.length)}${summaryText ? ` · ${escapeHtml(summaryText)}` : ''}`
         );
     } finally {
         if (buttonEl) {
@@ -11713,7 +12001,7 @@ function renderHighwayRouteMapCard(routeName, cctvs, ranked) {
     $('#map-view')?.appendChild(card);
     card.querySelector('.highway-route-map-card-close')?.addEventListener('click', () => clearHighwayRouteView());
     card.querySelector('.highway-route-map-card-split')?.addEventListener('click', () => {
-        const banner = `🛣 <strong>${escapeHtml(routeName)}</strong> CCTV ${ranked.length}개${summary ? ` · ${escapeHtml(trafficText)}` : ''}`;
+        const banner = `🛣 <strong>${escapeHtml(routeName)}</strong> CCTV ${formatHighwayCctvCount(ranked.length)}${summary ? ` · ${escapeHtml(trafficText)}` : ''}`;
         clearHighwayRouteView({ restoreMarkers: false });
         applyHighwayCctvSelection(ranked, banner);
     });
@@ -12362,6 +12650,7 @@ function renderHighwayRouteDetail(routeName) {
         .filter(section => normalizeHighwayRouteName(section.routeName) === routeName)
         .sort((a, b) => (a.conzoneName || '').localeCompare(b.conzoneName || ''));
     const points = getHighwayRoutePointNames(route, 60);
+    const pointsCapped = points.length >= 60;
     const playableCount = route.cctvs.filter(isPlayableHighwayCandidate).length;
 
     detail.innerHTML = `
@@ -12374,7 +12663,7 @@ function renderHighwayRouteDetail(routeName) {
                 <h2 class="highway-detail-title">${escapeHtml(routeName)}</h2>
                 ${gradeMeta ? `<span class="highway-grade-pill tone-${gradeMeta.tone}">${escapeHtml(trafficText)}</span>` : ''}
             </div>
-            <p class="highway-detail-meta">CCTV ${route.cctvs.length}대 · 재생 가능 ${playableCount}대 · 지점 ${points.length}곳</p>
+            <p class="highway-detail-meta">CCTV ${route.cctvs.length}대 · 재생 가능 ${playableCount}대 · 지점 ${pointsCapped ? '최대 ' : ''}${points.length}곳</p>
             <div class="highway-detail-actions">
                 <button type="button" class="highway-detail-action is-primary" data-hw-action="map">지도에서 노선 보기</button>
                 <button type="button" class="highway-detail-action" data-hw-action="split">4분할로 재생</button>
