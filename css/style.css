@@ -5488,6 +5488,26 @@ body.map-moving *::after {
 .precip-restore-btn:hover {
     background: #2563eb;
 }
+.precip-restore-close {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-right: -6px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: #cbd5e1;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+.precip-restore-close:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+}
 
 /* 4. Map CCTV Custom Inline Preview Card */
 .map-cctv-preview-card {
@@ -6674,14 +6694,28 @@ body.map-moving *::after {
     white-space: nowrap;
 }
 
-.highway-route-card-cta {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    margin-top: 2px;
+.highway-route-card-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+}
+.highway-route-card-action {
+    padding: 6px 14px;
+    border: 1px solid rgba(134, 239, 172, 0.45);
+    border-radius: 999px;
+    background: rgba(74, 222, 128, 0.12);
     color: #86efac;
-    font-size: 12px;
+    font: inherit;
+    font-size: 12.5px;
     font-weight: 800;
+    cursor: pointer;
+}
+.highway-route-card-action:hover {
+    background: rgba(74, 222, 128, 0.22);
+}
+.highway-route-card-action:disabled {
+    opacity: 0.55;
+    cursor: wait;
 }
 
 @media (max-width: 560px) {
