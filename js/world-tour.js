@@ -1475,7 +1475,7 @@ function bindWorldTourListPanel(root, cams, selected) {
             // A region click is an explicit user action — clear any
             // active search so the user sees the new region's results.
             state.worldTourListSearch = '';
-            rerenderWithList();
+            rerenderWithList(state.selectedWorldTourId, { keepSelected: false });
             return;
         }
 
@@ -1883,7 +1883,7 @@ function renderWorldPageStage(selected, visibleCams) {
 }
 
 function renderWorldTourPage(selectedId, options = {}) {
-    return renderWorldPage(selectedId, options);
+    return renderWorldPage(options.keepSelected === false ? undefined : selectedId, options);
 }
 
 let worldPageRenderedMode = null;
@@ -2112,7 +2112,7 @@ function bindWorldPage(host, cams, selected, visibleCams) {
 
 function renderWorldCamsForPage(selectedId, options = {}) {
     return renderWorldPage(
-        options.keepSelected ? (selectedId || state.selectedWorldTourId) : state.selectedWorldTourId,
+        options.keepSelected ? (selectedId || state.selectedWorldTourId) : undefined,
         { viewMode: state.worldTourViewMode, keepScroll: true }
     );
 }
@@ -2120,7 +2120,7 @@ function renderWorldCamsForPage(selectedId, options = {}) {
 async function renderWorldTourCams(selectedId = state.selectedWorldTourId, options = {}) {
     const pageHost = document.getElementById('world-list');
     if (pageHost) {
-        return renderWorldPage(selectedId, options);
+        return renderWorldPage(options.keepSelected === false ? undefined : selectedId, options);
     }
     const list = getWorldTourHost();
     if (!list) return;
@@ -2165,7 +2165,7 @@ async function renderWorldTourCams(selectedId = state.selectedWorldTourId, optio
 
         let selectedFromVisible = visibleCams.find(cam => cam.id === selectedId);
         const selectedFromAll = cams.find(cam => cam.id === selectedId);
-        if (!selectedFromVisible && selectedFromAll) {
+        if (!selectedFromVisible && selectedFromAll && options.keepSelected !== false) {
             state.worldTourListCountry = 'All';
             if (state.worldTourRegion !== 'All' && state.worldTourRegion !== WORLD_TOUR_FAVORITE_REGION) {
                 state.worldTourRegion = selectedFromAll.region || 'All';
@@ -2173,7 +2173,7 @@ async function renderWorldTourCams(selectedId = state.selectedWorldTourId, optio
             visibleCams = getWorldTourVisibleCams(cams);
             selectedFromVisible = visibleCams.find(cam => cam.id === selectedId);
         }
-        const selected = selectedFromVisible || selectedFromAll || visibleCams[0] || cams[0];
+        const selected = selectedFromVisible || (options.keepSelected === false ? visibleCams[0] : selectedFromAll) || visibleCams[0] || cams[0];
         state.selectedWorldTourId = selected.id;
         syncWorldTourUrlState(selected, { viewMode: state.worldTourViewMode });
         updateWorldTourHeaderSwitch(selected);
