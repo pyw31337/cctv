@@ -1484,7 +1484,10 @@ select {
     z-index: 2100;
 }
 
-#overlays>* {
+/* .dim-overlay는 꺼져 있을 때도 #overlays>* 의 명시도가 .dim-overlay 규칙을
+   이겨 pointer-events:auto가 되어 화면 전체 클릭을 가로채던 상태였다.
+   꺼진 딤 오버레이는 클릭 대상에서 빼고, 켜진 상태(.active)의 auto만 남긴다. */
+#overlays>*:not(.dim-overlay) {
     pointer-events: auto;
 }
 
@@ -5440,7 +5443,9 @@ body.map-moving *::after {
 .precip-restore-banner {
     position: fixed;
     /* The bottom bar sits at the bottom; keep its buttons clickable. */
-    bottom: calc(var(--bottom-bar-space) + 8px + env(safe-area-inset-bottom, 0px));
+    /* 하단 바 실측보다 넉넉히 띄운다. --bottom-bar-space(148px)는 추정치라
+       바가 조금만 커져도 토스트가 바 아래로 들어가 ×가 눌리지 않던 문제. */
+    bottom: calc(var(--bottom-bar-space) + 16px + env(safe-area-inset-bottom, 0px));
     left: 50%;
     transform: translateX(-50%) translateY(100px);
     background: rgba(15, 23, 42, 0.92);
@@ -5448,7 +5453,10 @@ body.map-moving *::after {
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
     padding: 10px 20px;
     border-radius: 999px;
-    z-index: 2000;
+    /* z 2000이던 토스트가 #overlays(2100)·검색 결과(2201)·공유 토스트(3000)
+       아래에 깔려, 오버레이가 열린 상태에서는 보이지 않고 ×도 눌리지 않던 문제.
+       세계 투어 레이어(5000)·비밀번호 변경(10005)·인증 잠금(99999)보다는 아래에 둔다. */
+    z-index: 3100;
     color: #f8fafc;
     font-size: 13px;
     display: flex;
@@ -5489,24 +5497,37 @@ body.map-moving *::after {
     background: #2563eb;
 }
 .precip-restore-close {
+    position: relative;
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
+    width: 28px;
+    height: 28px;
     margin-right: -6px;
     border: none;
     border-radius: 50%;
     background: transparent;
     color: #cbd5e1;
-    font-size: 16px;
+    font-size: 17px;
     line-height: 1;
     cursor: pointer;
 }
-.precip-restore-close:hover {
+/* 보이는 ×는 작아도 누르는 영역은 넓힌다(검색 지우기 버튼과 같은 방식). */
+.precip-restore-close::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+    border-radius: inherit;
+}
+.precip-restore-close:hover,
+.precip-restore-close:focus-visible {
     background: rgba(255, 255, 255, 0.14);
     color: #fff;
+}
+.precip-restore-close:focus-visible {
+    outline: 2px solid #86efac;
+    outline-offset: 2px;
 }
 
 /* 4. Map CCTV Custom Inline Preview Card */
@@ -6540,6 +6561,16 @@ body.map-moving *::after {
 
 .highway-route-list { max-width: 1120px; margin: 0 auto; }
 .highway-route-list[hidden] { display: none; }
+
+/* 고속도로 목록 마지막 행(영상/노선 버튼)이 하단 탭에 반쯤 가려지던 문제.
+   .page 기본 하단 여백(var(--bottom-bar-space) + 20px)은 추정치라 여유가 적어,
+   고속도로 페이지에만 하단 여백을 넉넉히 둔다. 고속도로 모드에서는
+   --bottom-bar-space가 96px이므로 하단 여백은 144px이 되어, 검색줄이 보이는
+   상태의 하단 바(약 128px)보다도 위에 마지막 행이 온다. 노선 상세도 같은
+   .page 안에 있어 함께 여유를 얻는다. */
+#highway-view .page {
+    padding-bottom: calc(var(--bottom-bar-space) + 48px);
+}
 
 .highway-route-grid {
     display: grid;
