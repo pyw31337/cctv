@@ -135,6 +135,16 @@ const MANUAL_RETRY_FALLBACK_RADIUS_KM = 18;
 const STANDBY_FALLBACK_PROBE_TIMEOUT_MS = 4500;
 const AUTO_FAILOVER_FALLBACK_WAIT_MS = 2800;
 const FALLBACK_PROBE_CONCURRENCY = 4;
+// Fix 4: 페일오버 세션 상한 — 시도마다 12초씩 더해지면 한 카메라에서
+// 60초 넘게 "대체 영상 연결 중"만 보인다. 첫 시도 시작부터 잰 세션
+// 시한을 넘기면 더는 백업·재시도·다른 카메라로 자동 이동하지 않고
+// 정직한 실패 상태를 보여준다. 비제주 18초(1차 시도 12초 + 백업
+// 6초), 제주 24초(1차 시도 18초 + 백업 6초).
+const FAILOVER_SESSION_DEADLINE_MS = 18000;
+const FAILOVER_SESSION_DEADLINE_JEJU_MS = 24000;
+// Fix 4: 검색 상한 — 카카오 콜백에 타임아웃이 없어 SDK가 멈추면
+// 검색 자체가 영원히 안 끝난다. 이 시간이 지나면 온 것만으로 낸다.
+const SEARCH_TIMEOUT_MS = 6000;
 const STABILITY_MODE_PRIMARY_TARGET = 4;
 const STABILITY_MODE_EXPANDED_RADIUS_KM = 24;
 const STABILITY_MODE_EMERGENCY_RADIUS_KM = 45;
@@ -2539,6 +2549,17 @@ function renderSearchItem(item, isBookmarked, options = {}) {
     `;
 }
 
+// Fix 4: 검색이 끝나기 전까지 드롭다운에 "검색 중…"을 보여준다.
+// 카카오가 멈춰도 사용자는 검색이 진행 중인지 알 수 있다. 결과·
+// 히스토리가 오면 renderSearchResults/showSearchHistory가 갈아쓴다.
+function showSearchProgress() {
+    const resultsEl = $('#search-results');
+    if (!resultsEl) return;
+    resultsEl.innerHTML = '<div class="search-empty">검색 중…</div>';
+    resultsEl.classList.add('active');
+    document.querySelector('#dim-overlay')?.classList.add('active');
+}
+
 async function handleSearchInput(e) {
     const query = e.target.value.trim();
     if (query.length < 1) {
@@ -2558,6 +2579,7 @@ async function handleSearchInput(e) {
 
     // Debounce is handled by event listener, but ensuring async behavior
     const requestToken = ++searchRequestToken;
+    showSearchProgress();
     try {
         const results = await performHybridSearch(query);
         if (requestToken !== searchRequestToken || $('#search-input').value.trim() !== query) return;
@@ -2602,6 +2624,7 @@ async function handleSearchSubmit() {
     }
 
     try {
+        showSearchProgress();
         const results = await performHybridSearch(query);
         if (requestToken !== searchRequestToken || $('#search-input').value.trim() !== query) return;
 
@@ -2716,9 +2739,21 @@ function performHybridSearch(query) {
         // P1-5: domestic CCTV catalogue by camera name (synchronous scan).
         const cctvHits = searchDomesticCctvsByName(query);
 
+        // Fix 4: 카카오 콜백에 타임아웃이 없어 SDK가 멈추면 검색 자체가
+        // 영원히 안 끝난다 (25초 넘게 그리드가 안 바뀌는 관찰). 6초가
+        // 지나면 온 것만으로 결과를 낸다 — 카메라 이름 검색은 동기라
+        // 항상 포함된다.
+        const withSearchTimeout = (promise) => Promise.race([
+            promise,
+            new Promise(resolve => setTimeout(() => resolve([]), SEARCH_TIMEOUT_MS))
+        ]);
         // Execute Parallel. World Tour data must be loaded here because the
         // search box is often the first place a user discovers global cams.
-        const [places, regions] = await Promise.all([placePromise, regionPromise, worldPromise]);
+        const [places, regions] = await Promise.all([
+            withSearchTimeout(placePromise),
+            withSearchTimeout(regionPromise),
+            withSearchTimeout(worldPromise)
+        ]);
 
         // 3. Korean World Tour cams (경복궁/광안대교/남산타워 등) — surface
         //    in the same dropdown so the user can jump straight to the
@@ -5154,6 +5189,9 @@ function armVideoPlaybackWatchdog(video, cctv, onUnhealthy, options = {}) {
             lastProgressAt = Date.now();
             const wrapper = video.closest('.video-content-wrapper') || video.parentElement;
             if (wrapper) wrapper.dataset.autoRetryPrimaryCount = '0';
+            // Fix 4: 프레임이 잡히면 세션은 끝난다. 나중에 같은 카메라가
+            // 멈추면 그때 새 세션으로 다시 잰다.
+            if (wrapper) clearFailoverSession(wrapper);
         }
     }
 
@@ -5164,6 +5202,8 @@ function armVideoPlaybackWatchdog(video, cctv, onUnhealthy, options = {}) {
             stallStartedAt = null;
             lastProgressAt = Date.now();
             lastCurrentTime = currentTime;
+            // Fix 4: 시간이 흐르면 재생 중인 것이다. 세션 상한을 푼다.
+            clearFailoverSession(video.closest('.video-content-wrapper') || video.parentElement);
         }
     }
 
@@ -5320,6 +5360,20 @@ function buildShareUrl(cctv) {
         const id = p.dataset.cctvId;
         if (id) gridIds.push(id);
     });
+    // Fix 4: 부트 직후에는 패널의 dataset.cctvId가 아직 안 채워져 있다
+    // (renderVideoGrid의 슬롯 타이머가 비동기로 채운다). 그 상태에서
+    // syncUrlState가 URL을 갈아쓰면 ?cams=가 사라진다. 패널에 id가
+    // 없으면 state에서 같은 그리드를 읽어 URL을 보존한다. 복원 기록이
+    // 있으면 그것을, 없으면 지금 보이는 그리드 앞 4대를 쓴다.
+    if (gridIds.length === 0) {
+        if (Array.isArray(state.restoredGridCctvIds) && state.restoredGridCctvIds.length > 0) {
+            gridIds.push(...state.restoredGridCctvIds);
+        } else if (Array.isArray(state.nearestCctvs)) {
+            state.nearestCctvs.slice(0, 4).forEach(cctv => {
+                if (cctv && cctv.id) gridIds.push(cctv.id);
+            });
+        }
+    }
     if (gridIds.length > 0) {
         params.set('cams', gridIds.join(','));
     }
@@ -6291,6 +6345,10 @@ function renderVideoGrid() {
             // recognised as stale (see refreshCameraPlayer).
             panel.dataset.expectedCctvId = cctv.id;
             panel.dataset.renderToken = String(renderToken);
+            // Fix 4: 이 슬롯이 보여줄 카메라를 청구한다. URL 대기·사전
+            // 검증이 끝나기 전에 다른 슬롯이 같은 피드를 폴백으로
+            // 고르지 못하게 한다.
+            claimPanelCctv(panel, cctv);
             const delay = index * 120; // Start all four feeds quickly without a request burst.
             // Warm the verified fallback while the primary feed is loading.
             prepareManualRetryFallback(panel, cctv);
@@ -6355,6 +6413,10 @@ function renderVideoGrid() {
                     video._activeCctv = slotCctv;
                 }
                 bindStreamLoadingIndicator(wrapper, video, loadingIndicator);
+                // Fix 4: 이 슬롯의 재생 시도 세션을 새로 잰다. 사전 검증에서
+                // 교체된 카메라는 바뀐 쪽으로 청구한다.
+                startFailoverSession(wrapper, slotCctv, { force: true });
+                claimPanelCctv(panel, slotCctv);
 
                 panel.dataset.cctvId = slotCctv.id;
                 panel.dataset.expectedCctvId = slotCctv.id;
@@ -6502,6 +6564,23 @@ function addCctvReservationKeys(reservedKeys, cctv) {
     getCctvReservationKeys(cctv).forEach(key => reservedKeys.add(key));
 }
 
+// Fix 4: 페일오버 청구 등록 — getManualRetryReservedKeys와
+// getActiveGridCctvIds/getActiveGridReservationKeys는 DOM 스냅샷이라,
+// 페일오버 중인 슬롯(영상이 지워지고 새 영상이 아직 안 붙은 슬롯)이
+// 안 보인다. 동시에 실패한 슬롯들이 같은 "가장 가까운 정상 카메라"를
+// 각자 고르면 한 피드가 여러 슬롯에 뜬다(제주 탑동 해안 3슬롯).
+// 슬롯이 카메라를 배정받는 순간 동기적으로 청구해 두면, 다른 슬롯의
+// 예약 계산에 바로 보인다. 청구는 패널에 한 개만 남고 다음 청구가
+// 오면 교체된다. 패널이 DOM에서 사라지면 예약 계산
+// (querySelectorAll('.video-panel'))에서 같이 사라지므로 오래된
+// 청구가 남지 않는다. cleanupVideo는 청구를 지우지 않는다 — 페일오버
+// 도중에 이전 청구가 풀리면 그 슬롯이 비어 보이게 된다.
+function claimPanelCctv(panel, cctv) {
+    if (!panel || !cctv) return;
+    panel._claimedCctvKeys = new Set(getCctvReservationKeys(cctv));
+    panel._claimedCctvId = cctv.id;
+}
+
 function getManualRetryReservedKeys(currentPanel) {
     const reservedKeys = new Set();
     const panels = document.querySelectorAll ? document.querySelectorAll('.video-panel') : [];
@@ -6515,6 +6594,12 @@ function getManualRetryReservedKeys(currentPanel) {
         const prepared = panel._preparedRetryFallback?.cctv
             || findCctvById(panel.dataset?.preparedRetryFallbackId);
         addCctvReservationKeys(reservedKeys, prepared);
+
+        // Fix 4: 페일오버 중인 슬롯의 청구도 예약에 넣는다. 영상·
+        // dataset.cctvId가 지워진 슬롯은 위 두 경로로는 안 보인다.
+        if (panel._claimedCctvKeys) {
+            panel._claimedCctvKeys.forEach(key => reservedKeys.add(key));
+        }
     });
 
     return reservedKeys;
@@ -7078,6 +7163,9 @@ function attachStreamToPanel(panel, cctv, cctvIndex) {
     // P0-2: from here on this panel belongs to cctv. (Re-asserted after
     // cleanupVideo below, which drops stale panel identity.)
     if (cctv) panel.dataset.expectedCctvId = cctv.id;
+    // Fix 4: 이 슬롯이 보여줄 카메라를 URL 대기가 끝나기 전에 청구한다.
+    // 동시에 실패한 다른 슬롯이 같은 피드를 폴백으로 고르지 못하게 한다.
+    if (cctv) claimPanelCctv(panel, cctv);
 
     // Swapping to a camera from another tile: make sure its URL is present.
     if (cctv && !cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => attachStreamToPanel(panel, cctv, cctvIndex), 2, () => {
@@ -7096,6 +7184,9 @@ function attachStreamToPanel(panel, cctv, cctvIndex) {
         wrapper.className = 'video-content-wrapper';
         panel.appendChild(wrapper);
     }
+
+    // Fix 4: 새 카메라 시도마다 페일오버 세션을 새로 잰다.
+    startFailoverSession(wrapper, cctv, { force: true });
 
     addRecentlyViewedCctv(cctv);
     if (!state.autoRetryCounts) state.autoRetryCounts = {};
@@ -7592,9 +7683,11 @@ function createVideoElement(cctv, sourceIndex = 0) {
                 lowLatencyMode: true,
                 capLevelToPlayerSize: true,
                 manifestLoadingTimeOut: 12000,
-                manifestLoadingMaxRetry: 1,
-                levelLoadingMaxRetry: 1,
-                fragLoadingMaxRetry: 1,
+                // Fix 4: 차가운 프록시는 1회 재시도가 너무 가혹하다. 2회로
+                // 완화한다 — 12초 워치독 + 18초 세션 시한이 상한을 잡는다.
+                manifestLoadingMaxRetry: 2,
+                levelLoadingMaxRetry: 2,
+                fragLoadingMaxRetry: 2,
                 abrEwmaDefaultEstimate: _lastKnownBandwidth || 1500000,
             });
             hls.on(Hls.Events.FRAG_LOADED, function () {
@@ -8129,8 +8222,92 @@ function getActiveStreamCctv(cctv, sourceIndex) {
     return display;
 }
 
+// Fix 4: 페일오버 세션 상한 — 시도마다 12초씩 더해지면 한 카메라에서
+// 60초 넘게 "대체 영상 연결 중"만 보인다. 첫 시도 시작부터 잰 세션
+// 시한(18초, 제주 24초)을 넘기면 더는 백업·재시도·다른 카메라로
+// 자동 이동하지 않고 정직한 실패 상태를 보여준다. 세션 타이머가
+// 상한을 강제하므로, 워치독이 무력화되는 경로(프레임이 잠깐 잡혀
+// hasStarted가 된 뒤 멈춤, Hls 자체 재시도 루프)에서도 시한 안에
+// 실패 상태가 뜬다. 정상 재생이 시작되면 markHealthy가 세션을 지워,
+// 나중에 같은 카메라가 멈추면 새 세션으로 다시 잰다.
+function getFailoverSessionDeadlineMs(cctv) {
+    return (cctv?.source === 'JEJU' || inferRegionKey(cctv) === 'JEJU')
+        ? FAILOVER_SESSION_DEADLINE_JEJU_MS
+        : FAILOVER_SESSION_DEADLINE_MS;
+}
+
+function getFailoverSession(wrapper) {
+    return wrapper ? wrapper._failoverSession || null : null;
+}
+
+function clearFailoverSession(wrapper) {
+    if (!wrapper || !wrapper._failoverSession) return;
+    if (wrapper._failoverSession.timer) clearTimeout(wrapper._failoverSession.timer);
+    wrapper._failoverSession = null;
+}
+
+function isFailoverSessionExpired(wrapper, cctv) {
+    const session = getFailoverSession(wrapper);
+    if (!session) return false;
+    if (session.cctvId && cctv?.id && session.cctvId !== cctv.id) return false;
+    return Date.now() - session.startedAt > getFailoverSessionDeadlineMs(cctv);
+}
+
+function startFailoverSession(wrapper, cctv, options = {}) {
+    if (!wrapper || !cctv) return null;
+    const existing = wrapper._failoverSession;
+    if (existing && existing.cctvId === cctv.id && !options.force) return existing;
+    clearFailoverSession(wrapper);
+    wrapper._failoverExpiredCctvId = null;
+    const session = { cctvId: cctv.id, startedAt: Date.now(), timer: null };
+    wrapper._failoverSession = session;
+    const deadlineMs = getFailoverSessionDeadlineMs(cctv);
+    session.timer = setTimeout(() => {
+        if (wrapper._failoverSession !== session || !wrapper.isConnected) return;
+        const current = wrapper.querySelector ? wrapper.querySelector('video') : null;
+        if (current && current.readyState >= 2 && current.videoWidth > 0) return;
+        showFailoverSessionExpired(wrapper, cctv);
+    }, deadlineMs);
+    return session;
+}
+
+function showFailoverSessionExpired(wrapper, cctv) {
+    if (!wrapper || !cctv) return;
+    if (wrapper._failoverExpiredCctvId === cctv.id) return;
+    wrapper._failoverExpiredCctvId = cctv.id;
+    clearFailoverSession(wrapper);
+    cleanupVideo(wrapper);
+    const panel = wrapper.closest ? wrapper.closest('.video-panel') : null;
+    const retryFn = () => {
+        wrapper._failoverExpiredCctvId = null;
+        if (panel && panel.isConnected) {
+            attachStreamToPanel(panel, cctv, Number(panel.dataset.cctvIndex || 0));
+        } else if (typeof openVideoLayer === 'function') {
+            openVideoLayer(cctv);
+        }
+    };
+    // "다른 카메라 시도" 버튼은 createErrorPlaceholder가 onTryAnother가
+    // 없어도 findAnotherNearbyCctv(cctv)로 그려주고, 눌리면 그쪽 폴백
+    // 경로가 타므로 여기서는 따로 넘기지 않는다.
+    const deadlineSec = Math.round(getFailoverSessionDeadlineMs(cctv) / 1000);
+    const errPh = createErrorPlaceholder({
+        message: '영상 연결이 지연되고 있습니다',
+        detail: `${cctv.name || 'CCTV'} 연결이 ${deadlineSec}초 안에 되지 않았습니다. 다시 시도하거나 다른 카메라를 골라 보세요.`,
+        retryFn,
+        cctv
+    });
+    wrapper.appendChild(errPh);
+}
+
 function handleStreamFailover(wrapper, cctv, nextIndex) {
     if (!wrapper) return;
+    // Fix 4: 세션 시한을 넘겼으면 더는 백업·재시도·다른 카메라로
+    // 이어가지 않는다. 정직한 실패 상태가 이미 떠 있거나 지금 띄운다.
+    startFailoverSession(wrapper, cctv);
+    if (isFailoverSessionExpired(wrapper, cctv)) {
+        showFailoverSessionExpired(wrapper, cctv);
+        return;
+    }
     ensureDynamicBackups(cctv);
     const backupCount = Array.isArray(cctv.backup_urls) ? cctv.backup_urls.length : 0;
     const isRetryingPrimary = nextIndex === 0;
@@ -8147,6 +8324,8 @@ function handleStreamFailover(wrapper, cctv, nextIndex) {
             `${cctv.name || 'CCTV'} 일시적 버퍼링으로 재연결합니다 (${autoRetries + 1}/${maxPrimaryRetries})...`
         );
         setTimeout(() => {
+            // Fix 4: 대기 중에 세션 시한이 지났으면 재시도하지 않는다.
+            if (wrapper._failoverExpiredCctvId === cctv.id) return;
             handleStreamFailover(wrapper, cctv, 0);
         }, 500);
         return;
@@ -8157,6 +8336,8 @@ function handleStreamFailover(wrapper, cctv, nextIndex) {
 
     if (isRetryingPrimary || nextIndex <= backupCount) {
         setTimeout(() => {
+            // Fix 4: 대기 중에 세션 시한이 지났으면 새 시도를 만들지 않는다.
+            if (wrapper._failoverExpiredCctvId === cctv.id) return;
             const activeIndex = isRetryingPrimary ? 0 : nextIndex;
             const activeCctv = getActiveStreamCctv(cctv, activeIndex);
             const newVideo = createVideoElement(cctv, activeIndex);
@@ -8265,7 +8446,11 @@ function handleStreamFailover(wrapper, cctv, nextIndex) {
             });
             wrapper.appendChild(errPh);
         };
-        setTimeout(() => { autoSwitch().catch(error => console.warn('[Auto-Failover] fallback failed:', error)); }, 80);
+        setTimeout(() => {
+            // Fix 4: 대기 중에 세션 시한이 지났으면 자동 전환하지 않는다.
+            if (wrapper._failoverExpiredCctvId === cctv.id) return;
+            autoSwitch().catch(error => console.warn('[Auto-Failover] fallback failed:', error));
+        }, 80);
         return;
     }
 }
@@ -8300,6 +8485,14 @@ const GridFailoverController = {
             if (panel._activeCctv && panel._activeCctv.id) {
                 activeIds.add(panel._activeCctv.id);
             }
+            // Fix 4: 페일오버 중인 슬롯의 청구·준비된 폴백도 점유로 본다.
+            // 영상이 지워진 슬롯은 위 경로로는 안 보인다. panel._activeCctv는
+            // 패널에 직접 안 붙으므로(영상에만 붙는다) 따로 읽는다.
+            const preparedId = panel._preparedRetryFallback?.cctv?.id
+                || panel._verifiedRetryFallback?.cctv?.id
+                || panel.dataset?.preparedRetryFallbackId;
+            if (preparedId) activeIds.add(preparedId);
+            if (panel._claimedCctvId) activeIds.add(panel._claimedCctvId);
         });
         return activeIds;
     },
@@ -8313,6 +8506,13 @@ const GridFailoverController = {
                 || (activeId ? findCctvById(activeId) : null)
                 || getPanelCctv(panel);
             addCctvReservationKeys(reservedKeys, activeCctv);
+            // Fix 4: 페일오버 중인 슬롯의 청구·준비된 폴백도 예약에 넣는다.
+            // 영상이 지워진 슬롯은 위 경로로는 안 보인다.
+            addCctvReservationKeys(reservedKeys, panel._preparedRetryFallback?.cctv);
+            addCctvReservationKeys(reservedKeys, panel._verifiedRetryFallback?.cctv);
+            if (panel._claimedCctvKeys) {
+                panel._claimedCctvKeys.forEach(key => reservedKeys.add(key));
+            }
         });
         return reservedKeys;
     },
@@ -10535,6 +10735,15 @@ function openVideoLayer(cctv) {
     }
 
     frame.appendChild(video);
+    // Fix 4: 단독 플레이어에도 로딩 표시 + 하드 타이머를 묶는다.
+    // 지금까지는 openVideoLayer가 bindStreamLoadingIndicator를 부르지
+    // 않아 첫 시도에 표시·상한이 아예 없었다. 세션도 여기서 새로 잰다.
+    if (video.tagName === 'VIDEO') {
+        startFailoverSession(frame, displayCctv, { force: true });
+        const layerLoadingCopy = getStreamLoadingCopy(displayCctv);
+        const layerLoadingIndicator = showStreamLoadingIndicator(frame, layerLoadingCopy.title, layerLoadingCopy.detail);
+        bindStreamLoadingIndicator(frame, video, layerLoadingIndicator);
+    }
     if (video.tagName === 'VIDEO') scheduleVideoHealthProbe(frame, displayCctv, video);
 
     // Add Expand Toggle Button if not exists
