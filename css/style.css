@@ -7618,3 +7618,71 @@ body[data-mode="world"] .search-box input { padding-right: 52px; }
         white-space: nowrap;
     }
 }
+
+/* ==========================================================================
+   320px P1/P2 (2026-12-11, 재대조 완료 — main HEAD 3ebb670f 기준)
+   재대조 2026-12-11: 현재 main css/style.css 전문이 준비 기준 로컬 사본과
+   바이트 단위로 동일함을 확인했으므로(PR #125~#130은 이 파일을 건드리지 않음),
+   이 블록을 main 전문 맨 끝에 그대로 얹었다. 제외된 항목 없음.
+   이 블록은 파일 맨 끝에 둬서 기존 규칙을 같은 특이성에서 이기게 했다.
+   실제 320px 렌더링 확인은 하지 않았다.
+   ========================================================================== */
+@media (max-width: 380px) {
+    /* C-P1-1: 검색줄 2줄화 — 검색창 전폭 1행, 필터+(i) 2행.
+       검색창 가시 너비 62px -> 188px (296 - 좌우 패딩 16+92). */
+    :root { --bottom-bar-space: 200px; } /* 기존 148px + 검색 2행분 52px */
+    body[data-mode="highway"], body[data-mode="saved"] { --bottom-bar-space: 96px; }
+    .search-row { flex-wrap: wrap; }
+    .search-row .search-box { flex: 1 1 100%; order: -1; }
+    .search-row .info-mark-wrap { margin-left: auto; }
+    .search-box input { font-size: 16px; } /* iOS 포커스 자동 줌 방지 */
+    /* C-P1-2: 320px에서도 2x2 유지. 패널 약 154x180px (320x568 기준 계산). */
+    .video-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+    }
+    /* C-P1-4: 고속도로 노선 카드 버튼 29~31px -> 44px */
+    .highway-route-card-action { min-height: 44px; padding: 6px 16px; }
+    /* P2 F11: 칩/지도 카드 버튼 29~34px -> 44px */
+    .highway-filter-chip { min-height: 44px; }
+    .highway-route-point-chip { min-height: 44px; }
+    .highway-route-map-card-split { min-height: 44px; }
+    .highway-point-chip { min-height: 44px; }
+    /* P2 F18: 10~11px 메타 폰트 -> 12px */
+    .mode-tab { font-size: 12px; }
+    .live-badge { font-size: 12px; }
+    .video-sort-title { font-size: 12px; }
+    .video-loading-indicator span { font-size: 12px; }
+    /* P2 F17: 복귀 배너 문구 1줄 줄임표 + 복귀 버튼 25px -> 44px */
+    .precip-restore-banner .precip-banner-content span {
+        min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .precip-restore-btn { min-height: 44px; }
+}
+/* C-P1-3 백스톱: 우회 연결 토스트 nowrap 해제 + 최대폭.
+   JS 인라인 스타일보다 우선하도록 !important (JS 본문도 함께 수정됨). */
+.failover-notice-toast {
+    max-width: calc(100% - 24px) !important;
+    white-space: normal !important;
+}
+/* P2 F6: 새로고침 버튼 터치 확장 32px -> 44px (보이는 크기 유지). */
+.panel-refresh-btn { position: relative; }
+.panel-refresh-btn::after {
+    content: ""; position: absolute; inset: -6px; border-radius: inherit;
+}
+/* P2 F6: 카메라 이름 트리거 — overflow:hidden이라 ::after 확장이 잘리므로
+   패딩으로 44px까지 키운다 (보이는 높이가 커지는 점은 감수). */
+.cctv-select-trigger { min-height: 44px; padding: 12px; }
+/* P2 F14: 단독 레이어 헤더 버튼 터치 확장 36px -> 44px (보이는 크기 유지). */
+.video-layer-header button { position: relative; }
+.video-layer-header button::after {
+    content: ""; position: absolute; inset: -4px; border-radius: inherit;
+}
+/* P2 F4/F5 안전망: 패널이 아주 낮을 때만 메타/상세 문구를 숨긴다.
+   2x2 적용 시 패널 약 178px라 평소에는 발동하지 않는다. */
+@container panel (max-height: 130px) {
+    .video-placeholder.error .error-message-meta { display: none; }
+}
+@container panel (max-height: 150px) {
+    .video-loading-indicator span { display: none; }
+}
