@@ -20,6 +20,15 @@ Scope rules (kept deliberately narrow):
 * Results are cached briefly (default 180s) so a grid of 4 cameras that
   resolves the same stream twice does not re-probe upstream twice.
 
+Variant playlists (probe-fix, 2026-12-11): a master playlist's first
+entry is usually *another playlist* (variant), not a media segment.
+HEADing a variant fails on session-bound hosts (Nimble: 403/404), so the
+probe follows variant playlists with GET on the SAME session the
+resolver used (at most ``MAX_VARIANT_FOLLOWS`` hops) and only HEADs the
+first real ``.ts`` segment. ``/proxy`` sends ``Referer: its.go.kr`` to
+cctvsec, and the probe does the same now that it fetches the raw URL
+directly (see ``_referer_for``).
+
 Only ``requests`` is required besides the stdlib, matching ``server/app.py``.
 """
 
@@ -42,6 +51,7 @@ SEGMENT_CONNECT_TIMEOUT_S = 2.0
 SEGMENT_READ_TIMEOUT_S = 2.0
 
 MAX_PLAYLIST_BYTES = 2 * 1024 * 1024  # a playlist is small text; anything larger is not one
+MAX_VARIANT_FOLLOWS = 2  # master -> variant -> media; deeper nesting is a failure
 
 DEFAULT_PROBE_CACHE_TTL_S = 180
 DEFAULT_PROBE_CACHE_MAX_ENTRIES = 256
@@ -50,6 +60,30 @@ _BROWSER_UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 )
+
+# Hosts that need a Referer to serve the playlist (mirrors /proxy's
+# per-host headers in server/app.py). Only hosts listed here get one;
+# everything else is probed with a bare User-Agent as before.
+_REFERER_BY_HOST = {
+    "cctvsec.ktict.co.kr": "https://its.go.kr/",
+}
+
+
+def _referer_for(url: str) -> str | None:
+    """Referer to send when probing ``url``, or None for a bare request."""
+    try:
+        host = (urlparse(url).hostname or "").strip().lower()
+    except Exception:
+        return None
+    return _REFERER_BY_HOST.get(host)
+
+
+def _probe_headers(url: str) -> dict:
+    headers = {"User-Agent": _BROWSER_UA}
+    referer = _referer_for(url)
+    if referer:
+        headers["Referer"] = referer
+    return headers
 
 
 class ProbeResult:
@@ -126,32 +160,76 @@ def _first_segment_url(playlist_text: str, playlist_url: str) -> str | None:
     return None
 
 
-def _head_or_ranged_get(url: str, timeout: tuple[float, float]):
-    """HEAD first; fall back to a 1-byte ranged GET (some hosts reject HEAD)."""
+def _playlist_timeout(deadline):
+    """(connect, read) playlist timeout bounded by ``deadline``; None if spent."""
+    timeout = (
+        min(PLAYLIST_CONNECT_TIMEOUT_S, deadline.timeout_for(PLAYLIST_CONNECT_TIMEOUT_S)),
+        min(PLAYLIST_READ_TIMEOUT_S, deadline.timeout_for(PLAYLIST_READ_TIMEOUT_S)),
+    )
+    if timeout[0] <= 0 or timeout[1] <= 0:
+        return None
+    return timeout
+
+
+def _read_playlist_body(resp):
+    """(text, error_detail) for a playlist response; error None on success."""
+    content_type = (resp.headers.get("Content-Type") or "").lower()
+    raw = getattr(resp, "raw", None)
+    if raw is not None:
+        body = raw.read(MAX_PLAYLIST_BYTES + 1, decode_content=True)
+    else:
+        body = resp.content[: MAX_PLAYLIST_BYTES + 1]
+    if len(body) > MAX_PLAYLIST_BYTES:
+        return None, "playlist-too-large"
+    text = body.decode("utf-8", "replace")
+    if "#EXTM3U" not in text and "mpegurl" not in content_type \
+            and ".ts" not in text and ".m3u8" not in text:
+        return None, "not-a-playlist"
+    return text, None
+
+
+def _head_or_ranged_get(url: str, timeout: tuple[float, float],
+                        fetch=None, referer: str | None = None):
+    """HEAD first; fall back to a 1-byte ranged GET (some hosts reject HEAD).
+
+    ``fetch`` is a ``requests.Session`` (shared with the resolver) or the
+    ``requests`` module; sharing the session keeps the connection the
+    master playlist was fetched on.
+    """
+    caller = fetch or requests
+    headers = {"User-Agent": _BROWSER_UA}
+    if referer:
+        headers["Referer"] = referer
     try:
-        resp = requests.head(url, timeout=timeout, allow_redirects=True,
-                             headers={"User-Agent": _BROWSER_UA})
+        resp = caller.head(url, timeout=timeout, allow_redirects=True,
+                           headers=headers)
         if resp.status_code < 400:
             return resp
         resp.close()
     except requests.RequestException:
         pass
-    return requests.get(url, timeout=timeout, allow_redirects=True, stream=True,
-                        headers={"User-Agent": _BROWSER_UA, "Range": "bytes=0-1"})
+    return caller.get(url, timeout=timeout, allow_redirects=True, stream=True,
+                      headers={**headers, "Range": "bytes=0-1"})
 
 
 def verify_playable_url(url: str, deadline, session: requests.Session | None = None) -> ProbeResult:
     """Probe ``url`` inside ``deadline`` (a ``resolve_contract.Deadline``).
 
-    * ``.m3u8`` (or a playlist-looking response): fetch the playlist, then
-      HEAD the first segment. Both hops must succeed.
+    * ``.m3u8`` (or a playlist-looking response): fetch the playlist,
+      follow variant playlists with GET (at most ``MAX_VARIANT_FOLLOWS``
+      hops, same session), then HEAD the first real ``.ts`` segment. All
+      hops must succeed.
     * ``.mp4``: HEAD / 1-byte ranged GET must return 200/206.
     * Anything else: not probed (e.g. YouTube watch pages); ``ok`` is False
       with detail ``not-probed`` so callers can distinguish "failed" from
       "not applicable" — the resolver decides whether to return it anyway.
 
-    Never raises for upstream failures; those become ``ok=False`` results.
-    Only a caller-side programming error (bad URL type) raises ValueError.
+    ``session`` (a per-call ``requests.Session`` shared with the resolver)
+    keeps the connection the signed playlist was fetched on; without it
+    each hop is a fresh connection and session-bound hosts refuse the
+    variant fetch. Never raises for upstream failures; those become
+    ``ok=False`` results. Only a caller-side programming error (bad URL
+    type) raises ValueError.
     """
     if not isinstance(url, str) or not url:
         raise ValueError("probe needs a non-empty URL string")
@@ -166,31 +244,53 @@ def verify_playable_url(url: str, deadline, session: requests.Session | None = N
     fetch = session or requests
     try:
         if is_playlist:
-            timeout = (
-                min(PLAYLIST_CONNECT_TIMEOUT_S, deadline.timeout_for(PLAYLIST_CONNECT_TIMEOUT_S)),
-                min(PLAYLIST_READ_TIMEOUT_S, deadline.timeout_for(PLAYLIST_READ_TIMEOUT_S)),
-            )
-            if timeout[0] <= 0 or timeout[1] <= 0:
+            timeout = _playlist_timeout(deadline)
+            if timeout is None:
                 return ProbeResult(False, kind, "deadline-exceeded")
-            resp = fetch.get(url, timeout=timeout, headers={"User-Agent": _BROWSER_UA},
+            resp = fetch.get(url, timeout=timeout, headers=_probe_headers(url),
                              allow_redirects=True, stream=True)
             try:
                 if resp.status_code >= 400:
                     return ProbeResult(False, kind, f"playlist-http-{resp.status_code}")
-                content_type = (resp.headers.get("Content-Type") or "").lower()
-                body = resp.raw.read(MAX_PLAYLIST_BYTES + 1, decode_content=True) \
-                    if hasattr(resp, "raw") else resp.content[: MAX_PLAYLIST_BYTES + 1]
-                if len(body) > MAX_PLAYLIST_BYTES:
-                    return ProbeResult(False, kind, "playlist-too-large")
-                text = body.decode("utf-8", "replace")
-                if "#EXTM3U" not in text and "mpegurl" not in content_type \
-                        and ".ts" not in text and ".m3u8" not in text:
-                    return ProbeResult(False, kind, "not-a-playlist")
-                segment_url = _first_segment_url(text, resp.url)
-                if not segment_url:
-                    return ProbeResult(False, kind, "playlist-empty")
+                text, err = _read_playlist_body(resp)
+                if err:
+                    return ProbeResult(False, kind, err)
+                current_url, current_text = resp.url, text
             finally:
                 resp.close()
+            # Follow variant playlists with GET on the same session.
+            # A variant is a playlist, not a segment: HEADing it fails on
+            # session-bound hosts, and a fresh connection fails too.
+            segment_url = None
+            for _ in range(MAX_VARIANT_FOLLOWS):
+                first = _first_segment_url(current_text, current_url)
+                if not first:
+                    return ProbeResult(False, kind, "playlist-empty")
+                if not urlparse(first).path.lower().endswith(".m3u8"):
+                    segment_url = first
+                    break
+                if not is_safe_probe_target(first):
+                    return ProbeResult(False, kind, "unsafe-variant-target")
+                v_timeout = _playlist_timeout(deadline)
+                if v_timeout is None:
+                    return ProbeResult(False, kind, "deadline-exceeded")
+                try:
+                    vresp = fetch.get(first, timeout=v_timeout,
+                                      headers=_probe_headers(first),
+                                      allow_redirects=True, stream=True)
+                except (requests.RequestException, socket.gaierror, TimeoutError) as exc:
+                    return ProbeResult(False, kind, f"variant-error:{type(exc).__name__}")
+                try:
+                    if vresp.status_code >= 400:
+                        return ProbeResult(False, kind, f"variant-http-{vresp.status_code}")
+                    vtext, err = _read_playlist_body(vresp)
+                    if err:
+                        return ProbeResult(False, kind, err)
+                    current_url, current_text = vresp.url, vtext
+                finally:
+                    vresp.close()
+            else:
+                return ProbeResult(False, kind, "variant-too-deep")
             if not is_safe_probe_target(segment_url):
                 return ProbeResult(False, kind, "unsafe-segment-target")
             seg_timeout = (
@@ -199,7 +299,8 @@ def verify_playable_url(url: str, deadline, session: requests.Session | None = N
             )
             if seg_timeout[0] <= 0 or seg_timeout[1] <= 0:
                 return ProbeResult(False, kind, "deadline-exceeded")
-            seg = _head_or_ranged_get(segment_url, seg_timeout)
+            seg = _head_or_ranged_get(segment_url, seg_timeout, fetch=fetch,
+                                      referer=_referer_for(segment_url))
             try:
                 if seg.status_code >= 400:
                     return ProbeResult(False, kind, f"segment-http-{seg.status_code}")
@@ -214,7 +315,8 @@ def verify_playable_url(url: str, deadline, session: requests.Session | None = N
             )
             if timeout[0] <= 0 or timeout[1] <= 0:
                 return ProbeResult(False, kind, "deadline-exceeded")
-            resp = _head_or_ranged_get(url, timeout)
+            resp = _head_or_ranged_get(url, timeout, fetch=fetch,
+                                       referer=_referer_for(url))
             try:
                 if resp.status_code >= 400:
                     return ProbeResult(False, kind, f"mp4-http-{resp.status_code}")
