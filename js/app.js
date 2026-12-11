@@ -4796,22 +4796,36 @@ function bindStreamLoadingIndicator(wrapper, media, indicator) {
         const hardTimeoutMs = Math.max(URL_PREPARE_TIMEOUT_MS, getPlaybackTimeoutMs(media._activeCctv || null));
         const hardTimer = setTimeout(() => {
             if (settled || !indicator.isConnected) return;
-            if (media.readyState >= 2 && media.videoWidth > 0) {
+            // Fix 5: 얼어붙은 첫 프레임은 재생이 아니다. readyState만
+            // 보고 넘기면 단독에서 "대체 영상 연결 중"이 무기한 남는다.
+            if (isVideoProgressing(media)) {
                 clear();
                 return;
             }
             const panel = wrapper.closest ? wrapper.closest('.video-panel') : null;
-            const stuckCctv = panel ? getPanelCctv(panel) : null;
+            // Fix 5: 단독 레이어(#video-frame)에는 .video-panel 조상이
+            // 없어서 지금까지는 여기서 그냥 끝났다. 단독에서도 같은
+            // 실패 상태(재시도·다른 카메라)를 보여준다. 카메라는
+            // video에 붙은 _activeCctv에서 읽는다.
+            const stuckCctv = panel
+                ? getPanelCctv(panel)
+                : (media._activeCctv
+                    || (media.dataset?.activeCctvId ? findCctvById(media.dataset.activeCctvId) : null));
             const slotIndex = panel ? Number(panel.dataset.slotIndex) : NaN;
             clear();
             cleanupVideo(wrapper);
-            if (!panel || !stuckCctv || !panel.isConnected) return;
+            if (!stuckCctv) return;
+            if (panel && !panel.isConnected) return;
             const retryIndex = Number.isFinite(slotIndex) ? slotIndex : 0;
             const errPh = createErrorPlaceholder({
                 message: '영상 연결이 지연되고 있습니다',
                 detail: '연결이 오래 걸리고 있습니다. 다시 시도하거나 다른 카메라를 골라 보세요.',
                 retryFn: () => {
-                    if (panel.isConnected) attachStreamToPanel(panel, stuckCctv, retryIndex);
+                    if (panel) {
+                        if (panel.isConnected) attachStreamToPanel(panel, stuckCctv, retryIndex, { newIntent: true });
+                    } else if (typeof openVideoLayer === 'function') {
+                        openVideoLayer(stuckCctv);
+                    }
                 },
                 cctv: stuckCctv
             });
@@ -5189,8 +5203,11 @@ function armVideoPlaybackWatchdog(video, cctv, onUnhealthy, options = {}) {
             lastProgressAt = Date.now();
             const wrapper = video.closest('.video-content-wrapper') || video.parentElement;
             if (wrapper) wrapper.dataset.autoRetryPrimaryCount = '0';
-            // Fix 4: 프레임이 잡히면 세션은 끝난다. 나중에 같은 카메라가
-            // 멈추면 그때 새 세션으로 다시 잰다.
+            // Fix 4: 프레임이 잡히면 (시도 단위) 세션은 끝난다. 나중에
+            // 같은 카메라가 멈추면 그때 새 세션으로 다시 잰다.
+            // Fix 5: 단, 의도 앵커는 첫 프레임에 풀지 않는다. 얼어붙은
+            // 프레임이 세션 시한을 무력화하는 것이 이슈 c의 원인이다.
+            // 앵커는 실제 시간 흐름(markProgress)이 확인될 때만 풀린다.
             if (wrapper) clearFailoverSession(wrapper);
         }
     }
@@ -5203,7 +5220,13 @@ function armVideoPlaybackWatchdog(video, cctv, onUnhealthy, options = {}) {
             lastProgressAt = Date.now();
             lastCurrentTime = currentTime;
             // Fix 4: 시간이 흐르면 재생 중인 것이다. 세션 상한을 푼다.
-            clearFailoverSession(video.closest('.video-content-wrapper') || video.parentElement);
+            // Fix 5: 실제 재생이 확인됐을 때만 의도 앵커도 푼다.
+            // 첫 프레임만 잡힌(markHealthy) 상태에서는 앵커가 유지돼
+            // 18초 시한이 계속 잰다.
+            video._lastProgressAt = Date.now();
+            const progressWrapper = video.closest('.video-content-wrapper') || video.parentElement;
+            clearFailoverSession(progressWrapper);
+            clearFailoverIntent(progressWrapper);
         }
     }
 
@@ -5355,24 +5378,36 @@ function buildShareUrl(cctv) {
     // 않으면 ?cams= 복원 정보가 첫 부트 직후 URL에서 사라진다. 현재
     // 그리드의 카메라를 함께 남겨 새로고침 뒤에도 같은 그리드가 복원되게
     // 한다 (공유 링크도 같은 그리드를 복원한다).
+    // Fix 5: 패널 id를 그대로 쓰면 렌더 도중(슬롯 타이머 1개만 끝난
+    // 상태)에 syncUrlState가 돌 때 ?cams=가 1개로 잘린다
+    // (NOWJEJU_15,L380015,L380014,L380045 → NOWJEJU_1). 부분
+    // 목록은 쓰지 않는다: 패널 id(중복 제거) → 현재 그리드 앞 N대 →
+    // 복원 기록 순으로 보이는 패널 수만큼 채운다. 렌더 도중에도
+    // URL은 온전한 4개를 유지하고, 새로고침 뒤 복원도 그 4개로 된다.
+    const panelCount = document.querySelectorAll('.video-panel').length;
+    const seenGridIds = new Set();
     const gridIds = [];
+    const pushGridId = (id) => {
+        if (!id || seenGridIds.has(id)) return;
+        seenGridIds.add(id);
+        gridIds.push(id);
+    };
     document.querySelectorAll('.video-panel').forEach(p => {
-        const id = p.dataset.cctvId;
-        if (id) gridIds.push(id);
+        pushGridId(p.dataset.cctvId);
     });
+    if (gridIds.length < panelCount && Array.isArray(state.nearestCctvs)) {
+        state.nearestCctvs.forEach(cctv => {
+            if (gridIds.length >= panelCount) return;
+            if (cctv && cctv.id) pushGridId(cctv.id);
+        });
+    }
     // Fix 4: 부트 직후에는 패널의 dataset.cctvId가 아직 안 채워져 있다
     // (renderVideoGrid의 슬롯 타이머가 비동기로 채운다). 그 상태에서
     // syncUrlState가 URL을 갈아쓰면 ?cams=가 사라진다. 패널에 id가
     // 없으면 state에서 같은 그리드를 읽어 URL을 보존한다. 복원 기록이
     // 있으면 그것을, 없으면 지금 보이는 그리드 앞 4대를 쓴다.
-    if (gridIds.length === 0) {
-        if (Array.isArray(state.restoredGridCctvIds) && state.restoredGridCctvIds.length > 0) {
-            gridIds.push(...state.restoredGridCctvIds);
-        } else if (Array.isArray(state.nearestCctvs)) {
-            state.nearestCctvs.slice(0, 4).forEach(cctv => {
-                if (cctv && cctv.id) gridIds.push(cctv.id);
-            });
-        }
+    if (gridIds.length < panelCount && Array.isArray(state.restoredGridCctvIds)) {
+        state.restoredGridCctvIds.forEach(pushGridId);
     }
     if (gridIds.length > 0) {
         params.set('cams', gridIds.join(','));
@@ -5567,6 +5602,9 @@ function syncUrlState() {
             if (state.keyword) params.set('name', state.keyword);
         }
         params.set('mode', 'saved');
+        // Fix 5: 저장 탭에서 단독을 열어도 cctv가 남아야 새로고침
+        // 뒤 단독이 복원된다.
+        if (state.activeCctvId) params.set('cctv', state.activeCctvId);
         window.history.replaceState({}, '', `${window.location.origin}${window.location.pathname}?${params.toString()}#saved`);
         return;
     }
@@ -5575,6 +5613,13 @@ function syncUrlState() {
         params.set('mode', 'highway');
         if (state.highwayDetailRoute) params.set('route', state.highwayDetailRoute);
         else params.delete('route');
+        // Fix 5: 노선 모드에서 단독을 열면 cctv가 URL에 안 남아
+        // 새로고침 시 단독이 복원되지 않았다. 이 분기는 기존 URL
+        // 파라미터를 그대로 두기만 해서, 열 때 cctv를 새로 붙이지
+        // 않았다. 레이어가 열려 있으면 cctv를 남기고, 닫혀 있으면
+        // 지운다.
+        if (state.activeCctvId) params.set('cctv', state.activeCctvId);
+        else params.delete('cctv');
         window.history.replaceState({}, '', `${window.location.origin}${window.location.pathname}?${params.toString()}#highway`);
         return;
     }
@@ -5794,18 +5839,27 @@ function updateNearestCctvs() {
 }
 
 function getCurrentSearchContextKeyword() {
-    const values = [state.keyword];
-    try {
-        values.push(new URLSearchParams(window.location.search).get('name'));
-    } catch (_) {}
+    // Fix 5: URL name 파라미터는 selectPlace가 syncUrlState를 부르기
+    // 전까지 이전 장소 이름이다. 랭킹 도중 읽으면 이전 검색의 지역
+    // 승격(마석 크라운모텔 등)이 새 검색에 그대로 먹는다. 현재
+    // 검색어(state.keyword/입력값)가 있으면 URL 값은 쓰지 않고,
+    // 둘 다 비어 있을 때(부트 직후)만 URL 값을 쓴다.
     const searchInput = $('#search-input');
-    if (searchInput?.value) values.push(searchInput.value);
-
-    return values
-        .filter(Boolean)
-        .join(' ')
-        .replace(/\s+/g, '')
-        .toLowerCase();
+    const inputValue = searchInput?.value || '';
+    if (state.keyword || inputValue) {
+        return [state.keyword, inputValue]
+            .filter(Boolean)
+            .join(' ')
+            .replace(/\s+/g, '')
+            .toLowerCase();
+    }
+    try {
+        return (new URLSearchParams(window.location.search).get('name') || '')
+            .replace(/\s+/g, '')
+            .toLowerCase();
+    } catch (_) {
+        return '';
+    }
 }
 
 function getActiveCoreCanaryRegion(lat = state.center?.lat, lng = state.center?.lng) {
@@ -6314,6 +6368,17 @@ function renderVideoGrid() {
     // Fix 2: 이번 렌더의 슬롯별 장면 소유권 (위 claimDistinctGridSlot 참조).
     // Fix 3: cctvs는 스트림 쌍둥이 판정용으로 차지한 카메라 자체를 둔다.
     state.videoGridClaimedScenes = { renderToken, keys: new Set(), ids: new Set(), bySlot: new Map(), cctvs: [] };
+    // Fix 5: 폴백 후보는 URL이 있는 카메라만 될 수 있다. 렌더 시작 때
+    // 보이는 그리드 앞 16대의 URL 샤드를 미리 받아 두면, 근처 카메라가
+    // 사전 검증 폴백 후보에 들어간다. (기존에는 오래 전에 재생한 먼
+    // 카메라만 URL을 갖고 있어 먼 폴백이 뽑혔다.) fire-and-forget:
+    // 슬롯 타이머가 각자 primary URL을 기다린다. 샤드는 캐시된다.
+    try {
+        const warm = state.nearestCctvs.slice(0, 16).filter(c => c && !cctvHasUrl(c));
+        if (warm.length > 0) {
+            Promise.resolve(ensureUrlsFor(warm)).catch(() => {});
+        }
+    } catch (_) {}
 
     panels.forEach((panel, index) => {
         const cctv = state.nearestCctvs[index];
@@ -6416,6 +6481,9 @@ function renderVideoGrid() {
                 // Fix 4: 이 슬롯의 재생 시도 세션을 새로 잰다. 사전 검증에서
                 // 교체된 카메라는 바뀐 쪽으로 청구한다.
                 startFailoverSession(wrapper, slotCctv, { force: true });
+                // Fix 5: 슬롯 의도의 18초 시한도 여기서 잰다. 이후
+                // 페일오버(attachStreamToPanel 경유)는 앵커를 유지한다.
+                armFailoverIntentDeadline(wrapper, slotCctv);
                 claimPanelCctv(panel, slotCctv);
 
                 panel.dataset.cctvId = slotCctv.id;
@@ -6461,7 +6529,7 @@ function renderVideoGrid() {
                     updateNearestCctvs();
                     const retryCctv = state.nearestCctvs[index];
                     if (retryCctv && panel.isConnected) {
-                        attachStreamToPanel(panel, retryCctv, index);
+                        attachStreamToPanel(panel, retryCctv, index, { newIntent: true });
                     } else if (panel.isConnected) {
                         renderVideoGrid();
                     }
@@ -6594,6 +6662,16 @@ function getManualRetryReservedKeys(currentPanel) {
         const prepared = panel._preparedRetryFallback?.cctv
             || findCctvById(panel.dataset?.preparedRetryFallbackId);
         addCctvReservationKeys(reservedKeys, prepared);
+
+        // Fix 5: 검증된 폴백(_verifiedRetryFallback)도 예약에 넣는다.
+        // 지금까지는 준비된 폴백(_preparedRetryFallback)과 청구만 봐서,
+        // 동시에 페일오버한 두 슬롯이 같은 검증 폴백을 각자 커밋했다
+        // (제주 용두암·탑동 중복). GridFailoverController 쪽은 이미
+        // 검증 폴백을 예약에 포함하고 있었다. 이 한 줄로
+        // prepareVerifiedManualRetryFallback의 커밋 시점 검사와
+        // switchToPreparedRetryFallback의 최종 검사도 같이 고쳐진다.
+        const verified = panel._verifiedRetryFallback?.cctv;
+        addCctvReservationKeys(reservedKeys, verified);
 
         // Fix 4: 페일오버 중인 슬롯의 청구도 예약에 넣는다. 영상·
         // dataset.cctvId가 지워진 슬롯은 위 두 경로로는 안 보인다.
@@ -6797,6 +6875,14 @@ function buildManualRetryFallbackCandidates(sourceCctv, reservedKeys = new Set()
         .filter(candidate => isManualRetryFallbackCandidate(candidate, sourceCctv))
         .filter(candidate => !hasReservedCctvKey(candidate, reservedKeys))
         .filter(candidate => getCctvSceneKey(candidate) !== getCctvSceneKey(sourceCctv))
+        // Fix 5: 검증 폴백은 슬롯 카메라 근처에서만 고른다. 반경 제한이
+        // 없으면 URL·재생기록이 있는 먼 카메라(시흥 그리드의 마석,
+        // 37~50km)가 근처 미검증 카메라를 제치고 들어간다. 반경은
+        // MANUAL_RETRY_FALLBACK_RADIUS_KM(18km)을 그대로 쓴다.
+        .filter(candidate => {
+            const d = getManualRetryFallbackDistance(sourceCctv, candidate);
+            return Number.isFinite(d) && d <= MANUAL_RETRY_FALLBACK_RADIUS_KM;
+        })
         .map(candidate => ({
             candidate,
             distance: getManualRetryFallbackDistance(sourceCctv, candidate),
@@ -7083,7 +7169,7 @@ function initPanelControls() {
             if (cctv) {
                 // Switch this panel to selected CCTV
                 const currentIndex = state.nearestCctvs.findIndex(item => item && item.id === cctv.id);
-                attachStreamToPanel(panel, cctv, currentIndex !== -1 ? currentIndex : cctvIndex);
+                attachStreamToPanel(panel, cctv, currentIndex !== -1 ? currentIndex : cctvIndex, { newIntent: true });
             }
 
             // Close dropdown
@@ -7105,7 +7191,7 @@ function initPanelControls() {
             // 패널이 지금 보여주는 카메라를 먼저 쓴다.
             const cctv = getPanelCctv(panel) || state.nearestCctvs[cctvIndex];
             if (cctv) {
-                attachStreamToPanel(panel, cctv, cctvIndex);
+                attachStreamToPanel(panel, cctv, cctvIndex, { newIntent: true });
             }
             return;
         }
@@ -7157,7 +7243,7 @@ function initPanelControls() {
     });
 }
 
-function attachStreamToPanel(panel, cctv, cctvIndex) {
+function attachStreamToPanel(panel, cctv, cctvIndex, attachOpts = {}) {
     resetPanelRetryState(panel);
 
     // P0-2: from here on this panel belongs to cctv. (Re-asserted after
@@ -7168,7 +7254,7 @@ function attachStreamToPanel(panel, cctv, cctvIndex) {
     if (cctv) claimPanelCctv(panel, cctv);
 
     // Swapping to a camera from another tile: make sure its URL is present.
-    if (cctv && !cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => attachStreamToPanel(panel, cctv, cctvIndex), 2, () => {
+    if (cctv && !cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => attachStreamToPanel(panel, cctv, cctvIndex, attachOpts), 2, () => {
         // P0-1 guard (same pattern as prepareManualRetryFallback): the panel
         // may have been re-rendered for another camera while the URL shard
         // was loading. Attach only if this panel still expects this camera.
@@ -7187,6 +7273,9 @@ function attachStreamToPanel(panel, cctv, cctvIndex) {
 
     // Fix 4: 새 카메라 시도마다 페일오버 세션을 새로 잰다.
     startFailoverSession(wrapper, cctv, { force: true });
+    // Fix 5: 손으로 슬롯을 바꾼 경우만 새 의도로 시한을 다시 잰다.
+    // 페일오버 전환은 같은 의도의 연장이라 앵커를 유지한다.
+    if (attachOpts.newIntent) armFailoverIntentDeadline(wrapper, cctv);
 
     addRecentlyViewedCctv(cctv);
     if (!state.autoRetryCounts) state.autoRetryCounts = {};
@@ -8248,9 +8337,65 @@ function clearFailoverSession(wrapper) {
 
 function isFailoverSessionExpired(wrapper, cctv) {
     const session = getFailoverSession(wrapper);
-    if (!session) return false;
-    if (session.cctvId && cctv?.id && session.cctvId !== cctv.id) return false;
-    return Date.now() - session.startedAt > getFailoverSessionDeadlineMs(cctv);
+    if (session) {
+        if (!session.cctvId || !cctv?.id || session.cctvId === cctv.id) {
+            if (Date.now() - session.startedAt > getFailoverSessionDeadlineMs(cctv)) return true;
+        }
+    }
+    // Fix 5: 의도 앵커도 본다. 시도마다 세션이 새로 재도 의도 시작
+    // 18초가 지나면 만료다 (프레임이 잠깐 잡혀 세션이 지워져도).
+    return isFailoverIntentExpired(wrapper, cctv);
+}
+
+// Fix 5: "프레임이 잡혔다"와 "재생 중이다"는 다르다. 얼어붙은 첫
+// 프레임도 readyState>=2·videoWidth>0을 만족한다. 실제 재생은
+// currentTime이 흐르는 것으로만 본다 (markProgress가
+// video._lastProgressAt을 갱신한다).
+function isVideoProgressing(video) {
+    if (!video || video.tagName !== 'VIDEO') return false;
+    if (video.paused || video.ended) return false;
+    if (video.readyState < 2 || video.videoWidth === 0) return false;
+    if (!(Number(video.currentTime) > 0)) return false;
+    const last = Number(video._lastProgressAt || 0);
+    return last > 0 && Date.now() - last < 5000;
+}
+
+// Fix 5: 세션 앵커 — 사용자 의도 단위 시한. 시도마다 세션을 새로
+// 재면(markHealthy가 첫 프레임에 세션을 지우고, 페일오버 단계마다
+// 새 세션이 시작되면) 18초 상한이 절대 안 온다. 앵커는 의도가
+// 시작될 때 한 번만 잡고, 실제 재생(시간 흐름)이 확인될 때만 풀린다.
+// cleanupVideo·페일오버 단계 전환은 앵커를 건드리지 않는다.
+function armFailoverIntentDeadline(wrapper, cctv) {
+    if (!wrapper || !cctv) return;
+    clearFailoverIntent(wrapper);
+    wrapper._failoverIntentCctvId = cctv.id;
+    wrapper._failoverIntentStartedAt = Date.now();
+    const deadlineMs = getFailoverSessionDeadlineMs(cctv);
+    wrapper._failoverIntentTimer = setTimeout(() => {
+        if (wrapper._failoverIntentCctvId !== cctv.id) return;
+        if (!wrapper.isConnected) return;
+        const current = wrapper.querySelector ? wrapper.querySelector('video') : null;
+        if (!current) return;
+        if (isVideoProgressing(current)) return;
+        showFailoverSessionExpired(wrapper, cctv);
+    }, deadlineMs);
+}
+
+function clearFailoverIntent(wrapper) {
+    if (!wrapper) return;
+    if (wrapper._failoverIntentTimer) {
+        clearTimeout(wrapper._failoverIntentTimer);
+        wrapper._failoverIntentTimer = null;
+    }
+    wrapper._failoverIntentCctvId = null;
+    wrapper._failoverIntentStartedAt = null;
+}
+
+function isFailoverIntentExpired(wrapper, cctv) {
+    if (!wrapper || !cctv) return false;
+    const startedAt = wrapper._failoverIntentStartedAt;
+    if (!startedAt) return false;
+    return Date.now() - startedAt > getFailoverSessionDeadlineMs(cctv);
 }
 
 function startFailoverSession(wrapper, cctv, options = {}) {
@@ -8265,7 +8410,9 @@ function startFailoverSession(wrapper, cctv, options = {}) {
     session.timer = setTimeout(() => {
         if (wrapper._failoverSession !== session || !wrapper.isConnected) return;
         const current = wrapper.querySelector ? wrapper.querySelector('video') : null;
-        if (current && current.readyState >= 2 && current.videoWidth > 0) return;
+        // Fix 5: 얼어붙은 첫 프레임은 재생이 아니다. readyState만
+        // 보고 넘기면 시한이 와도 실패 상태가 안 뜬다.
+        if (isVideoProgressing(current)) return;
         showFailoverSessionExpired(wrapper, cctv);
     }, deadlineMs);
     return session;
@@ -8276,12 +8423,15 @@ function showFailoverSessionExpired(wrapper, cctv) {
     if (wrapper._failoverExpiredCctvId === cctv.id) return;
     wrapper._failoverExpiredCctvId = cctv.id;
     clearFailoverSession(wrapper);
+    // Fix 5: 만료되면 의도 앵커도 푼다. 안 풀면 재시도 때 남은
+    // 앵커가 새 시도를 즉시 만료시킨다.
+    clearFailoverIntent(wrapper);
     cleanupVideo(wrapper);
     const panel = wrapper.closest ? wrapper.closest('.video-panel') : null;
     const retryFn = () => {
         wrapper._failoverExpiredCctvId = null;
         if (panel && panel.isConnected) {
-            attachStreamToPanel(panel, cctv, Number(panel.dataset.cctvIndex || 0));
+            attachStreamToPanel(panel, cctv, Number(panel.dataset.cctvIndex || 0), { newIntent: true });
         } else if (typeof openVideoLayer === 'function') {
             openVideoLayer(cctv);
         }
@@ -8636,7 +8786,10 @@ function switchCctvTarget(container, nextCctv) {
     );
 
     if (isModal || (typeof openVideoLayer === 'function' && (!container || !container.closest('.video-panel')))) {
-        openVideoLayer(nextCctv);
+        // Fix 5: 페일오버로 단독이 다른 카메라로 넘어가는 것은 같은
+        // 사용자 의도의 연장이다. 시한 앵커를 다시 재면 18초 상한이
+        // 단계마다 초기화돼 실패 상태가 절대 안 뜬다.
+        openVideoLayer(nextCctv, { keepIntent: true });
         return true;
     }
 
@@ -8651,7 +8804,7 @@ function switchCctvTarget(container, nextCctv) {
     }
 
     if (typeof openVideoLayer === 'function') {
-        openVideoLayer(nextCctv);
+        openVideoLayer(nextCctv, { keepIntent: true });
         return true;
     }
     return false;
@@ -10619,9 +10772,9 @@ function showVideoLayerUrlLoading(cctv) {
     }, 30000);
 }
 
-function openVideoLayer(cctv) {
+function openVideoLayer(cctv, options = {}) {
     if (!cctv) return;
-    if (!cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => openVideoLayer(cctv), 2, () => {
+    if (!cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => openVideoLayer(cctv, options), 2, () => {
         // P0-1 guard: only open if the layer is still waiting for THIS camera.
         // closeVideoLayer clears state.activeCctvId and opening another camera
         // replaces it, so a stale callback drops silently instead of popping
@@ -10740,6 +10893,10 @@ function openVideoLayer(cctv) {
     // 않아 첫 시도에 표시·상한이 아예 없었다. 세션도 여기서 새로 잰다.
     if (video.tagName === 'VIDEO') {
         startFailoverSession(frame, displayCctv, { force: true });
+        // Fix 5: 단독 의도의 18초 시한은 여기서 잰다. 페일오버로 다른
+        // 카메라가 열리는 경우(switchCctvTarget 경유)는 같은 의도의
+        // 연장이라 시한을 다시 재지 않는다 (keepIntent).
+        if (!options.keepIntent) armFailoverIntentDeadline(frame, displayCctv);
         const layerLoadingCopy = getStreamLoadingCopy(displayCctv);
         const layerLoadingIndicator = showStreamLoadingIndicator(frame, layerLoadingCopy.title, layerLoadingCopy.detail);
         bindStreamLoadingIndicator(frame, video, layerLoadingIndicator);
@@ -11553,7 +11710,7 @@ function setupPanelSwipe() {
                 const currentIndex = parseInt(panel.dataset.cctvIndex);
                 if (Number.isFinite(currentIndex) && currentIndex + 1 < state.nearestCctvs.length) {
                     const nextCctv = state.nearestCctvs[currentIndex + 1];
-                    attachStreamToPanel(panel, nextCctv, currentIndex + 1);
+                    attachStreamToPanel(panel, nextCctv, currentIndex + 1, { newIntent: true });
                 }
             },
             // Swipe Right -> Prev CCTV
@@ -11561,7 +11718,7 @@ function setupPanelSwipe() {
                 const currentIndex = parseInt(panel.dataset.cctvIndex);
                 if (Number.isFinite(currentIndex) && currentIndex - 1 >= 0) {
                     const prevCctv = state.nearestCctvs[currentIndex - 1];
-                    attachStreamToPanel(panel, prevCctv, currentIndex - 1);
+                    attachStreamToPanel(panel, prevCctv, currentIndex - 1, { newIntent: true });
                 }
             },
             // Ignore during expanded state or active dropdowns
@@ -11755,6 +11912,14 @@ function updateRestoredGridCctvForSlot(panel, cctv) {
         slotIndex = panels.indexOf(panel);
     }
     if (slotIndex < 0 || slotIndex >= state.restoredGridCctvIds.length) return;
+    // Fix 5: 다른 슬롯이 이미 같은 카메라를 복원 기록에 갖고 있으면
+    // 덮어쓰지 않는다. 동시에 페일오버한 두 슬롯이 같은 폴백
+    // (제주 용두암·탑동)을 기록에 적으면 복원 기록 자체가 중복이
+    // 되고, 다음 재순위 때 중복이 되살아난다. 기록은 그대로 두고,
+    // 페일오버는 예약 검사(Fix 5)가 막은 distinct 폴백을 쓴다.
+    for (let i = 0; i < state.restoredGridCctvIds.length; i++) {
+        if (i !== slotIndex && state.restoredGridCctvIds[i] === cctv.id) return;
+    }
     state.restoredGridCctvIds[slotIndex] = cctv.id;
 }
 
