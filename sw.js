@@ -12,7 +12,7 @@
 // The CACHE_VERSION is hot-swapped by the deploy GHA so a new release purges
 // all prior caches even when a long-lived tab still holds the old SW.
 
-const CACHE_VERSION = 'v20261211-68f4fb73';
+const CACHE_VERSION = 'v20261211-b3a9d168';
 const SHELL_CACHE = `cctv-shell-${CACHE_VERSION}`;
 const DATA_CACHE = `cctv-data-${CACHE_VERSION}`;
 const IMG_CACHE = `cctv-img-${CACHE_VERSION}`;
@@ -63,7 +63,7 @@ const STALE_WHILE_REVALIDATE_PATTERNS = [
     /\/cctv_overrides\.json/
 ];
 
-// Data requests carry cache-busting query strings (?v=20261211-68f4fb73&t=bucket). Keying
+// Data requests carry cache-busting query strings (?v=20261211-b3a9d168&t=bucket). Keying
 // the cache by pathname alone means a repeat visit hits the previous payload
 // instantly even when the bucket token changed.
 function dataCacheKey(request) {
