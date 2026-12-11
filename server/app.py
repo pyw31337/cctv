@@ -61,6 +61,32 @@ STARTUP_JOBS_ENABLED = os.environ.get('CCTV_DISABLE_STARTUP_JOBS', '0') != '1'
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# --- /resolve + /healthz (PLAN.md §4.1, phase 1a) ---
+# The new modules live in server/ next to app.py. On Oracle the app runs as
+# the `server` package (~/cctv on sys.path); on Fly app.py is copied flat
+# into /app. Inserting this file's directory keeps `from resolve_contract
+# import ...` working in both layouts (Fly also needs the Dockerfile COPY
+# lines from the phase-1a README). If a module is absent, the server keeps
+# serving every existing route and only /resolve + /healthz stay
+# unregistered.
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from resolve_contract import (
+        Deadline,
+        failure_payload,
+        infer_url_kind,
+        success_payload,
+        utc_iso_now,
+    )
+    from probe import ProbeCache
+    from catalog import Catalog
+
+    _RESOLVE_MODULES_OK = True
+except ImportError as _resolve_import_error:  # pragma: no cover - deploy-time guard
+    print(f"Resolve modules unavailable: {_resolve_import_error}", flush=True)
+    _RESOLVE_MODULES_OK = False
+
 # Global state
 streams = {}  # { stream_id: { 'process': Popen, 'last_access': time, 'url': url } }
 lock = threading.Lock()
@@ -793,6 +819,7 @@ app = Flask(__name__, static_folder=None)
 RATE_LIMITED_PATHS = {
     '/proxy', '/stream', '/daejeon', '/baltic', '/skyline', '/whatsupcam',
     '/roundshot', '/jeju', '/jeju2', '/utic', '/kb', '/gits', '/highway-traffic',
+    '/resolve', '/healthz',
 }
 
 
@@ -857,6 +884,628 @@ def add_cors_headers(response):
     response.headers['Access-Control-Allow-Origin'] = '*'
     response.headers['Access-Control-Allow-Methods'] = 'GET, OPTIONS'
     return response
+
+# === /resolve + /healthz (PLAN.md §4.1, phase 1a) ===
+#
+# Per-provider resolvers mirror the legacy routes (/utic, /gits, /kb,
+# /jeju, /daejeon) and reuse their helpers and upstream endpoints
+# (verified_request, fetch_z3_hls_url's headers, get_jeju_headers,
+# JEJU_ID_MAP, extract_wowza_query_from_kbs_manifest, ...). The legacy
+# handlers are left untouched, so reverting this block restores the
+# previous server exactly. Differences from the legacy routes:
+#
+# * Resolvers return a URL (or a typed failure) instead of a redirect.
+# * Every returned HLS/MP4 URL is pre-verified (playlist + first segment)
+#   inside one server-side deadline (default 8s, RESOLVE_DEADLINE_SECONDS).
+# * No forced its.go.kr refresh inside /resolve: the legacy /utic Z3 path
+#   can spend ~2 minutes on a forced refresh; /resolve does one bounded
+#   retry with a re-read token map instead, and the client retries after
+#   retry_after_s. The background refresh chain (Oracle cron + Actions
+#   fallback) is what heals a stale cache.
+# * Rate limiting follows the existing pattern: '/resolve' and '/healthz'
+#   are in RATE_LIMITED_PATHS (120/min/IP, same as /utic etc.).
+if _RESOLVE_MODULES_OK:
+    RESOLVE_DEADLINE_SECONDS = env_float('RESOLVE_DEADLINE_SECONDS', 8.0)
+    RESOLVE_PROBE_CACHE_TTL_SECONDS = env_int('RESOLVE_PROBE_CACHE_TTL_SECONDS', 180)
+    RESOLVE_MAX_ID_LENGTH = env_int('RESOLVE_MAX_ID_LENGTH', 128)
+    # Z3 signed URLs are valid ~2 minutes (diagnosis report: validminutes=2).
+    # Report 110s so the client starts playback before the token dies.
+    Z3_TOKEN_VALIDITY_SECONDS = env_int('Z3_TOKEN_VALIDITY_SECONDS', 110)
+    Z3_STALE_MINUTES = Z3_CACHE_STALE_HOURS * 60.0  # 45 minutes, server-side
+
+    _CATALOG = Catalog(os.path.join(ROOT_DIR, 'cctv_data.json'))
+    _PROBE_CACHE = ProbeCache(ttl_s=RESOLVE_PROBE_CACHE_TTL_SECONDS)
+    # Last /resolve outcome per non-Z3 resolver, for /healthz.
+    # Z3 state comes from cache age, not from outcomes (see _healthz()).
+    _RESOLVER_LAST: dict = {}
+
+    class _ResolveFailure(Exception):
+        """Typed interpretation failure (PLAN.md §4.1 reason)."""
+
+        def __init__(self, reason, message=None, fallback_direct_url=None):
+            super().__init__(reason)
+            self.reason = reason
+            self.message = message
+            self.fallback_direct_url = fallback_direct_url
+
+    def _iso_from_epoch(epoch_seconds):
+        return datetime.fromtimestamp(epoch_seconds, tz=timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+    def _z3_snapshot():
+        """(map, data_fetched, source) from memory WITHOUT triggering a refresh.
+
+        get_z3_cache_payload() calls ensure_z3_cache_fresh(), whose refresh
+        chain can fetch GitHub raw (30s timeout) or its.go.kr (120s) — far
+        beyond the 8s resolve budget. The fast path reads the in-memory map
+        the background refresh chain maintains; only a cold process (no map
+        yet) falls back to get_z3_app_url(), which performs the load.
+        """
+        data = _z3_cache.get('data') or {}
+        fetched = _z3_cache.get('data_fetched') or _z3_cache.get('fetched')
+        return data, fetched, _z3_cache.get('source')
+
+    def _z3_cache_age_min():
+        _, fetched, _ = _z3_snapshot()
+        if not fetched:
+            return None
+        try:
+            return round((utc_now() - fetched).total_seconds() / 60.0, 1)
+        except Exception:
+            return None
+
+    def _note_resolver_outcome(name, ok, reason=None):
+        # no_url / unsupported mean "this camera has no playable URL", not
+        # "the resolver is broken", so they do not degrade resolver health.
+        if reason in ('no_url', 'unsupported'):
+            status = 'ok'
+        elif ok:
+            status = 'ok'
+        else:
+            status = 'degraded'
+        _RESOLVER_LAST[name] = {'status': status, 'at': utc_iso_now(), 'reason': reason}
+
+    def _make_playable_url(raw_url):
+        """Mirror the client's normalizeResolvedZ3StreamUrl: plain-http
+        cctvsec URLs cannot play from an https page, so route them through
+        this server's /proxy (same as the legacy /utic redirect target)."""
+        if raw_url.startswith('http://cctvsec.ktict.co.kr:8081'):
+            return build_public_proxy_url(raw_url)
+        return raw_url
+
+    def _z3_hls_fetch(app_url, deadline):
+        """fetch_z3_hls_url with a deadline-bounded timeout."""
+        return verified_request(
+            'GET',
+            app_url + '!hls',
+            timeout=(2.0, deadline.timeout_for(6.0)),
+            headers={
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+                'Referer': 'https://its.go.kr/',
+            },
+        )
+
+    def _resolve_z3(cctvip, cctv_id, deadline):
+        """Mirror the /utic kind=Z3 branch. Returns
+        (playable_url, cache_age_min). Raises _ResolveFailure."""
+        cache_map, _, _ = _z3_snapshot()
+        age_min = _z3_cache_age_min()
+        app_url = (cache_map or {}).get(str(cctvip))
+        if not app_url:
+            if not cache_map:
+                # Cold process: load the map once (may take a while on the
+                # very first call; later calls use the in-memory map).
+                app_url = get_z3_app_url(cctvip)
+                age_min = _z3_cache_age_min()
+            if not app_url:
+                if age_min is not None and age_min > Z3_STALE_MINUTES:
+                    raise _ResolveFailure('token_stale')
+                raise _ResolveFailure(
+                    'no_url', message='도로공사 영상 주소를 찾지 못했습니다.')
+        deadline.check()
+        resp = _z3_hls_fetch(app_url, deadline)
+        body = resp.text.strip() if resp.status_code < 400 else ''
+        if resp.status_code >= 400 or not body.startswith('http'):
+            # One bounded retry with a re-read map (a concurrent refresh may
+            # have replaced the token). No forced its.go.kr refresh here.
+            fresh_map, _, _ = _z3_snapshot()
+            fresh_url = (fresh_map or {}).get(str(cctvip))
+            if fresh_url and fresh_url != app_url:
+                resp = _z3_hls_fetch(fresh_url, deadline)
+                body = resp.text.strip() if resp.status_code < 400 else ''
+            if resp.status_code >= 400 or not body.startswith('http'):
+                status = resp.status_code
+                # Legacy /utic comment: expired/stale Z3 tokens surface as
+                # 401/403/404/5xx or a non-URL body.
+                if status in (401, 403, 404):
+                    raise _ResolveFailure('token_stale')
+                if status >= 500:
+                    raise _ResolveFailure('upstream_down')
+                raise _ResolveFailure('resolver_error')
+        return _make_playable_url(body), age_min
+
+    def _resolve_utic_jsp(params, deadline):
+        """Mirror the /utic general (JSP scrape) branch. Returns a raw URL."""
+        utic_key = get_utic_api_key()
+        if not utic_key:
+            raise _ResolveFailure('resolver_error', message='서버에 UTIC 키가 설정되지 않았습니다.')
+        query = urlencode({k: v for k, v in params.items() if v})
+        jsp_url = f'https://www.utic.go.kr/jsp/map/openDataCctvStream.jsp?{query}'
+        headers = {
+            'User-Agent': BROWSER_USER_AGENT,
+            'Referer': UTIC_GUIDE_REFERER,
+        }
+        deadline.check()
+        resp = verified_request('GET', jsp_url, headers=headers,
+                                timeout=(2.0, deadline.timeout_for(5.0)))
+        if resp.status_code != 200:
+            raise _ResolveFailure('upstream_down')
+        html = resp.text
+        patterns = [
+            r'src="([^"]+\.m3u8[^"]*)"',
+            r'source\s+src="([^"]+)"\s+type="application/x-mpegURL"',
+            r'var\s+[lh]url\s*=\s*"([^"]+)"',
+        ]
+        real_url = None
+        for pat in patterns:
+            match = re.search(pat, html)
+            if match:
+                real_url = match.group(1)
+                break
+        if not real_url:
+            raise _ResolveFailure('no_url', message='UTIC에서 영상 주소를 찾지 못했습니다.')
+        if not real_url.startswith('http') and real_url.startswith('/'):
+            real_url = f'https://www.utic.go.kr{real_url}'
+        return real_url
+
+    def _resolve_gits(cctvip, route_id, svc_link_id, deadline):
+        """Mirror the /gits branch. Returns a raw URL."""
+        query = urlencode({k: v for k, v in {
+            'cctvId': cctvip,
+            'routeId': route_id,
+            'svcLinkId': svc_link_id,
+        }.items() if v})
+        popup_url = f'https://gits.gg.go.kr/web/popup/webCctvPopup.do?{query}'
+        gits_headers = {
+            'User-Agent': BROWSER_USER_AGENT,
+            'Referer': 'https://gits.gg.go.kr/web/map/webMap.do?opt=3',
+        }
+        deadline.check()
+        resp = requests.get(popup_url, headers=gits_headers,
+                            timeout=(2.0, deadline.timeout_for(5.0)))
+        if resp.status_code != 200:
+            raise _ResolveFailure('upstream_down')
+        html = resp.text
+        hls_patterns = [
+            r'\$\.get\(["\']([^"\']+!hls)["\']',
+            r'["\'](https?:\/\/gitsview\.gg\.go\.kr\/[^"\']+!hls)["\']',
+            r'["\'](\/\/gitsview\.gg\.go\.kr\/[^"\']+!hls)["\']',
+        ]
+        for pattern in hls_patterns:
+            match_hls = re.search(pattern, html)
+            if not match_hls:
+                continue
+            hls_token_url = match_hls.group(1)
+            if hls_token_url.startswith('//'):
+                hls_token_url = 'https:' + hls_token_url
+            deadline.check()
+            hls_resp = verified_request('GET', hls_token_url, headers=gits_headers,
+                                        timeout=(2.0, deadline.timeout_for(4.0)))
+            if hls_resp.status_code == 200:
+                m3u8_url = hls_resp.text.strip()
+                if m3u8_url.startswith('http'):
+                    return m3u8_url
+        match_video = re.search(r'var\s+videoUrl\s*=\s*["\'](http[^"\']+)["\']', html)
+        if match_video:
+            return match_video.group(1).replace('http://', 'https://')
+        raise _ResolveFailure('no_url', message='GITS에서 영상 주소를 찾지 못했습니다.')
+
+    def _resolve_kb(cctvip, deadline):
+        """Mirror the /kb branch. Returns a raw URL.
+
+        The legacy handler fetches the kbsapi manifest through
+        fetch_upstream (up to 3 attempts, (5, 20)s timeouts). Inside the 8s
+        resolve budget that is unaffordable, so the manifest hop here is a
+        single bounded fetch reusing extract_wowza_query_from_kbs_manifest;
+        on any failure the direct kbs_url is returned and the probe decides.
+        """
+        utic_api_url = f'https://www.utic.go.kr/map/getGyeonggiCctvUrl.do?cctvIp={cctvip}'
+        headers = {
+            'User-Agent': BROWSER_USER_AGENT,
+            'Referer': UTIC_GUIDE_REFERER,
+        }
+        deadline.check()
+        resp = verified_request('GET', utic_api_url, headers=headers,
+                                timeout=(2.0, deadline.timeout_for(5.0)))
+        if resp.status_code != 200:
+            raise _ResolveFailure('upstream_down')
+        kbs_url = resp.text.strip()
+        if not kbs_url or kbs_url == 'null':
+            raise _ResolveFailure('no_url', message='KB 영상 주소를 찾지 못했습니다.')
+        if kbs_url.startswith('//'):
+            kbs_url = 'https:' + kbs_url
+        if not kbs_url.startswith('http'):
+            raise _ResolveFailure('resolver_error')
+        if deadline.remaining() >= 3.0 and 'kbsapi.loomex.net/v1/api/cctvRequest' in kbs_url:
+            try:
+                manifest = verified_request(
+                    'GET', kbs_url, headers=headers,
+                    timeout=(1.5, deadline.timeout_for(2.0)))
+                if manifest.status_code == 200:
+                    wowza_query = extract_wowza_query_from_kbs_manifest(manifest.text)
+                    if wowza_query:
+                        return (
+                            'https://kbscctv-cache.loomex.net/lowStream/_definst_/'
+                            f'{cctvip}_low.stream/playlist.m3u8?{wowza_query}'
+                        )
+            except Exception as exc:
+                logger.info('KB cache-URL attempt skipped for %s: %s', cctvip, exc)
+        return kbs_url
+
+    def _resolve_jeju(cctv_id, deadline):
+        """Mirror the /jeju + /jeju2 branch. Returns a raw URL."""
+        short_id = cctv_id.replace('JEJU_', '')
+        mapped_id = JEJU_ID_MAP.get(short_id)
+        target_id = mapped_id or short_id
+        cache_keys = {short_id, target_id}
+        cached = redirect_cached_jeju_stream(target_id)
+        if not cached and mapped_id:
+            cached = redirect_cached_jeju_stream(short_id)
+        if cached is not None:
+            location = cached.headers.get('Location', '')
+            if location:
+                return location
+        headers = get_jeju_headers()
+        try:
+            if not jeju_session.cookies:
+                if deadline.remaining() >= 4.0:
+                    try:
+                        verified_request(
+                            'GET',
+                            'https://www.jejuits.go.kr/jido/mainView.do',
+                            session=jeju_session,
+                            headers=headers,
+                            timeout=(2, 4),
+                        )
+                    except requests.RequestException:
+                        pass
+            if len(short_id) < 20 and not mapped_id:
+                deadline.check()
+                info_url = 'https://www.jejuits.go.kr/jido/getCurFeatureInfo.do'
+                payload = {
+                    'DEVICE_KIND': 'CCTV',
+                    'DEVICE_ID': short_id,
+                    'maplevel': '14',
+                }
+                resp = verified_request('POST', info_url, session=jeju_session,
+                                        data=payload, headers=headers,
+                                        timeout=(2.0, deadline.timeout_for(3.0)))
+                if resp.status_code == 200:
+                    data = resp.json()
+                    if 'stremid' in data:
+                        target_id = data['stremid']
+                        cache_keys.add(target_id)
+                cached = redirect_cached_jeju_stream(target_id)
+                if cached is not None:
+                    location = cached.headers.get('Location', '')
+                    if location:
+                        return location
+            deadline.check()
+            target_api = 'https://www.jejuits.go.kr/jido/streamUrl.do'
+            payload = {'DEVICE_ID': target_id}
+            resp = verified_request('POST', target_api, session=jeju_session,
+                                    data=payload, headers=headers,
+                                    timeout=(2.0, deadline.timeout_for(5.0)))
+            if resp.status_code != 200:
+                raise _ResolveFailure('upstream_down')
+            real_url = resp.text.strip().strip('"')
+            if real_url.startswith('http'):
+                with jeju_lock:
+                    for cache_key in cache_keys:
+                        jeju_stream_cache[cache_key] = {
+                            'url': real_url,
+                            'created_at': time.time(),
+                        }
+                return real_url
+            raise _ResolveFailure('resolver_error')
+        except _ResolveFailure:
+            raise
+        except requests.RequestException as exc:
+            logger.info('Jeju resolve upstream failed for %s: %s', cctv_id, exc)
+            raise _ResolveFailure('upstream_down')
+
+    def _resolve_daejeon(cctv_id, cctvip, deadline):
+        """Mirror the /daejeon branch. Returns (raw MP4 URL, already_probed).
+
+        The legacy handler probes minute MP4 files with Range requests; the
+        resolver keeps that probe (it IS the verification for mp4) and the
+        central probe step is skipped for its result.
+        """
+        clean_id = cctv_id.replace('DAEJEON_', '')
+        stream_id = clean_id
+        if clean_id.startswith('CCTV'):
+            num = clean_id[4:]
+            stream_id = f'CTV{num.zfill(4)}'
+        if not SAFE_ID_PATTERN.fullmatch(stream_id):
+            raise _ResolveFailure('resolver_error', message='대전 카메라 ID 형식이 올바르지 않습니다.')
+        if cctvip == '118':
+            media_path = '01'
+        elif cctvip == '119':
+            media_path = '02'
+        else:
+            match = re.match(r'CTV0*(\d+)$', stream_id, re.I)
+            if match:
+                media_path = '01' if int(match.group(1)) < 51 else '02'
+            else:
+                media_path = '01'
+        probe_headers = {
+            'User-Agent': BROWSER_USER_AGENT,
+            'Range': 'bytes=0-1',
+        }
+        now = utc_now() + timedelta(hours=9)
+        for offset in [2, 4, 6, 8, 10, 1]:
+            if deadline.remaining() < 1.6:
+                raise _ResolveFailure('timeout')
+            target_time = now - timedelta(minutes=offset)
+            timestamp = target_time.strftime('%Y%m%d.%H%M00')
+            real_url = (
+                f'https://tportal.daejeon.go.kr:37084/{media_path}/media/'
+                f'{stream_id}/{stream_id}_{timestamp}.000.mp4'
+            )
+            try:
+                resp = verified_request('GET', real_url, headers=probe_headers,
+                                        timeout=(1.0, 1.5), stream=True)
+                try:
+                    if resp.status_code in (200, 206):
+                        return real_url, True
+                finally:
+                    resp.close()
+            except requests.RequestException as exc:
+                logger.info('Daejeon probe offset=%sm failed: %s', offset, exc)
+        raise _ResolveFailure('upstream_down', message='대전 영상 파일이 아직 준비되지 않았습니다.')
+
+    def _resolve_direct(hints, deadline):
+        """Direct catalog URL (SPATIC / BUSAN / DAEGU / NTIC / TOPIS / ...).
+
+        Returns (raw URL, url_kind). YouTube is returned unverified
+        (the probe cannot validate a watch page); HLS/MP4 go through the
+        central probe step.
+        """
+        url = hints['direct_url'] or hints['url']
+        if not url:
+            raise _ResolveFailure('no_url')
+        if not url.lower().startswith(('http://', 'https://')):
+            raise _ResolveFailure('unsupported')
+        kind = infer_url_kind(url)
+        if kind == 'youtube':
+            return url, kind
+        if kind not in ('hls', 'mp4'):
+            raise _ResolveFailure('unsupported')
+        return url, kind
+
+    def _dispatch_resolver(hints, cctv_id, deadline):
+        """Pick a provider resolver from catalog hints. Returns
+        (playable_url, url_kind, resolver_name, expires_in_s, cache_age_min,
+        already_probed, verified_at_epoch_or_None)."""
+        source = (hints['source'] or '').upper()
+        kind = (hints['kind'] or '').upper()
+        cctvip = hints['cctvip']
+        if source == 'UTIC' or kind:
+            if kind == 'Z3' and cctvip:
+                url, age_min = _resolve_z3(cctvip, cctv_id, deadline)
+                return url, 'hls', 'z3', Z3_TOKEN_VALIDITY_SECONDS, age_min, False, None
+            if kind in ('EE', 'EEE', 'KB') and cctvip:
+                url = _resolve_kb(cctvip, deadline)
+                return url, 'hls', 'kbs', None, None, False, None
+            params = {
+                'key': get_utic_api_key() or '',
+                'cctvid': hints['cctvid'] or cctv_id,
+                'cctvName': hints['cctv_name'],
+                'kind': kind,
+                'cctvip': cctvip,
+                'cctvch': '',
+                'id': '',
+                'cctvpasswd': '',
+                'cctvport': '',
+            }
+            url = _resolve_utic_jsp(params, deadline)
+            return url, 'hls', 'utic', None, None, False, None
+        if source == 'GITS':
+            gid = cctvip or hints['cctvid'] or cctv_id
+            gid = str(gid).replace('GITS_', '').strip()
+            url = _resolve_gits(gid, '', '', deadline)
+            return url, 'hls', 'gits', None, None, False, None
+        if source == 'JEJU':
+            url = _resolve_jeju(cctv_id, deadline)
+            return url, infer_url_kind(url), 'jeju', None, None, False, None
+        if source == 'DAEJEON':
+            url, probed = _resolve_daejeon(cctv_id, cctvip, deadline)
+            return url, 'mp4', 'daejeon', None, None, probed, (time.time() if probed else None)
+        if source == 'KBS':
+            if cctvip:
+                url = _resolve_kb(cctvip, deadline)
+                return url, 'hls', 'kbs', None, None, False, None
+            url, url_kind = _resolve_direct(hints, deadline)
+            return url, url_kind, 'kbs', None, None, False, None
+        url, url_kind = _resolve_direct(hints, deadline)
+        return url, url_kind, 'direct', None, None, False, None
+
+    def _resolve_one(cctv, deadline):
+        """Full /resolve pipeline for one id. Returns (payload_dict, resolver_name)."""
+        row = _CATALOG.lookup(cctv)
+        canonical = _CATALOG.canonical_id(cctv, row)
+        hints = _CATALOG.provider_hints(row)
+        # Client hints fill gaps only; the catalog wins where it has a value.
+        for key in ('source', 'kind', 'cctvip', 'cctvid'):
+            if not hints[key]:
+                value = (request.args.get(key) or '').strip()
+                if value:
+                    hints[key] = value
+        if not hints['cctvid']:
+            hints['cctvid'] = cctv
+        if hints['cctvip'] and not SAFE_ID_PATTERN.fullmatch(hints['cctvip']):
+            raise _ResolveFailure('resolver_error', message='cctvip 형식이 올바르지 않습니다.')
+        fallback_url = hints['direct_url'] or hints['url'] or None
+        try:
+            url, url_kind, resolver, expires_in_s, cache_age_min, probed, verified_epoch = (
+                _dispatch_resolver(hints, cctv, deadline)
+            )
+        except _ResolveFailure as exc:
+            _note_resolver_outcome(_resolver_name_for(hints), False, exc.reason)
+            if exc.fallback_direct_url is None:
+                exc.fallback_direct_url = fallback_url
+            raise
+        verified_at = _iso_from_epoch(verified_epoch) if verified_epoch else None
+        if not probed and url_kind in ('hls', 'mp4'):
+            deadline.check()
+            probe = _PROBE_CACHE.verify(url, deadline)
+            if not probe.ok:
+                _note_resolver_outcome(resolver, False, 'upstream_down')
+                raise _ResolveFailure(
+                    'upstream_down',
+                    message='영상 주소를 받았지만 재생 목록을 확인할 수 없습니다.',
+                    fallback_direct_url=fallback_url,
+                )
+            verified_at = _iso_from_epoch(probe.checked_at)
+        _note_resolver_outcome(resolver, True)
+        payload = success_payload(
+            cctv, canonical, url, url_kind, resolver, verified_at,
+            cache_age_min=cache_age_min, expires_in_s=expires_in_s,
+        )
+        return payload, resolver
+
+    def _resolver_name_for(hints):
+        source = (hints['source'] or '').upper()
+        kind = (hints['kind'] or '').upper()
+        if source == 'UTIC' or kind:
+            if kind == 'Z3':
+                return 'z3'
+            if kind in ('EE', 'EEE', 'KB'):
+                return 'kbs'
+            return 'utic'
+        if source == 'GITS':
+            return 'gits'
+        if source == 'JEJU':
+            return 'jeju'
+        if source == 'DAEJEON':
+            return 'daejeon'
+        if source == 'KBS':
+            return 'kbs'
+        return 'direct'
+
+    @app.route('/resolve')
+    def resolve_camera():
+        """GET /resolve?cctv=<id> — PLAN.md §4.1.
+
+        Always HTTP 200 with a contract payload, except HTTP 400 for a
+        missing/oversized id and HTTP 429 from the shared rate limiter.
+        """
+        cctv = (request.args.get('cctv') or '').strip()
+        if not cctv:
+            return Response(
+                json.dumps({'error': 'missing cctv'}, ensure_ascii=False),
+                400, {'Content-Type': 'application/json; charset=utf-8',
+                      'Cache-Control': 'no-store'})
+        if len(cctv) > RESOLVE_MAX_ID_LENGTH:
+            return Response(
+                json.dumps({'error': 'cctv too long'}, ensure_ascii=False),
+                400, {'Content-Type': 'application/json; charset=utf-8',
+                      'Cache-Control': 'no-store'})
+        deadline = Deadline(RESOLVE_DEADLINE_SECONDS)
+        try:
+            payload, _ = _resolve_one(cctv, deadline)
+            return Response(
+                json.dumps(payload, ensure_ascii=False),
+                200, {'Content-Type': 'application/json; charset=utf-8',
+                      'Cache-Control': 'no-store'})
+        except _ResolveFailure as exc:
+            row = _CATALOG.lookup(cctv)
+            canonical = _CATALOG.canonical_id(cctv, row)
+            hints = _CATALOG.provider_hints(row)
+            fallback = exc.fallback_direct_url or hints['direct_url'] or hints['url'] or None
+            payload = failure_payload(
+                cctv, canonical, exc.reason,
+                fallback_direct_url=fallback, message=exc.message)
+            return Response(
+                json.dumps(payload, ensure_ascii=False),
+                200, {'Content-Type': 'application/json; charset=utf-8',
+                      'Cache-Control': 'no-store'})
+        except TimeoutError:
+            row = _CATALOG.lookup(cctv)
+            canonical = _CATALOG.canonical_id(cctv, row)
+            payload = failure_payload(cctv, canonical, 'timeout')
+            return Response(
+                json.dumps(payload, ensure_ascii=False),
+                200, {'Content-Type': 'application/json; charset=utf-8',
+                      'Cache-Control': 'no-store'})
+        except requests.RequestException as exc:
+            logger.warning('Resolve upstream failed for %s: %s',
+                           cctv, redact_text_for_log(exc))
+            row = _CATALOG.lookup(cctv)
+            canonical = _CATALOG.canonical_id(cctv, row)
+            payload = failure_payload(cctv, canonical, 'upstream_down')
+            return Response(
+                json.dumps(payload, ensure_ascii=False),
+                200, {'Content-Type': 'application/json; charset=utf-8',
+                      'Cache-Control': 'no-store'})
+        except Exception as exc:  # never leak a 500 for one camera
+            logger.exception('Resolve failed for %s: %s', cctv, exc)
+            row = _CATALOG.lookup(cctv)
+            canonical = _CATALOG.canonical_id(cctv, row)
+            payload = failure_payload(cctv, canonical, 'unknown')
+            return Response(
+                json.dumps(payload, ensure_ascii=False),
+                200, {'Content-Type': 'application/json; charset=utf-8',
+                      'Cache-Control': 'no-store'})
+
+    @app.route('/healthz')
+    def healthz():
+        """GET /healthz — light resolver summary (PLAN.md §4.1, D8).
+
+        Unlike /health-status (6-7MB), this is a few hundred bytes. ``ok``
+        is False only when the Z3 token map is empty (the primary
+        interpretation path has no data at all); staleness is reported via
+        ``z3_cache_stale`` / ``resolvers.z3`` so monitors can alert on it
+        without a blanket refusal (other resolvers are independent of Z3).
+        Resolver states are 'ok' | 'degraded' | 'unknown' ('down' is used
+        for Z3 only, when its cache is older than the 4h client threshold).
+        """
+        _, fetched, source = _z3_snapshot()
+        entries = len(_z3_cache.get('data') or {})
+        age_min = None
+        if fetched:
+            try:
+                age_min = round((utc_now() - fetched).total_seconds() / 60.0, 1)
+            except Exception:
+                age_min = None
+        if entries == 0 or age_min is None:
+            z3_state = 'down' if entries == 0 else 'unknown'
+        elif age_min <= Z3_STALE_MINUTES:
+            z3_state = 'ok'
+        elif age_min <= 240.0:
+            z3_state = 'degraded'
+        else:
+            z3_state = 'down'
+        resolvers = {'z3': z3_state}
+        for name, last in _RESOLVER_LAST.items():
+            if name != 'z3':
+                resolvers[name] = last['status']
+        for name in ('utic', 'gits', 'jeju', 'daejeon', 'kbs', 'direct'):
+            resolvers.setdefault(name, 'unknown')
+        body = {
+            'ok': entries > 0,
+            'z3_cache_age_min': age_min,
+            'z3_cache_entries': entries,
+            'resolvers': resolvers,
+            'checked_at': utc_iso_now(),
+            'z3_cache_source': source,
+            'z3_cache_stale': bool(age_min is not None and age_min > Z3_STALE_MINUTES),
+            'catalog_available': _CATALOG.available,
+            'catalog_rows': _CATALOG.row_count,
+        }
+        return Response(
+            json.dumps(body, ensure_ascii=False),
+            200, {'Content-Type': 'application/json; charset=utf-8',
+                  'Cache-Control': 'no-store'})
 
 @app.route('/')
 def serve_index():
