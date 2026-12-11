@@ -10902,6 +10902,7 @@ function showCctvRestoreBanner(messageHtml) {
         <div class="precip-banner-content" style="display:flex;align-items:center;gap:12px;">
             <span>${messageHtml}</span>
             <button class="precip-restore-btn" onclick="restoreOriginalCctvs()">원래 위치로 복귀</button>
+            <button type="button" class="precip-restore-close" onclick="dismissCctvRestoreBanner()" aria-label="알림 닫기">\u00d7</button>
         </div>
     `;
     banner.classList.add('active');
@@ -10920,6 +10921,15 @@ function restoreOriginalCctvs() {
     renderVideoGrid();
 }
 window.restoreOriginalCctvs = restoreOriginalCctvs;
+
+// 알림 pill만 닫는다 (선택한 CCTV는 그대로 두고, 닫은 배너는 다시 뜨지 않는다).
+function dismissCctvRestoreBanner() {
+    const banner = document.getElementById('precip-restore-banner');
+    if (banner) {
+        banner.classList.remove('active');
+    }
+}
+window.dismissCctvRestoreBanner = dismissCctvRestoreBanner;
 
 // 9. Recently Viewed CCTV Tracking
 function addRecentlyViewedCctv(cctv) {
@@ -12318,7 +12328,7 @@ function renderHighwayRouteList() {
                     ? matchedPoints.get(route.routeName)
                     : getHighwayRouteSectionEntries(route, 2).map(entry => entry.name);
                 return `
-                    <button type="button" class="highway-route-card" data-hw-route="${escapeHtml(route.routeName)}" aria-label="${escapeHtml(route.routeName)} 노선 상세 보기">
+                    <article class="highway-route-card" data-hw-route="${escapeHtml(route.routeName)}" tabindex="0" role="button" aria-label="${escapeHtml(route.routeName)} 노선 상세 보기">
                         ${renderHighwayRouteThumb(route)}
                         <span class="highway-route-card-body">
                             <span class="highway-route-card-head">
@@ -12331,9 +12341,12 @@ function renderHighwayRouteList() {
                                 <span>지점 ${pointCount}곳</span>
                             </span>
                             <span class="highway-route-card-sections">${sectionNames.map(name => escapeHtml(name)).join(' · ')}</span>
-                            <span class="highway-route-card-cta">노선 보기<span aria-hidden="true">→</span></span>
+                            <span class="highway-route-card-actions">
+                                <button type="button" class="highway-route-card-action is-video" data-hw-card-action="video">영상</button>
+                                <button type="button" class="highway-route-card-action" data-hw-card-action="route">노선</button>
+                            </span>
                         </span>
-                    </button>`;
+                    </article>`;
             }).join('')}
         </div>`;
 }
@@ -12478,8 +12491,31 @@ function toggleHighwayPanel() {
 
 function initHighwayTrafficUi() {
     $('#highway-route-list')?.addEventListener('click', event => {
+        const actionBtn = event.target.closest('[data-hw-card-action]');
+        if (actionBtn) {
+            event.stopPropagation();
+            const card = actionBtn.closest('[data-hw-route]');
+            const routeName = card?.dataset.hwRoute;
+            if (!routeName) return;
+            if (actionBtn.dataset.hwCardAction === 'video') {
+                showHighwayRouteCctvs(routeName, actionBtn, 'video');
+            } else {
+                openHighwayRouteDetail(routeName);
+            }
+            return;
+        }
         const card = event.target.closest('[data-hw-route]');
         if (card?.dataset.hwRoute) openHighwayRouteDetail(card.dataset.hwRoute);
+    });
+
+    // 카드가 article이라 키보드(Enter/Space)로도 상세 열기
+    $('#highway-route-list')?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        if (event.target.closest('[data-hw-card-action]')) return;
+        const card = event.target.closest('[data-hw-route]');
+        if (!card?.dataset.hwRoute) return;
+        event.preventDefault();
+        openHighwayRouteDetail(card.dataset.hwRoute);
     });
 
     const searchInput = $('#highway-route-search');
