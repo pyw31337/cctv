@@ -8762,7 +8762,7 @@ function showFailoverNoticeToast(panel, nextCctv, prevCctv) {
 
     const toast = document.createElement('div');
     toast.className = 'failover-notice-toast';
-    toast.style.cssText = 'position:absolute; bottom:12px; left:50%; transform:translateX(-50%); z-index:40; background:rgba(15,23,42,0.88); backdrop-filter:blur(8px); border:1px solid rgba(59,130,246,0.4); color:#93c5fd; padding:6px 14px; border-radius:20px; font-size:12px; font-weight:600; box-shadow:0 4px 12px rgba(0,0,0,0.3); pointer-events:none; transition:opacity 0.4s ease; opacity:0; text-align:center; white-space:nowrap;';
+    toast.style.cssText = 'position:absolute; bottom:12px; left:50%; transform:translateX(-50%); z-index:40; background:rgba(15,23,42,0.88); backdrop-filter:blur(8px); border:1px solid rgba(59,130,246,0.4); color:#93c5fd; padding:6px 14px; border-radius:20px; font-size:12px; font-weight:600; box-shadow:0 4px 12px rgba(0,0,0,0.3); pointer-events:none; transition:opacity 0.4s ease; opacity:0; text-align:center; max-width:calc(100% - 24px); white-space:normal;';
     toast.innerHTML = `<span style="color:#60a5fa; margin-right:4px;">↺</span>인근 ${distStr}<strong>[${escapeHtml(nextCctv.name)}]</strong> 영상으로 우회 연결되었습니다`;
 
     panel.appendChild(toast);
