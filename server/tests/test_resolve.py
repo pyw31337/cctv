@@ -91,11 +91,34 @@ MINI_CATALOG = [
         "directUrl": "/kb?cctvip=777",
         "backup_urls": [],
     },
+    {
+        # Fix 4: KBS row with NO cctvip anywhere; original_id is the
+        # cctvIp for getGyeonggiCctvUrl.do. The catalog URL is an expired
+        # Wowza-signed URL that must NOT be probed directly.
+        "id": "KBS_9954", "name": "KB 원본ID 테스트", "source": "KBS",
+        "original_id": "9954", "canonical_id": "KBS_9954",
+        "url": "https://kbscctv-cache.loomex.net/lowStream/_definst_/"
+               "9954_low.stream/playlist.m3u8?wowzatokenstarttime=100",
+        "directUrl": "",
+        "backup_urls": [],
+    },
+    {
+        # Fix 5: UTIC row with a direct HLS URL but NO kind — used to be
+        # misrouted to the JSP scrape and failed as no_url.
+        "id": "L180020", "name": "UTIC 직접 테스트", "source": "UTIC",
+        "original_id": "L180020", "canonical_id": "L180020",
+        "url": "https://211.57.45.101/media/L180020/chunklist.m3u8",
+        "directUrl": "https://211.57.45.101/media/L180020/chunklist.m3u8",
+        "backup_urls": [],
+    },
 ]
 
 
 def setUpModule():
-    path = "/tmp/cctv_test_app/cctv_data.json"
+    # Write the mini catalog into THIS test app's dir (CCTV_ROOT_DIR),
+    # not a hardcoded path: the fix test app runs from its own copy.
+    root = os.environ.get("CCTV_ROOT_DIR", "/tmp/cctv_test_app")
+    path = os.path.join(root, "cctv_data.json")
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(MINI_CATALOG, handle, ensure_ascii=False)
 
@@ -129,6 +152,7 @@ def _wowza_token_manifest():
 
 def fake_verified_request(method, url, session=None, **kwargs):
     """Stand-in for app.verified_request: answers every provider upstream."""
+    VERIFIED_CALLS.append((method, url, session, kwargs.get("timeout")))
     if "gitsview.gg.go.kr" in url and url.endswith("!hls"):
         return FakeResponse(200, "https://gits.example.com/live.m3u8", url=url)
     if url.endswith("!hls"):
@@ -165,8 +189,17 @@ _real_requests_get = requests.get
 class FakeProbeCache:
     """Probe cache stub: every probed URL is alive."""
 
+    def __init__(self):
+        self.calls = []  # (url, session) per verify call
+
     def verify(self, url, deadline, session=None):
+        self.calls.append((url, session))
         return ProbeResult(True, "hls", "test-ok")
+
+
+# Every verified_request call (method, url, session, timeout) — cleared
+# by the tests that assert on resolver/probe session sharing.
+VERIFIED_CALLS = []
 
 
 # ---------------------------------------------------------------------------
@@ -238,11 +271,39 @@ class ContractTest(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class MockHandler(BaseHTTPRequestHandler):
+    # Every request the mock server receives: (method, path, referer-or-None).
+    # Tests clear this before asserting on probe session/header behaviour.
+    calls = []
+
     def log_message(self, *args):
         pass
 
     def do_GET(self):
-        if self.path == "/good.m3u8":
+        MockHandler.calls.append(("GET", self.path, self.headers.get("Referer")))
+        if self.path == "/master.m3u8":
+            # Master playlist whose first entry is a VARIANT playlist.
+            body = (b"#EXTM3U\n#EXT-X-VERSION:3\n"
+                    b"#EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=720x480\n"
+                    b"variant.m3u8?x=1\n")
+            self._send(200, body, "application/vnd.apple.mpegurl")
+        elif self.path == "/variant.m3u8?x=1":
+            body = b"#EXTM3U\n#EXT-X-VERSION:3\nseg0.ts\n"
+            self._send(200, body, "application/vnd.apple.mpegurl")
+        elif self.path == "/master404.m3u8":
+            body = (b"#EXTM3U\n#EXT-X-VERSION:3\n"
+                    b"#EXT-X-STREAM-INF:BANDWIDTH=2800000\n"
+                    b"missing-variant.m3u8\n")
+            self._send(200, body, "application/vnd.apple.mpegurl")
+        elif self.path == "/deep1.m3u8":
+            body = b"#EXTM3U\n#EXT-X-VERSION:3\ndeep2.m3u8\n"
+            self._send(200, body, "application/vnd.apple.mpegurl")
+        elif self.path == "/deep2.m3u8":
+            body = b"#EXTM3U\n#EXT-X-VERSION:3\ndeep3.m3u8\n"
+            self._send(200, body, "application/vnd.apple.mpegurl")
+        elif self.path == "/deep3.m3u8":
+            body = b"#EXTM3U\n#EXT-X-VERSION:3\nseg0.ts\n"
+            self._send(200, body, "application/vnd.apple.mpegurl")
+        elif self.path == "/good.m3u8":
             body = b"#EXTM3U\n#EXT-X-VERSION:3\nseg0.ts\n"
             self._send(200, body, "application/vnd.apple.mpegurl")
         elif self.path == "/seg0.ts":
@@ -259,6 +320,7 @@ class MockHandler(BaseHTTPRequestHandler):
             self._send(404, b"nope", "text/plain")
 
     def do_HEAD(self):
+        MockHandler.calls.append(("HEAD", self.path, self.headers.get("Referer")))
         if self.path == "/clip.mp4":
             self._send(200, b"", "video/mp4")
         else:
@@ -271,6 +333,25 @@ class MockHandler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
+
+
+class RecordingSession:
+    """Minimal requests-like session delegating to real requests, recording
+    every call. Proves the probe uses the shared session for all hops."""
+
+    def __init__(self):
+        self.calls = []  # (method, url)
+
+    def get(self, url, **kwargs):
+        self.calls.append(("GET", url))
+        return requests.get(url, **kwargs)
+
+    def head(self, url, **kwargs):
+        self.calls.append(("HEAD", url))
+        return requests.head(url, **kwargs)
+
+    def close(self):
+        pass
 
 
 class ProbeTest(unittest.TestCase):
@@ -346,6 +427,61 @@ class ProbeTest(unittest.TestCase):
         time.sleep(0.02)
         self.assertIsNone(stale.get(self.base("/good.m3u8")))
 
+    # --- probe-fix: variant playlists are GET-followed, not HEADed ------
+
+    def test_variant_playlist_followed_by_get(self):
+        # Master -> variant (GET) -> seg0.ts (HEAD 404 -> ranged GET).
+        result = probe_mod.verify_playable_url(
+            self.base("/master.m3u8"), contract.Deadline(8.0))
+        self.assertTrue(result.ok, result.detail)
+        self.assertEqual(result.detail, "playlist+segment-ok")
+
+    def test_variant_404_is_typed_failure(self):
+        result = probe_mod.verify_playable_url(
+            self.base("/master404.m3u8"), contract.Deadline(8.0))
+        self.assertFalse(result.ok)
+        self.assertIn("variant-http-404", result.detail)
+
+    def test_variant_nesting_beyond_two_is_failure(self):
+        # deep1 -> deep2 -> deep3 would need 3 follows; cap is 2.
+        result = probe_mod.verify_playable_url(
+            self.base("/deep1.m3u8"), contract.Deadline(8.0))
+        self.assertFalse(result.ok)
+        self.assertIn("variant-too-deep", result.detail)
+
+    def test_referer_rules(self):
+        # Only cctvsec gets the its.go.kr Referer (mirrors /proxy).
+        self.assertEqual(
+            probe_mod._referer_for("http://cctvsec.ktict.co.kr:8081/a/b.m3u8"),
+            "https://its.go.kr/")
+        self.assertIsNone(
+            probe_mod._referer_for("https://gitsview.gg.go.kr/a/b.m3u8"))
+        self.assertIsNone(
+            probe_mod._referer_for("https://example.com/a/b.m3u8"))
+        headers = probe_mod._probe_headers("http://cctvsec.ktict.co.kr:8081/a.m3u8")
+        self.assertEqual(headers["Referer"], "https://its.go.kr/")
+        self.assertIn("User-Agent", headers)
+
+    def test_probe_uses_shared_session_for_all_hops(self):
+        session = RecordingSession()
+        MockHandler.calls.clear()
+        result = probe_mod.verify_playable_url(
+            self.base("/master.m3u8"), contract.Deadline(8.0), session=session)
+        self.assertTrue(result.ok, result.detail)
+        expected = [
+            ("GET", self.base("/master.m3u8")),
+            ("GET", self.base("/variant.m3u8?x=1")),
+            ("HEAD", self.base("/seg0.ts")),
+            ("GET", self.base("/seg0.ts")),
+        ]
+        self.assertEqual(session.calls, expected)
+        # The mock server saw exactly the session's calls: no hop went
+        # through bare requests.* on a separate connection.
+        server_calls = [(m, self.base(p)) for (m, p, _r) in MockHandler.calls]
+        self.assertEqual(server_calls, expected)
+        # No Referer is sent to non-cctvsec hosts.
+        self.assertTrue(all(r is None for (_m, _p, r) in MockHandler.calls))
+
 
 # ---------------------------------------------------------------------------
 # Catalog tests (synthetic mini catalog)
@@ -354,7 +490,8 @@ class ProbeTest(unittest.TestCase):
 class CatalogTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.catalog = catalog_mod.Catalog("/tmp/cctv_test_app/cctv_data.json")
+        root = os.environ.get("CCTV_ROOT_DIR", "/tmp/cctv_test_app")
+        cls.catalog = catalog_mod.Catalog(os.path.join(root, "cctv_data.json"))
 
     def test_available_and_count(self):
         self.assertTrue(self.catalog.available)
@@ -395,8 +532,25 @@ class CatalogTest(unittest.TestCase):
         hints = self.catalog.provider_hints(row)
         self.assertEqual(hints["cctvip"], "777")
 
+    def test_provider_hints_kbs_row_without_cctvip(self):
+        # Fix 4 input: a KBS row whose URL carries no cctvip. Its
+        # original_id is the cctvIp; provider_hints stores it as cctvid.
+        hints = self.catalog.provider_hints(self.catalog.lookup("KBS_9954"))
+        self.assertEqual(hints["source"], "KBS")
+        self.assertEqual(hints["cctvip"], "")
+        self.assertEqual(hints["cctvid"], "9954")
+
+    def test_provider_hints_utic_direct_row_has_no_kind(self):
+        # Fix 5 input: direct HLS URL, kind empty.
+        hints = self.catalog.provider_hints(self.catalog.lookup("L180020"))
+        self.assertEqual(hints["source"], "UTIC")
+        self.assertEqual(hints["kind"], "")
+        self.assertEqual(hints["direct_url"],
+                         "https://211.57.45.101/media/L180020/chunklist.m3u8")
+
     def test_missing_file_is_unavailable_not_fatal(self):
-        missing = catalog_mod.Catalog("/tmp/cctv_test_app/no-such-catalog.json")
+        root = os.environ.get("CCTV_ROOT_DIR", "/tmp/cctv_test_app")
+        missing = catalog_mod.Catalog(os.path.join(root, "no-such-catalog.json"))
         self.assertFalse(missing.available)
         self.assertEqual(missing.row_count, 0)
         self.assertIsNone(missing.lookup("E07001"))
@@ -569,6 +723,96 @@ class ResolveAppTest(unittest.TestCase):
             self.assertEqual(body["status"], "failed", body)
             self.assertEqual(body["reason"], "upstream_down")
             self.assertTrue(body["retryable"])
+        finally:
+            server_app._PROBE_CACHE = saved_cache
+
+    # --- probe-fix: raw probe URL, shared session, dispatch fixes --------
+
+    def test_resolve_z3_probes_raw_url_not_proxy_wrapped(self):
+        # Fix 1: the probe sees the raw cctvsec URL; only the payload's
+        # playable_url is proxy-wrapped for the browser.
+        server_app._PROBE_CACHE.calls.clear()
+        resp = self.client.get("/resolve?cctv=E07001")
+        body = resp.get_json()
+        self.assertEqual(body["status"], "ok", body)
+        self.assertEqual(body["resolver"], "z3")
+        self.assertTrue(body["playable_url"].startswith(
+            "https://158.179.194.163.sslip.io/proxy?url="), body["playable_url"])
+        self.assertEqual(len(server_app._PROBE_CACHE.calls), 1)
+        probed_url, _session = server_app._PROBE_CACHE.calls[0]
+        self.assertEqual(probed_url,
+                         "http://cctvsec.ktict.co.kr:8081/sess/abc/playlist.m3u8")
+        self.assertNotIn("sslip.io", probed_url)
+
+    def test_resolve_shares_one_session_between_resolver_and_probe(self):
+        # Fix 1: the !hls fetch and the probe use the SAME session object.
+        VERIFIED_CALLS.clear()
+        server_app._PROBE_CACHE.calls.clear()
+        resp = self.client.get("/resolve?cctv=E07001")
+        self.assertEqual(resp.get_json()["status"], "ok")
+        hls_calls = [c for c in VERIFIED_CALLS if c[1].endswith("!hls")]
+        self.assertEqual(len(hls_calls), 1)
+        fetch_session = hls_calls[0][2]
+        self.assertIsNotNone(fetch_session)
+        self.assertIsInstance(fetch_session, requests.Session)
+        self.assertEqual(len(server_app._PROBE_CACHE.calls), 1)
+        probe_session = server_app._PROBE_CACHE.calls[0][1]
+        self.assertIs(probe_session, fetch_session)
+
+    def test_resolve_kb_fallback_uses_original_id_as_cctvip(self):
+        # Fix 4: KBS_9954 has no cctvip; its original_id (9954) is used
+        # to fetch a fresh token instead of probing the expired catalog URL.
+        resp = self.client.get("/resolve?cctv=KBS_9954")
+        body = resp.get_json()
+        self.assertEqual(body["status"], "ok", body)
+        self.assertEqual(body["resolver"], "kbs")
+        self.assertIn("9954_low.stream", body["playable_url"])
+        self.assertIn("wowzatokenstarttime=", body["playable_url"])
+
+    def test_resolve_utic_direct_row_goes_direct_not_jsp(self):
+        # Fix 5: kind-less UTIC row with a direct .m3u8 URL.
+        VERIFIED_CALLS.clear()
+        resp = self.client.get("/resolve?cctv=L180020")
+        body = resp.get_json()
+        self.assertEqual(body["status"], "ok", body)
+        self.assertEqual(body["resolver"], "direct")
+        self.assertEqual(
+            body["playable_url"],
+            "https://211.57.45.101/media/L180020/chunklist.m3u8")
+        jsp_calls = [c for c in VERIFIED_CALLS
+                     if "openDataCctvStream.jsp" in c[1]]
+        self.assertEqual(jsp_calls, [])
+
+    def test_resolve_jsp_timeout_is_10s_not_5s(self):
+        # Fix 3: the JSP read timeout matches the legacy /utic route (10s).
+        VERIFIED_CALLS.clear()
+        resp = self.client.get("/resolve?cctv=L933067")
+        self.assertEqual(resp.get_json()["status"], "ok")
+        jsp_calls = [c for c in VERIFIED_CALLS
+                     if "openDataCctvStream.jsp" in c[1]]
+        self.assertEqual(len(jsp_calls), 1)
+        timeout = jsp_calls[0][3]
+        self.assertEqual(timeout[0], 2.0)
+        self.assertGreater(timeout[1], 5.0)  # old value was 5.0
+        self.assertLessEqual(timeout[1], 8.0)  # 8s resolve deadline
+
+    def test_probe_failure_logs_detail(self):
+        # Fix 6: a failed probe logs its detail so a session 403 can be
+        # told apart from a dead upstream in Fly logs.
+        saved_cache = server_app._PROBE_CACHE
+
+        class FailingProbe:
+            def verify(self, url, deadline, session=None):
+                return ProbeResult(False, "hls", "variant-http-403")
+
+        try:
+            server_app._PROBE_CACHE = FailingProbe()
+            with self.assertLogs(server_app.logger, level="WARNING") as logs:
+                resp = self.client.get("/resolve?cctv=GITS_105")
+            self.assertEqual(resp.get_json()["reason"], "upstream_down")
+            self.assertTrue(
+                any("variant-http-403" in line for line in logs.output),
+                logs.output)
         finally:
             server_app._PROBE_CACHE = saved_cache
 
