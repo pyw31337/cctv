@@ -577,6 +577,10 @@ const state = {
     urlIndexComplete: false,
     deferredLoadsStarted: false,
     nearestCctvs: [],
+    // Fix 3: ?cams= 복원 목록. updateNearestCctvs가 재순위할 때마다 다시 앞에
+    // 붙여 복원이 날아가지 않게 한다. 검색·노선·강수·지도 이동·정렬 변경은
+    // 이 기록을 지운다 (clearRestoredGridCctvs).
+    restoredGridCctvIds: null,
     cameraPlaybackHealth: new Map(),
     standbyProbeCache: new Map(),
     regionHealth: {},
@@ -872,7 +876,10 @@ function refreshVideoGridIfSelectionChanged() {
     const panels = Array.from(document.querySelectorAll('.video-panel'));
     const changed = panels.some((panel, index) => {
         const target = state.nearestCctvs[index];
-        return target && panel.dataset.cctvId !== target.id;
+        if (target) return panel.dataset.cctvId !== target.id;
+        // Fix 3: 카메라가 있던 슬롯이 재순위 뒤에 비게 됐는데도 changed가
+        // false라 그리드가 안 그려져, 빈 슬롯이 낡은 화면 그대로 남았다.
+        return Boolean(panel.dataset.cctvId);
     });
     if (changed) renderVideoGrid();
 }
@@ -1665,6 +1672,9 @@ function setSortMode(mode) {
     } catch {}
 
     renderQualityControls();
+    // Fix 3: 정렬을 바꾸면 그리드가 온전히 다시 정렬돼야 한다. 복원 기록이
+    // 남아 있으면 복원 카메라가 정렬과 무관하게 항상 앞에 붙는다.
+    clearRestoredGridCctvs();
     updateNearestCctvs();
     renderServiceStatusBanner();
     renderVideoGrid();
@@ -2868,6 +2878,9 @@ function selectPlace(lat, lng, name, address) {
 
     state.center = { lat, lng };
     state.keyword = name;
+    // Fix 3: 새 장소를 고르면 ?cams= 복원은 끝난다. 지우지 않으면 다음
+    // 재순위 때 이전 복원 카메라가 새 검색 결과 위에 다시 붙는다.
+    clearRestoredGridCctvs();
 
     $('#search-input').value = name;
     closeAllOverlays();
@@ -4739,6 +4752,37 @@ function bindStreamLoadingIndicator(wrapper, media, indicator) {
             media.addEventListener(eventName, handler);
             cleanupFns.push(() => media.removeEventListener(eventName, handler));
         });
+
+        // Fix 3: 표시 자체의 상한 — 워치독·페일오버가 멈춘 경로에서도
+        // 15초 뒤에는 정직한 실패 상태로 전환한다 (역곡고가사거리처럼
+        // "대체 영상 연결 중"이 2분 넘게 남은 경우). 워치독이 먼저 처리하면
+        // 표시가 이미 사라져 있어 아무것도 안 한다. 제주 카메라는 시작
+        // 상한이 18초라 그쪽을 존중한다.
+        const hardTimeoutMs = Math.max(URL_PREPARE_TIMEOUT_MS, getPlaybackTimeoutMs(media._activeCctv || null));
+        const hardTimer = setTimeout(() => {
+            if (settled || !indicator.isConnected) return;
+            if (media.readyState >= 2 && media.videoWidth > 0) {
+                clear();
+                return;
+            }
+            const panel = wrapper.closest ? wrapper.closest('.video-panel') : null;
+            const stuckCctv = panel ? getPanelCctv(panel) : null;
+            const slotIndex = panel ? Number(panel.dataset.slotIndex) : NaN;
+            clear();
+            cleanupVideo(wrapper);
+            if (!panel || !stuckCctv || !panel.isConnected) return;
+            const retryIndex = Number.isFinite(slotIndex) ? slotIndex : 0;
+            const errPh = createErrorPlaceholder({
+                message: '영상 연결이 지연되고 있습니다',
+                detail: '연결이 오래 걸리고 있습니다. 다시 시도하거나 다른 카메라를 골라 보세요.',
+                retryFn: () => {
+                    if (panel.isConnected) attachStreamToPanel(panel, stuckCctv, retryIndex);
+                },
+                cctv: stuckCctv
+            });
+            wrapper.appendChild(errPh);
+        }, hardTimeoutMs);
+        cleanupFns.push(() => clearTimeout(hardTimer));
     } else if (media.tagName === 'IFRAME') {
         const timer = setTimeout(clear, 1200);
         cleanupFns.push(() => clearTimeout(timer));
@@ -5267,6 +5311,18 @@ function buildShareUrl(cctv) {
     if (cctv && cctv.id) {
         params.set('cctv', cctv.id);
     }
+    // Fix 3: syncUrlState가 이 URL로 교체하므로, 그리드 카메라를 남기지
+    // 않으면 ?cams= 복원 정보가 첫 부트 직후 URL에서 사라진다. 현재
+    // 그리드의 카메라를 함께 남겨 새로고침 뒤에도 같은 그리드가 복원되게
+    // 한다 (공유 링크도 같은 그리드를 복원한다).
+    const gridIds = [];
+    document.querySelectorAll('.video-panel').forEach(p => {
+        const id = p.dataset.cctvId;
+        if (id) gridIds.push(id);
+    });
+    if (gridIds.length > 0) {
+        params.set('cams', gridIds.join(','));
+    }
     return `${window.location.origin}${window.location.pathname}?${params.toString()}#${MODE_TAB_NAMES.includes(state.mode) ? state.mode : 'video'}`;
 }
 
@@ -5655,6 +5711,12 @@ function updateNearestCctvs() {
     const sceneAware = dedupeSceneCandidates(selection.ordered, GEO_CANDIDATE_TARGET);
     state.nearestCctvs = dedupePlaybackCandidates(sceneAware, NEAREST_RESULT_LIMIT);
 
+    // Fix 3: ?cams= 복원은 이 함수가 새로 계산할 때마다 날아갔다 (지연 로드·
+    // 지도 이동·정렬 변경이 모두 이 함수를 거친다). 기록된 복원 목록이
+    // 있으면 앞에 다시 붙인다. 사용자가 장소를 바꾸면 기록이 지워져 있어
+    // (clearRestoredGridCctvs) 새 선택이 그대로 반영된다.
+    reapplyRestoredGridCctvs();
+
     // Apply user-pinned slots for this location if present
     const locationKey = getPinnedLocationKey(lat, lng, state.keyword);
     const allPins = getAllPinnedSlots()[locationKey];
@@ -5809,6 +5871,60 @@ function getCctvStreamNumber(cctv) {
     } catch (_) {
         return '';
     }
+}
+
+// Fix 3: 이름이 다른 소스 간 같은 피드 — [서해안선]발안(UTIC Z3 id 105)과
+// 발안IC(GITS 경로 105)는 같은 "서해안선 발안 299" 화면인데 이름이 달라
+// 2차 수정의 같은 이름·150m 병합을 피했다. 천안IC/[경부선]천안(117)도
+// 같다. 스트림 번호만으로는 지역마다 재사용돼서 단독 식별자가 안 되고
+// (파주가월 5590이 ~100km 떨어져 두 곳에 존재), 이름 토큰만으로는 우연
+// 일치가 있어, 세 신호를 함께 요구한다: 같은 스트림 번호 + 같은 거친 셀
+// (약 2km) 또는 2km 이내 + 정규화 이름에 2자 이상 공통 부분 문자열
+// (장소 토큰). 2026-12-11 카탈로그 측정: (번호, 셀) 그룹 1,647개 중
+// 이름이 다른 그룹 40개가 모두 토큰을 공유했고 (33개 500m 이내, 7개
+// 최대 1,693m), 셀 경계를 넘는 쌍 9개도 거리 조건으로 잡힌다. 토큰이
+// 없는 같은 번호 쌍은 2km 이내에 0개라, 토큰 조건이 오탐을 막는 실질적인
+// 가드다. 번호는 URL 샤드에서 뒤늦게 오므로 URL이 없는 행은 이 병합이
+// 안 된다 — 렌더 시점 claimDistinctGridSlot이 URL을 받은 뒤 다시 잡는다.
+function cctvNamesSharePlaceToken(a, b) {
+    const na = normalizeCctvSceneName(a?.name || '');
+    const nb = normalizeCctvSceneName(b?.name || '');
+    if (na.length < 2 || nb.length < 2) return false;
+    // 1자 토큰(교·로 등)은 너무 흔해 오탐을 부른다. 2자 이상 공통 부분
+    // 문자열만 장소 토큰으로 본다.
+    for (let i = 0; i < na.length; i += 1) {
+        for (let j = 0; j < nb.length; j += 1) {
+            let k = 0;
+            while (i + k < na.length && j + k < nb.length && na[i + k] === nb[j + k]) k += 1;
+            if (k >= 2) return true;
+        }
+    }
+    return false;
+}
+
+function cctvSharesStreamWith(a, b) {
+    if (!a || !b || a.id === b.id) return false;
+    const numA = getCctvStreamNumber(a);
+    if (!numA || numA !== getCctvStreamNumber(b)) return false;
+    const latA = Number(a.lat);
+    const lngA = Number(a.lng);
+    const latB = Number(b.lat);
+    const lngB = Number(b.lng);
+    if (![latA, lngA, latB, lngB].every(Number.isFinite)) return false;
+    // 2차 수정의 scene-num 키와 같은 거친 셀(약 2km). 셀 경계에 걸친 같은
+    // 피드(예: 동의정부IC북측/동의정부IC, 1,564m)도 잡히게 2km 거리 조건을
+    // 함께 둔다.
+    const sameCell = Math.round(latA * 50) === Math.round(latB * 50)
+        && Math.round(lngA * 50) === Math.round(lngB * 50);
+    if (!sameCell && getDistance(latA, lngA, latB, lngB) > 2) return false;
+    return cctvNamesSharePlaceToken(a, b);
+}
+
+function findStreamTwinInSelected(cctv, selected) {
+    for (const item of selected || []) {
+        if (cctvSharesStreamWith(cctv, item)) return item;
+    }
+    return null;
 }
 
 function getCctvSceneKey(cctv) {
@@ -5978,7 +6094,19 @@ function dedupeSceneCandidates(candidates, limit = NEAREST_RESULT_LIMIT) {
         // backup_urls로 모아 두어 재생 폴백으로 쓴다.
         if (sceneKey) {
             const nearKey = findNearSelectedSceneKey(cctv, selected);
-            if (nearKey && nearKey !== sceneKey) sceneKey = nearKey;
+            if (nearKey && nearKey !== sceneKey) {
+                sceneKey = nearKey;
+            } else {
+                // Fix 3: 이름이 달라도 스트림 번호·셀·이름 토큰이 일치하면 같은
+                // 피드의 변형으로 합친다 (발안/발안IC, 천안/천안IC). 변형은
+                // 버려지지 않고 mergeVariants가 backup_urls로 모아 재생
+                // 폴백으로 쓴다.
+                const twin = findStreamTwinInSelected(cctv, selected);
+                if (twin) {
+                    const twinKey = getCctvSceneKey(twin);
+                    if (twinKey && twinKey !== sceneKey) sceneKey = twinKey;
+                }
+            }
         }
         if (sceneKey) {
             const variants = variantsByScene.get(sceneKey) || [];
@@ -6086,10 +6214,15 @@ function claimDistinctGridSlot(cctv, slotIndex, renderToken) {
     const key = getCctvSceneKey(cctv);
     if (!key) return null;
     if (claimed.bySlot.get(slotIndex) === key) return null;
-    if (!claimed.keys.has(key)) {
+    // Fix 3: 장면 키만으로는 이름이 다른 같은 피드(발안/발안IC)를 못 잡는다.
+    // 이미 차지한 슬롯의 카메라와 스트림 쌍둥이인지도 함께 본다.
+    const claimedCctvs = claimed.cctvs || (claimed.cctvs = []);
+    const hasStreamTwin = claimedCctvs.some(item => cctvSharesStreamWith(cctv, item));
+    if (!claimed.keys.has(key) && !hasStreamTwin) {
         claimed.keys.add(key);
         claimed.ids.add(cctv.id);
         claimed.bySlot.set(slotIndex, key);
+        claimedCctvs.push(cctv);
         return null;
     }
     for (let i = 0; i < state.nearestCctvs.length; i++) {
@@ -6097,9 +6230,11 @@ function claimDistinctGridSlot(cctv, slotIndex, renderToken) {
         if (!spare || !spare.id || claimed.ids.has(spare.id)) continue;
         const spareKey = getCctvSceneKey(spare);
         if (spareKey && claimed.keys.has(spareKey)) continue;
+        if (claimedCctvs.some(item => cctvSharesStreamWith(spare, item))) continue;
         if (spareKey) claimed.keys.add(spareKey);
         claimed.ids.add(spare.id);
         claimed.bySlot.set(slotIndex, spareKey || `id:${spare.id}`);
+        claimedCctvs.push(spare);
         return { cctv: spare, sourceIndex: i };
     }
     return null;
@@ -6123,7 +6258,8 @@ function renderVideoGrid() {
     const renderToken = (state.videoGridRenderToken || 0) + 1;
     state.videoGridRenderToken = renderToken;
     // Fix 2: 이번 렌더의 슬롯별 장면 소유권 (위 claimDistinctGridSlot 참조).
-    state.videoGridClaimedScenes = { renderToken, keys: new Set(), ids: new Set(), bySlot: new Map() };
+    // Fix 3: cctvs는 스트림 쌍둥이 판정용으로 차지한 카메라 자체를 둔다.
+    state.videoGridClaimedScenes = { renderToken, keys: new Set(), ids: new Set(), bySlot: new Map(), cctvs: [] };
 
     panels.forEach((panel, index) => {
         const cctv = state.nearestCctvs[index];
@@ -6238,11 +6374,42 @@ function renderVideoGrid() {
             // Populate dropdown options (up to 20 nearby CCTVs)
             populateSelectOptions(panel, index);
         } else {
-            // Show placeholder
+            // Fix 3: 빈 슬롯은 재시도도 드롭다운도 없는 막다른 화면이었다
+            // (정적 'No CCTV' 문구만 남았다). 정직한 실패 상태로 보여
+            // 재시도 버튼을 달고, 드롭다운은 현재 목록으로 채워 빈 슬롯에서도
+            // 다른 카메라를 고를 수 있게 한다. createErrorPlaceholder는
+            // 5초 뒤 자동 재시도를 걸어 전체 그리드를 반복해서 다시
+            // 그리는데, 빈 슬롯은 목록이 짧아서 생긴 문제라 재시도가
+            // 소용없을 때가 많아 수동 버튼만 단다.
             const ph = document.createElement('div');
-            ph.className = 'video-placeholder';
-            ph.textContent = 'No CCTV';
+            ph.className = 'video-placeholder error';
+            ph.innerHTML = `
+                <div class="error-message-block">
+                    <span class="error-message-icon" aria-hidden="true">📡</span>
+                    <span class="error-message-title">영상 연결을 다시 시도해 주세요</span>
+                    <span class="error-message-body">이 슬롯에 표시할 카메라가 없습니다</span>
+                    <span class="error-message-meta">주변 카메라를 다시 찾아보거나 드롭다운에서 다른 카메라를 골라 보세요.</span>
+                </div>
+                <div class="error-actions"><button class="retry-btn" type="button">재시도</button></div>
+            `;
+            const retryBtn = ph.querySelector('.retry-btn');
+            if (retryBtn) {
+                retryBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    updateNearestCctvs();
+                    const retryCctv = state.nearestCctvs[index];
+                    if (retryCctv && panel.isConnected) {
+                        attachStreamToPanel(panel, retryCctv, index);
+                    } else if (panel.isConnected) {
+                        renderVideoGrid();
+                    }
+                };
+            }
             wrapper.appendChild(ph);
+            // 낡은 카메라 이름이 헤더에 남지 않게 슬롯 번호로 되돌린다.
+            const triggerName = panel.querySelector('.cctv-select-name');
+            if (triggerName) triggerName.textContent = `CCTV ${index + 1}`;
+            populateSelectOptions(panel, index);
             removePanelHealthBadge(panel);
             panel.querySelector('.panel-traffic-badge')?.remove();
         }
@@ -6764,6 +6931,9 @@ function populateSelectOptions(panel, currentIndex) {
 
         option.append(name, statusDot);
         option.dataset.cctvIndex = i;
+        // Fix 3: 드롭다운 선택을 id로 찾게 한다. 인덱스만 있으면 재순위
+        // 뒤에 엉뚱한 카메라가 잡히거나 범위를 벗어난다.
+        option.dataset.cctvId = cctv.id;
         option.dataset.confidence = confidence.tone;
         option.title = `${confidence.label} · ${confidence.title} · ${health.longLabel} · ${formatRelativeTime(health.lastUpdated)}`;
         option.setAttribute('aria-label', `${name.textContent}, ${confidence.label}`);
@@ -6818,11 +6988,17 @@ function initPanelControls() {
             const panel = option.closest('.video-panel');
             const slotIndex = parseInt(panel.dataset.slotIndex);
             const cctvIndex = parseInt(option.dataset.cctvIndex);
-            const cctv = state.nearestCctvs[cctvIndex];
+            // Fix 3: 옵션은 렌더 시점의 nearestCctvs 인덱스를 달고 있는데,
+            // 재순위 뒤에는 그 인덱스가 다른 카메라를 가리키거나 범위를
+            // 벗어나 선택이 먹히지 않았다. id로 먼저 찾고, 없으면 인덱스로
+            // 되돌아간다.
+            const cctv = (option.dataset.cctvId && findCctvById(option.dataset.cctvId))
+                || state.nearestCctvs[cctvIndex];
 
             if (cctv) {
                 // Switch this panel to selected CCTV
-                attachStreamToPanel(panel, cctv, cctvIndex);
+                const currentIndex = state.nearestCctvs.findIndex(item => item && item.id === cctv.id);
+                attachStreamToPanel(panel, cctv, currentIndex !== -1 ? currentIndex : cctvIndex);
             }
 
             // Close dropdown
@@ -6840,7 +7016,9 @@ function initPanelControls() {
             e.stopPropagation();
             const panel = refreshBtn.closest('.video-panel');
             const cctvIndex = parseInt(panel.dataset.cctvIndex);
-            const cctv = state.nearestCctvs[cctvIndex];
+            // Fix 3: 인덱스만으로는 재순위 뒤에 엉뚱한 카메라가 잡힌다.
+            // 패널이 지금 보여주는 카메라를 먼저 쓴다.
+            const cctv = getPanelCctv(panel) || state.nearestCctvs[cctvIndex];
             if (cctv) {
                 attachStreamToPanel(panel, cctv, cctvIndex);
             }
@@ -6955,6 +7133,10 @@ function attachStreamToPanel(panel, cctv, cctvIndex) {
 
     renderPanelHealthBadge(panel, cctv);
     updatePanelPinUi(panel, Number(panel.dataset.slotIndex || cctvIndex || 0), cctv);
+    // Fix 3: 슬롯을 바꾸면 복원 기록도 그 슬롯에 맞게 고친다 (수동 선택·
+    // 페일오버 전환 포함). 안 그러면 다음 재순위 때 바꾼 슬롯에 이전
+    // 복원 카메라가 되살아난다.
+    updateRestoredGridCctvForSlot(panel, cctv);
 }
 
 function togglePanelExpand(panel) {
@@ -7470,6 +7652,13 @@ function createVideoElement(cctv, sourceIndex = 0) {
         video.playsInline = true;
         video.setAttribute('playsinline', '');
 
+        // Fix 3: 이 분기만 워치독이 없었다. 리졸버 fetch가 끝나야 src가
+        // 생기는데, kind=O 등 비-Z3 경로는 fetch에 타임아웃도 없어
+        // 리졸버가 멈추면 "대체 영상 연결 중" 표시가 무기한 남았다
+        // (역곡고가사거리 L030031). 다른 분기와 같은 시작 타임아웃으로
+        // 프레임이 없으면 페일오버로 넘긴다.
+        armVideoPlaybackWatchdog(video, cctv, () => triggerFailover(video.parentElement));
+
         const uticSourceUrl = originalPlaybackUrl || url;
         const isZ3 = selectedKind === 'Z3' || uticSourceUrl.includes('kind=Z3') || url.includes('kind=Z3');
         const cctvipMatch = uticSourceUrl.match(/[?&]cctvip=(\d+)/) || url.match(/[?&]cctvip=(\d+)/);
@@ -7548,14 +7737,26 @@ function createVideoElement(cctv, sourceIndex = 0) {
                     streamUrl = normalizeResolvedZ3StreamUrl(streamUrl);
                 } else {
                     // Non-Z3 UTIC: fetch from JSP via CF Worker /utic
+                    // Fix 3: 이 fetch에는 타임아웃이 없어 Worker/UTIC JSP가
+                    // 멈추면 스트림 해석 자체가 영원히 안 끝났다. Z3 전략 1과
+                    // 같은 6.5초 상한을 둬 실패로 떨어뜨리고 페일오버로
+                    // 이어지게 한다. 본문 읽기까지 같은 상한 안에 둔다.
                     let uticSearch = '';
                     try { uticSearch = new URL(url).search.substring(1); } catch(e) {}
                     const workerUrl = `${WORKER_PROXY_BASE}/utic?${uticSearch}&_t=${Date.now()}`;
-                    const resp = await fetch(workerUrl, { redirect: 'follow' });
-                    if (!resp.ok) throw new Error('utic ' + resp.status);
-                    const body = (await resp.text()).trim();
-                    streamUrl = body.startsWith('http') ? body : resp.url;
-                    if (!streamUrl || !streamUrl.startsWith('http')) throw new Error('bad url');
+                    const uticController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                    const uticTimeoutId = uticController
+                        ? window.setTimeout(() => uticController.abort(), Z3_RESOLVER_TIMEOUT_MS)
+                        : null;
+                    try {
+                        const resp = await fetch(workerUrl, { redirect: 'follow', signal: uticController?.signal });
+                        if (!resp.ok) throw new Error('utic ' + resp.status);
+                        const body = (await resp.text()).trim();
+                        streamUrl = body.startsWith('http') ? body : resp.url;
+                        if (!streamUrl || !streamUrl.startsWith('http')) throw new Error('bad url');
+                    } finally {
+                        if (uticTimeoutId !== null) window.clearTimeout(uticTimeoutId);
+                    }
                 }
 
                 if (!video.parentElement) return;
@@ -8597,6 +8798,9 @@ function initMap() {
                 sessionStorage.setItem('cctv_map_lng', state.center.lng.toString());
                 sessionStorage.setItem('cctv_map_level', map.getLevel().toString());
             } catch (_) {}
+            // Fix 3: 지도를 움직여 새 장소를 보면 ?cams= 복원은 끝난다.
+            // 지우지 않으면 복원 카메라가 새 지역 그리드 위에 계속 붙는다.
+            clearRestoredGridCctvs();
             updateNearestCctvs();
             renderServiceStatusBanner();
             renderMapMarkers();
@@ -11302,6 +11506,49 @@ async function copyGridShareUrl() {
     });
 }
 
+// Fix 3: 복원 카메라를 그리드 앞에 붙이는 공통 단계. restoreInitialCams가
+// ?cams=에서 읽든, reapplyRestoredGridCctvs가 기록에서 다시 읽든 같다.
+function prependGridCctvs(targetCctvs) {
+    if (!targetCctvs || targetCctvs.length === 0) return;
+    // Fix 2: 공유 URL(?cams=)에 중복 피드가 들어 있으면 같은 영상이
+    // 여러 슬롯에 뜬다. 장면 기준으로 묶어 한 번만 올린다.
+    const dedupedTargets = dedupeSceneCandidates(targetCctvs, NEAREST_RESULT_LIMIT);
+    const dedupedIds = new Set(dedupedTargets.map(cctv => cctv.id));
+    state.nearestCctvs = [...dedupedTargets, ...state.nearestCctvs.filter(c => !dedupedIds.has(c.id))];
+}
+
+function clearRestoredGridCctvs() {
+    state.restoredGridCctvIds = null;
+}
+
+function reapplyRestoredGridCctvs() {
+    const ids = state.restoredGridCctvIds;
+    if (!Array.isArray(ids) || ids.length === 0) return;
+    const targets = [];
+    const seen = new Set();
+    for (const id of ids) {
+        const cctv = findCctvById(id);
+        if (cctv && !seen.has(cctv.id)) {
+            seen.add(cctv.id);
+            targets.push(cctv);
+        }
+    }
+    prependGridCctvs(targets);
+}
+
+// 슬롯을 손으로 바꾸면 복원 기록도 그 슬롯에 맞게 고친다. 안 그러면 다음
+// 재순위 때 바꾼 슬롯에 이전 복원 카메라가 되살아난다.
+function updateRestoredGridCctvForSlot(panel, cctv) {
+    if (!panel || !cctv || !Array.isArray(state.restoredGridCctvIds)) return;
+    let slotIndex = Number(panel.dataset.slotIndex);
+    if (!Number.isFinite(slotIndex)) {
+        const panels = Array.from(panel.parentElement?.querySelectorAll('.video-panel') || []);
+        slotIndex = panels.indexOf(panel);
+    }
+    if (slotIndex < 0 || slotIndex >= state.restoredGridCctvIds.length) return;
+    state.restoredGridCctvIds[slotIndex] = cctv.id;
+}
+
 // 7. Restore Initial Cams on URL Load
 function restoreInitialCams() {
     const params = new URLSearchParams(window.location.search);
@@ -11321,11 +11568,11 @@ function restoreInitialCams() {
     }
 
     if (targetCctvs.length > 0) {
-        // Fix 2: 공유 URL(?cams=)에 중복 피드가 들어 있으면 같은 영상이
-        // 여러 슬롯에 뜬다. 장면 기준으로 묶어 한 번만 올린다.
-        const dedupedTargets = dedupeSceneCandidates(targetCctvs, NEAREST_RESULT_LIMIT);
-        const dedupedIds = new Set(dedupedTargets.map(cctv => cctv.id));
-        state.nearestCctvs = [...dedupedTargets, ...state.nearestCctvs.filter(c => !dedupedIds.has(c.id))];
+        // Fix 3: 복원 목록을 기억해 둔다. updateNearestCctvs가 재순위할 때마다
+        // reapplyRestoredGridCctvs가 다시 앞에 붙여, 지연 로드·지도 이동이
+        // 복원을 날리지 않게 한다.
+        state.restoredGridCctvIds = targetCctvs.map(cctv => cctv.id);
+        prependGridCctvs(targetCctvs);
     }
 }
 
@@ -11375,6 +11622,8 @@ async function showPrecipitationCctvs() {
     const dedupedTargets = dedupeSceneCandidates(targetCctvs, 4);
     const dedupedIds = new Set(dedupedTargets.map(cctv => cctv.id));
 
+    // Fix 3: 강수 선택이 그리드를 바꾸면 ?cams= 복원은 끝난다.
+    clearRestoredGridCctvs();
     if (!state.backupNearestCctvs) {
         state.backupNearestCctvs = [...state.nearestCctvs];
     }
@@ -11410,6 +11659,8 @@ function showCctvRestoreBanner(messageHtml) {
 }
 
 function restoreOriginalCctvs() {
+    // Fix 3: 원래 선택으로 돌아가면 ?cams= 복원 기록도 끝난다.
+    clearRestoredGridCctvs();
     if (state.backupNearestCctvs) {
         state.nearestCctvs = [...state.backupNearestCctvs];
         state.backupNearestCctvs = null;
@@ -11971,6 +12222,8 @@ function formatHighwayCctvCount(count) {
 }
 
 function applyHighwayCctvSelection(targetCctvs, bannerHtml) {
+    // Fix 3: 노선 선택이 그리드를 바꾸면 ?cams= 복원은 끝난다.
+    clearRestoredGridCctvs();
     // Fix 2: 방어선 — 이 함수를 거치는 모든 선택은 물리 피드당 최대 한
     // 슬롯만 차지한다 (노선 선택 외의 호출자도 같은 보장을 받는다).
     const dedupedTargets = dedupeSceneCandidates(targetCctvs, NEAREST_RESULT_LIMIT);
