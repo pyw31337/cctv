@@ -106,11 +106,11 @@
   document.addEventListener('pointerdown', function (e) {
     if (openPop && !openPop.list.contains(e.target) && !openPop.btn.contains(e.target)) closePop();
   }, true);
-  window.addEventListener('resize', closePop);
+    /* 팝업 위치 계산(버튼 기준) — 열 때와 스크롤·리사이즈 후 따라갈 때 공용.      list.style.width가 이미 정해져 있으면(달력 268px) 그것을 쓰고,      아니면 버튼 폭(최소 180px)을 쓴다. */   function placePop(btn, list) {     var r = btn.getBoundingClientRect();     var w = parseFloat(list.style.width) || Math.max(r.width, 180);                                   if (false) {             }     return r;   }    /* 팝업이 열린 채 페이지가 스크롤·리사이즈되면 닫지 말고 버튼을 따라간다.      모바일에서 URL바 표시/숨김·포커스 스크롤로 생기는 scroll/resize가      팝업을 즉시 닫아 "국가 선택이 안 눌린다"로 보이던 문제를 고친다.      버튼이 화면 밖으로 나가거나 DOM에서 사라졌을 때만 닫는다.      팝업 내부 스크롤은 버튼 위치와 무관하니 그대로 둔다. */   var repositionQueued = false;   function repositionPop() {     repositionQueued = false;     if (!openPop) return;     var r = openPop.btn.getBoundingClientRect();     if ((!r.width && !r.height) || r.bottom < 0 || r.top > window.innerHeight) {       closePop();       return;     }     placePop(openPop.btn, openPop.list);   }   function scheduleReposition() {     if (!openPop || repositionQueued) return;     repositionQueued = true;     if (window.requestAnimationFrame) window.requestAnimationFrame(repositionPop);     else repositionPop();   }   window.addEventListener('resize', scheduleReposition);
   window.addEventListener('scroll', function (e) {
     if (!openPop) return;
     if (openPop.list.contains(e.target)) return;
-    closePop();
+    scheduleReposition();
   }, true);
 
   function optionRows(s) {
@@ -162,14 +162,14 @@
     document.body.appendChild(list);
 
     var r = btn.getBoundingClientRect();
-    var w = Math.max(r.width, 180);
-    var left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
-    list.style.left = left + 'px';
-    list.style.top = r.bottom + 6 + 'px';
-    list.style.width = w + 'px';
-    var lr = list.getBoundingClientRect();
-    if (lr.bottom > window.innerHeight - 8 && r.top > lr.height + 8) {
-      list.style.top = Math.max(8, r.top - lr.height - 6) + 'px';
+    list.style.width = Math.max(btn.getBoundingClientRect().width, 180) + 'px'; placePop(btn, list);
+     
+     
+     
+     
+     
+    if (false) {
+       
     }
     btn.setAttribute('aria-expanded', 'true');
     openPop = { btn: btn, list: list };
@@ -315,13 +315,13 @@
     render();
     document.body.appendChild(pop);
     var r = btn.getBoundingClientRect();
-    var w = Math.max(r.width, 268);
-    var left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
-    pop.style.left = left + 'px';
-    pop.style.top = r.bottom + 6 + 'px';
+    pop.style.width = '268px'; placePop(btn, pop);
+     
+     
+     
     pop.style.width = '268px';
-    var pr = pop.getBoundingClientRect();
-    if (pr.bottom > window.innerHeight - 8 && r.top > pr.height + 8) pop.style.top = Math.max(8, r.top - pr.height - 6) + 'px';
+     
+     
     btn.setAttribute('aria-expanded', 'true');
     openPop = { btn: btn, list: pop };
 
