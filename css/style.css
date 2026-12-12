@@ -17,10 +17,23 @@
     --text-secondary: #9fb0c4;
     --border-color: rgba(255, 255, 255, 0.1);
     --shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
-    --radius-sm: 8px;
-    --radius-md: 12px;
-    --radius-full: 999px;
-    --control-height: 44px;
+    --radius-sm: var(--lds-r-md, 10px);
+    --radius-md: var(--lds-r-lg, 16px);
+    --radius-full: var(--lds-r-full, 999px);
+    --control-height: var(--lds-hit, 44px);
+    /* 디자인시스템 이행: 다크 고정 서비스라 토큰 색상을 다크 값으로
+       덮어쓴다(밝은 기본값이면 lds-controls가 밝게 뜬다).
+       액센트는 라이브 그린 배리에이션. */
+    --lds-accent: var(--accent); --lds-accent-deep: var(--accent-dark);
+    --lds-accent-soft: rgba(34, 197, 94, 0.16); --lds-focus: var(--accent);
+    --lds-bg: var(--bg-primary); --lds-surface: var(--bg-secondary);
+    --lds-surface-2: var(--bg-tertiary); --lds-surface-3: var(--bg-tertiary);
+    --lds-ink: var(--text-primary); --lds-ink-2: var(--text-secondary);
+    --lds-ink-3: var(--text-secondary); --lds-muted: var(--text-secondary);
+    --lds-line: var(--border-color); --lds-line-strong: var(--border-color);
+    --lds-surface-inverse: var(--text-primary);
+    --lds-ink-inverse: var(--bg-primary);
+    --accent-primary: var(--accent);
     --control-inner-size: 36px;
     --control-shell-padding: 3px;
     --world-tour-action-height: 36px;
@@ -34,7 +47,7 @@ body {
     height: 100%;
     word-break: keep-all;
     overflow-wrap: break-word;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--lds-font-sans, "Pretendard Variable", Pretendard, sans-serif);
     background: var(--bg-primary);
     color: var(--text-primary);
     overflow: hidden;
@@ -63,10 +76,10 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     max-width: 620px;
     margin: 0 auto;
-    padding: 8px 12px;
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
     pointer-events: auto;
 }
 
@@ -81,8 +94,8 @@ body {
     top: max(12px, env(safe-area-inset-top));
     left: 50%;
     width: min(calc(100% - 24px), 620px);
-    padding: 12px 14px;
-    border-radius: 16px;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-4, 16px);
+    border-radius: var(--lds-r-lg, 16px);
     backdrop-filter: blur(18px);
     box-shadow: 0 16px 40px rgba(2, 6, 23, 0.35);
     border: 1px solid rgba(255, 255, 255, 0.08);
@@ -114,24 +127,24 @@ body {
 }
 
 .service-status-title {
-    padding-right: 24px;
-    font-size: 13px;
+    padding-right: var(--lds-sp-6, 24px);
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 700;
     letter-spacing: 0.01em;
 }
 
 .service-status-body {
-    margin-top: 4px;
-    font-size: 13px;
+    margin-top: var(--lds-sp-1, 4px);
+    font-size: var(--lds-fs-sm, 13px);
     line-height: 1.5;
 }
 
 .service-status-meta {
-    margin-top: 6px;
+    margin-top: var(--lds-sp-2, 8px);
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 12px;
+    gap: var(--lds-sp-2, 8px);
+    font-size: var(--lds-fs-caption, 12px);
     color: rgba(226, 232, 240, 0.72);
 }
 
@@ -144,11 +157,11 @@ body {
   align-items:center;
   justify-content:center;
     flex: 0 0 auto;
-    padding: 2px 7px;
-    border-radius: 999px;
+    padding: 2px var(--lds-sp-2, 8px);
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(15, 23, 42, 0.35);
     border: 1px solid rgba(255, 255, 255, 0.1);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     line-height: 1;
     color: rgba(248, 250, 252, 0.88);
@@ -165,7 +178,7 @@ body {
     border-radius: 50%;
     background: rgba(15, 23, 42, 0.45);
     color: rgba(248, 250, 252, 0.86);
-    font-size: 18px;
+    font-size: var(--lds-fs-lg, 17px);
     line-height: 1;
     cursor: pointer;
     transition: background var(--transition), color var(--transition), transform var(--transition);
@@ -254,12 +267,12 @@ body {
 .search-box input {
     width: 100%;
     height: var(--control-height);
-    padding: 0 78px 0 16px;
+    padding: 0 78px 0 var(--lds-sp-4, 16px);
     background: var(--bg-primary);
     border: 2px solid var(--accent);
     border-radius: var(--radius-full);
     color: var(--text-primary);
-    font-size: 15px;
+    font-size: var(--lds-fs-body, 15px);
     outline: none;
 }
 
@@ -278,7 +291,7 @@ body {
     border: none;
     border-radius: 50%;
     color: var(--text-secondary);
-    font-size: 16px;
+    font-size: var(--lds-fs-lg, 17px);
     cursor: pointer;
     display: none;
 }
@@ -298,7 +311,7 @@ body {
     background: transparent;
     color: var(--text-secondary);
     cursor: pointer;
-    font-size: 18px;
+    font-size: var(--lds-fs-lg, 17px);
 }
 
 .search-location:hover,
@@ -312,11 +325,11 @@ body {
 .bottom-bar {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     width: 100%;
     max-width: 620px;
     margin: 0 auto;
-    padding: 0 12px 10px;
+    padding: 0 var(--lds-sp-3, 12px) var(--lds-sp-3, 12px);
     pointer-events: auto;
 }
 
@@ -329,10 +342,10 @@ body {
 .mode-tabs {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
-    padding: 4px;
+    gap: var(--lds-sp-1, 4px);
+    padding: var(--lds-sp-1, 4px);
     border: 1px solid var(--border-color);
-    border-radius: 18px;
+    border-radius: var(--lds-r-lg, 16px);
     background: rgba(10, 18, 33, 0.92);
     box-shadow: var(--shadow);
     -webkit-backdrop-filter: blur(16px);
@@ -349,11 +362,11 @@ body {
     height: 46px;
     padding: 0 2px;
     border: 0;
-    border-radius: 14px;
+    border-radius: var(--lds-r-lg, 16px);
     background: transparent;
     color: var(--text-secondary);
     font-family: inherit;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     letter-spacing: -0.02em;
     cursor: pointer;
@@ -377,7 +390,7 @@ body {
     display: flex;
     flex: 1 1 auto;
     align-items: center;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     min-width: 0;
 }
 
@@ -398,16 +411,16 @@ body[data-mode="world"] .view-filter { display: none; }
 .view-filter-trigger {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     height: var(--control-height);
     max-width: 100%;
-    padding: 0 11px 0 10px;
+    padding: 0 var(--lds-sp-3, 12px) 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.26);
     border-radius: var(--radius-full);
     background: rgba(15, 23, 42, 0.86);
     color: var(--text-primary);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 800;
     letter-spacing: -0.02em;
     line-height: 1;
@@ -435,9 +448,9 @@ body[data-mode="world"] .view-filter { display: none; }
     gap: 2px;
     width: 252px;
     max-width: calc(100vw - 24px);
-    padding: 8px;
+    padding: var(--lds-sp-2, 8px);
     border: 1px solid var(--border-color);
-    border-radius: 16px;
+    border-radius: var(--lds-r-lg, 16px);
     background: rgba(10, 18, 33, 0.98);
     box-shadow: var(--shadow);
     -webkit-backdrop-filter: blur(16px);
@@ -447,9 +460,9 @@ body[data-mode="world"] .view-filter { display: none; }
 .video-sort-bar[hidden] { display: none; }
 
 .video-sort-title {
-    padding: 4px 8px 6px;
+    padding: var(--lds-sp-1, 4px) var(--lds-sp-2, 8px) var(--lds-sp-2, 8px);
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     letter-spacing: 0.04em;
 }
@@ -461,16 +474,16 @@ body[data-mode="world"] .view-filter { display: none; }
     justify-content: center;
     gap: 3px;
     min-height: 0;
-    padding: 9px 10px;
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
     border: 1px solid transparent;
-    border-radius: 10px;
+    border-radius: var(--lds-r-md, 10px);
     background: transparent;
     text-align: left;
     white-space: normal;
 }
 
-.video-sort-bar .quality-badge .qs-label { font-size: 13.5px; font-weight: 800; line-height: 1.1; }
-.video-sort-bar .quality-badge .qs-hint { font-size: 12px; font-weight: 600; line-height: 1.25; color: var(--text-secondary); }
+.video-sort-bar .quality-badge .qs-label { font-size: var(--lds-fs-sm, 13px); font-weight: 800; line-height: 1.1; }
+.video-sort-bar .quality-badge .qs-hint { font-size: var(--lds-fs-caption, 12px); font-weight: 600; line-height: 1.25; color: var(--text-secondary); }
 .video-sort-bar .quality-badge:hover,
 .video-sort-bar .quality-badge:focus-visible { border-color: rgba(134, 239, 172, 0.45); background: rgba(148, 163, 184, 0.1); color: #f8fafc; }
 .video-sort-bar .quality-badge.active { border-color: transparent; background: rgba(22, 163, 74, 0.26); color: #dcfce7; }
@@ -483,11 +496,11 @@ body[data-mode="world"] .view-filter { display: none; }
     line-height: 1;
     min-height: 38px;
     border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 12px;
+    border-radius: var(--lds-r-lg, 16px);
     background: rgba(15, 23, 42, 0.5);
     color: #cbd5e1;
     font-family: inherit;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
     cursor: pointer;
 }
@@ -497,9 +510,9 @@ body[data-mode="world"] .view-filter { display: none; }
 .quality-badge.active { border-color: var(--accent); background: rgba(22, 163, 74, 0.28); color: #dcfce7; }
 
 @media (max-width: 380px) {
-    .mode-tab { height: 44px; font-size: 12px; }
+    .mode-tab { height: 44px; font-size: var(--lds-fs-caption, 12px); }
     .mode-tab svg { width: 16px; height: 16px; }
-    .view-filter-trigger { gap: 5px; padding: 0 9px 0 8px; font-size: 12.5px; }
+    .view-filter-trigger { gap: var(--lds-sp-1, 4px); padding: 0 var(--lds-sp-2, 8px) 0 var(--lds-sp-2, 8px); font-size: var(--lds-fs-caption, 12px); }
     .view-filter-icon { display: none; }
 }
 
@@ -617,7 +630,7 @@ select {
     border-radius: var(--radius-full);
     background: transparent;
     color: var(--text-primary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
     cursor: pointer;
     appearance: none;
@@ -628,7 +641,7 @@ select {
 
 .quality-sort-select {
     max-width: 112px;
-    padding: 0 12px;
+    padding: 0 var(--lds-sp-3, 12px);
     background: rgba(30, 41, 59, 0.85);
     background-image: none;
     color-scheme: dark;
@@ -662,7 +675,7 @@ select {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: repeat(2, minmax(0, 1fr));
-    gap: 4px;
+    gap: var(--lds-sp-1, 4px);
     flex: 1 1 auto;
     height: auto;
     min-height: 0;
@@ -724,13 +737,13 @@ select {
     align-items: center;
     justify-content: center;
     color: var(--text-secondary);
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
 }
 
 .video-placeholder.error {
     flex-direction: column;
-    gap: 18px;
-    padding: 20px;
+    gap: var(--lds-sp-5, 20px);
+    padding: var(--lds-sp-5, 20px);
     text-align: center;
     background:
         radial-gradient(circle at top, rgba(34, 197, 94, 0.12), transparent 42%),
@@ -744,11 +757,11 @@ select {
     bottom: 12px;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
+    gap: var(--lds-sp-3, 12px);
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-3, 12px);
     background: rgba(15, 23, 42, 0.8);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 12px;
+    border-radius: var(--lds-r-lg, 16px);
     color: var(--text-primary);
     backdrop-filter: blur(12px);
     z-index: 12;
@@ -760,7 +773,7 @@ select {
     flex: 0 0 auto;
     border: 2px solid rgba(148, 163, 184, 0.35);
     border-top-color: var(--accent);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     animation: spin 0.8s linear infinite;
 }
 
@@ -772,12 +785,12 @@ select {
 }
 
 .video-loading-indicator strong {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 600;
 }
 
 .video-loading-indicator span {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     color: var(--text-secondary);
 }
 
@@ -799,14 +812,14 @@ select {
   line-height:1;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--lds-sp-1, 4px);
     flex: 0 0 auto;
     min-height: 32px;
-    padding: 7px 9px;
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-2, 8px);
     background: rgba(15, 23, 42, 0.78);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: var(--radius-full);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 600;
     color: var(--text-primary);
     backdrop-filter: blur(10px);
@@ -891,7 +904,7 @@ select {
     display: flex;
     justify-content: flex-start;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     z-index: 20;
     opacity: 1;
     /* Always visible for mobile */
@@ -951,13 +964,13 @@ select {
 .cctv-select-trigger {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 8px 12px;
+    gap: var(--lds-sp-2, 8px);
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
     background: rgba(0, 0, 0, 0.7);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-sm);
     color: var(--text-primary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     cursor: pointer;
     backdrop-filter: blur(8px);
     white-space: nowrap;
@@ -1046,9 +1059,9 @@ select {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 12px 16px;
-    font-size: 13px;
+    gap: var(--lds-sp-3, 12px);
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-4, 16px);
+    font-size: var(--lds-fs-sm, 13px);
     line-height: 1.45;
     color: var(--text-primary);
     cursor: pointer;
@@ -1142,7 +1155,7 @@ select {
 
 .video-placeholder.suspended {
     max-width: 280px;
-    padding: 18px;
+    padding: var(--lds-sp-5, 20px);
     color: rgba(226, 232, 240, 0.78);
     text-align: center;
     line-height: 1.5;
@@ -1157,7 +1170,7 @@ select {
 }
 
 .video-panel.expanded .panel-health-badge {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     min-height: 34px;
 }
 
@@ -1196,7 +1209,7 @@ select {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     pointer-events: auto;
 }
 
@@ -1204,7 +1217,7 @@ select {
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     cursor: pointer;
     user-select: none;
     transition: transform 0.2s ease;
@@ -1215,10 +1228,10 @@ select {
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     color: rgba(255, 255, 255, 0.95);
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 600;
-    padding: 6px 12px;
-    border-radius: 20px;
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
+    border-radius: var(--lds-r-xl, 24px);
     border: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
     opacity: 0.9;
@@ -1289,7 +1302,7 @@ select {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     max-height: 600px;
     opacity: 1;
     visibility: visible;
@@ -1327,7 +1340,7 @@ select {
     .windy-layers-list {
         max-height: 400px;
         overflow-y: auto;
-        padding-left: 4px;
+        padding-left: var(--lds-sp-1, 4px);
     }
 }
 
@@ -1380,7 +1393,7 @@ select {
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     color: #fff;
-    font-size: 24px;
+    font-size: var(--lds-fs-h2, 24px);
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -1400,7 +1413,7 @@ select {
     z-index: 102; /* Higher than map overlay (95) and close button (101) */
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--lds-sp-3, 12px);
     pointer-events: auto;
 }
 
@@ -1437,7 +1450,7 @@ select {
     display: flex;
     flex-direction: column;
     background: rgba(15, 23, 42, 0.85);
-    border-radius: 20px;
+    border-radius: var(--lds-r-xl, 24px);
     border: 1px solid rgba(255, 255, 255, 0.15);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
     overflow: hidden;
@@ -1551,8 +1564,8 @@ body.search-input-active #header {
 .search-sort-panel {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 12px;
+    gap: var(--lds-sp-2, 8px);
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-3, 12px);
     border-bottom: 1px solid var(--border-color);
     background:
         radial-gradient(circle at 16% 0%, rgba(34, 197, 94, 0.16), transparent 40%),
@@ -1565,7 +1578,7 @@ body.search-input-active #header {
     min-width: 0;
     max-width: none;
     height: 36px;
-    padding: 0 38px 0 14px;
+    padding: 0 var(--lds-sp-10, 40px) 0 var(--lds-sp-4, 16px);
     border: 1px solid rgba(52, 211, 153, 0.18);
     background:
         rgba(30, 41, 59, 0.92)
@@ -1588,30 +1601,30 @@ body.search-input-active #header {
 }
 
 .search-empty {
-    padding: 24px 16px;
+    padding: var(--lds-sp-6, 24px) var(--lds-sp-4, 16px);
     text-align: center;
     color: var(--text-secondary);
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
 }
 
 .search-section-title {
-    padding: 12px 16px 8px;
-    font-size: 12px;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-4, 16px) var(--lds-sp-2, 8px);
+    font-size: var(--lds-fs-caption, 12px);
     color: var(--text-secondary);
     font-weight: 500;
     text-transform: uppercase;
     border-bottom: 1px solid var(--border-color);
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     background-color: #29374e;
 }
 
 .search-section-empty {
-    padding: 16px;
+    padding: var(--lds-sp-4, 16px);
     text-align: center;
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     border-bottom: 1px solid var(--border-color);
 }
 
@@ -1620,11 +1633,11 @@ body.search-input-active #header {
     display: flex;
     align-items: center;
     /* Center icon logic */
-    padding: 12px 16px;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-4, 16px);
     border-bottom: 1px solid var(--border-color);
     cursor: pointer;
     transition: background-color 0.2s;
-    gap: 12px;
+    gap: var(--lds-sp-3, 12px);
     /* Gap between icon and text */
 }
 
@@ -1658,7 +1671,7 @@ body.search-input-active #header {
 }
 
 .search-result-name {
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
@@ -1666,7 +1679,7 @@ body.search-input-active #header {
 }
 
 .search-result-address {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     color: var(--text-secondary);
     margin-top: 2px;
     white-space: nowrap;
@@ -1676,7 +1689,7 @@ body.search-input-active #header {
 
 .search-result-actions {
     display: flex;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     flex-shrink: 0;
 }
 
@@ -1712,13 +1725,13 @@ body.search-input-active #header {
     bottom: calc(var(--bottom-bar-space) + 12px + env(safe-area-inset-bottom, 0px));
     z-index: 3000;
     max-width: min(92vw, 420px);
-    padding: 12px 16px;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-4, 16px);
     border: 1px solid rgba(52, 211, 153, 0.42);
     border-radius: var(--radius-full);
     background: rgba(15, 23, 42, 0.96);
     color: #bbf7d0;
-    font-size: 13px;
-    font-weight: 900;
+    font-size: var(--lds-fs-sm, 13px);
+    font-weight: 800;
     text-align: center;
     box-shadow: 0 18px 48px rgba(0, 0, 0, 0.34);
     opacity: 0;
@@ -1817,7 +1830,7 @@ body.world-tour-active #pwa-install-prompt {
     right: max(14px, env(safe-area-inset-right));
     z-index: 1400;
     padding: 0;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     justify-content: flex-end;
     pointer-events: none;
 }
@@ -1863,13 +1876,13 @@ body.world-tour-active #pwa-install-prompt {
     min-width: 62px;
     height: 32px;
     min-height: 32px;
-    padding: 0 11px;
+    padding: 0 var(--lds-sp-3, 12px);
     border: 0;
     border-radius: var(--radius-full);
     background: transparent;
     color: #aab6c7;
-    font-size: 13px;
-    font-weight: 900;
+    font-size: var(--lds-fs-sm, 13px);
+    font-weight: 800;
     line-height: 1;
     box-shadow: none;
     backdrop-filter: none;
@@ -1888,7 +1901,7 @@ body.world-tour-active #pwa-install-prompt {
 
 .world-tour-map .leaflet-control-zoom {
     border: 1px solid rgba(15, 23, 42, 0.22);
-    border-radius: 12px;
+    border-radius: var(--lds-r-lg, 16px);
     overflow: hidden;
     box-shadow: 0 14px 30px rgba(2, 6, 23, 0.24);
 }
@@ -1903,11 +1916,11 @@ body.world-tour-active #pwa-install-prompt {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 16px;
+    padding: var(--lds-sp-4, 16px);
 }
 
 .weather-header h2 {
-    font-size: 16px;
+    font-size: var(--lds-fs-lg, 17px);
     font-weight: 600;
 }
 
@@ -1921,7 +1934,7 @@ body.world-tour-active #pwa-install-prompt {
     border: none;
     border-radius: 50%;
     color: var(--text-primary);
-    font-size: 18px;
+    font-size: var(--lds-fs-lg, 17px);
     cursor: pointer;
 }
 
@@ -1932,14 +1945,14 @@ body.world-tour-active #pwa-install-prompt {
 .weather-list {
     display: flex;
     flex-direction: column;
-    padding: 0 8px 12px;
+    padding: 0 var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
     gap: 0;
 }
 
 .weather-now {
-    margin: 8px 0 10px;
-    padding: 16px;
-    border-radius: 16px;
+    margin: var(--lds-sp-2, 8px) 0 var(--lds-sp-3, 12px);
+    padding: var(--lds-sp-4, 16px);
+    border-radius: var(--lds-r-lg, 16px);
     background:
         radial-gradient(circle at top left, rgba(34, 197, 94, 0.16), transparent 38%),
         linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(30, 41, 59, 0.94));
@@ -1950,11 +1963,11 @@ body.world-tour-active #pwa-install-prompt {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--lds-sp-3, 12px);
 }
 
 .weather-now-temp {
-    font-size: 36px;
+    font-size: var(--lds-fs-h1, 32px);
     font-weight: 700;
     letter-spacing: -0.03em;
 }
@@ -1967,21 +1980,21 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .weather-now-label {
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 600;
     color: #bbf7d0;
 }
 
 .weather-now-sub {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     color: var(--text-secondary);
 }
 
 .weather-pill-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 14px;
+    gap: var(--lds-sp-2, 8px);
+    margin-top: var(--lds-sp-4, 16px);
 }
 
 .weather-pill {
@@ -1989,20 +2002,20 @@ body.world-tour-active #pwa-install-prompt {
   align-items:center;
   justify-content:center;
   line-height:1;
-    padding: 7px 10px;
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
     border-radius: var(--radius-full);
     background: rgba(148, 163, 184, 0.12);
     color: var(--text-primary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     border: 1px solid rgba(148, 163, 184, 0.14);
 }
 
 .weather-item {
     display: flex;
     align-items: center;
-    padding: 14px 16px;
+    padding: var(--lds-sp-4, 16px) var(--lds-sp-4, 16px);
     border-bottom: 1px solid var(--border-color);
-    gap: 16px;
+    gap: var(--lds-sp-4, 16px);
 }
 
 .weather-item:last-child {
@@ -2010,25 +2023,25 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .weather-day {
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     color: var(--text-primary);
     font-weight: 500;
     min-width: 40px;
 }
 
 .weather-icon {
-    font-size: 24px;
+    font-size: var(--lds-fs-h2, 24px);
 }
 
 .weather-temp {
-    font-size: 18px;
+    font-size: var(--lds-fs-lg, 17px);
     font-weight: 600;
     flex: 1;
     text-align: right;
 }
 
 .weather-range {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     color: var(--text-secondary);
     min-width: 70px;
     text-align: right;
@@ -2037,8 +2050,8 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-shell {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 0 8px 14px;
+    gap: var(--lds-sp-4, 16px);
+    padding: 0 var(--lds-sp-2, 8px) var(--lds-sp-4, 16px);
 }
 
 .world-tour-map-shell,
@@ -2075,9 +2088,9 @@ body.world-tour-active #pwa-install-prompt {
     left: max(16px, env(safe-area-inset-left));
     z-index: 1200;
     width: min(360px, calc(100% - 32px));
-    padding: 16px;
+    padding: var(--lds-sp-4, 16px);
     border: 1px solid rgba(148, 163, 184, 0.18);
-    border-radius: 22px;
+    border-radius: var(--lds-r-xl, 24px);
     background: rgba(2, 6, 23, 0.76);
     color: #f8fafc;
     box-shadow: 0 22px 70px rgba(2, 6, 23, 0.34);
@@ -2086,24 +2099,24 @@ body.world-tour-active #pwa-install-prompt {
 
 .world-tour-map-card > span {
     color: #86efac;
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
 
 .world-tour-map-card > strong {
     display: block;
-    margin-top: 6px;
-    font-size: clamp(20px, 2.8vw, 30px);
+    margin-top: var(--lds-sp-2, 8px);
+    font-size: clamp(20px, 2.8vw, 32px);
     line-height: 1.05;
     letter-spacing: -0.05em;
 }
 
 .world-tour-map-card > p {
-    margin: 8px 0 0;
+    margin: var(--lds-sp-2, 8px) 0 0;
     color: #cbd5e1;
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
 }
 
 .world-tour-bottom-menu {
@@ -2114,10 +2127,10 @@ body.world-tour-active #pwa-install-prompt {
     z-index: 1300;
     display: grid;
     grid-template-columns: minmax(240px, 0.36fr) minmax(0, 1fr);
-    gap: 14px;
+    gap: var(--lds-sp-4, 16px);
     height: var(--world-tour-menu-height);
     max-height: none;
-    padding: 14px 16px max(14px, env(safe-area-inset-bottom));
+    padding: var(--lds-sp-4, 16px) var(--lds-sp-4, 16px) max(var(--lds-sp-4, 16px), env(safe-area-inset-bottom));
     border: 1px solid rgba(148, 163, 184, 0.18);
     border-right: 0;
     border-bottom: 0;
@@ -2136,17 +2149,17 @@ body.world-tour-active #pwa-install-prompt {
     min-width: 0;
     flex-direction: column;
     justify-content: center;
-    gap: 8px;
-    padding: 14px;
+    gap: var(--lds-sp-2, 8px);
+    padding: var(--lds-sp-4, 16px);
     border: 1px solid rgba(52, 211, 153, 0.18);
-    border-radius: 20px;
+    border-radius: var(--lds-r-xl, 24px);
     background: rgba(2, 6, 23, 0.34);
 }
 
 .world-tour-title-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--lds-sp-3, 12px);
     min-width: 0;
 }
 
@@ -2155,7 +2168,7 @@ body.world-tour-active #pwa-install-prompt {
     overflow: hidden;
     margin: 0;
     color: #f8fafc;
-    font-size: clamp(18px, 2.2vw, 26px);
+    font-size: clamp(17px, 2.2vw, 24px);
     line-height: 1.08;
     letter-spacing: -0.04em;
     text-overflow: ellipsis;
@@ -2216,7 +2229,7 @@ body.world-tour-active #pwa-install-prompt {
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
 }
 
 .world-tour-share-card-btn {
@@ -2250,7 +2263,7 @@ body.world-tour-active #pwa-install-prompt {
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: 4px;
+    gap: var(--lds-sp-1, 4px);
 }
 
 .world-tour-title-nav-btn {
@@ -2263,8 +2276,8 @@ body.world-tour-active #pwa-install-prompt {
     border-radius: var(--radius-full);
     background: rgba(15, 23, 42, 0.72);
     color: #d1fae5;
-    font-size: 15px;
-    font-weight: 900;
+    font-size: var(--lds-fs-body, 15px);
+    font-weight: 800;
     line-height: 1;
     cursor: pointer;
     transition: border-color var(--transition), background var(--transition), color var(--transition);
@@ -2286,7 +2299,7 @@ body.world-tour-active #pwa-install-prompt {
     overflow: hidden;
     margin: 0;
     color: #cbd5e1;
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     line-height: 1.35;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2298,17 +2311,17 @@ body.world-tour-active #pwa-install-prompt {
     min-width: 0;
     min-height: 0;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--lds-sp-3, 12px);
     overflow: hidden;
 }
 
 .world-tour-card-rail {
     display: flex;
-    gap: 10px;
+    gap: var(--lds-sp-3, 12px);
     min-height: 0;
     overflow-x: auto;
     overflow-y: hidden;
-    padding: 4px 2px 8px;
+    padding: var(--lds-sp-1, 4px) 2px var(--lds-sp-2, 8px);
     overscroll-behavior-x: contain;
     scrollbar-width: thin;
     scrollbar-color: rgba(52, 211, 153, 0.56) rgba(15, 23, 42, 0.78);
@@ -2364,7 +2377,7 @@ body.world-tour-active #pwa-install-prompt {
 
 .world-tour-hero {
     display: block;
-    padding: 8px;
+    padding: var(--lds-sp-2, 8px);
 }
 
 .world-tour-video {
@@ -2459,10 +2472,10 @@ body.world-tour-active #pwa-install-prompt {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 12px;
-    padding: 20px;
+    gap: var(--lds-sp-3, 12px);
+    padding: var(--lds-sp-5, 20px);
     color: #e2e8f0;
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     font-weight: 800;
     text-align: center;
     pointer-events: none;
@@ -2512,7 +2525,7 @@ body.world-tour-active #pwa-install-prompt {
     align-items: center;
     justify-content: center;
     text-align: center;
-    padding: 24px;
+    padding: var(--lds-sp-6, 24px);
     z-index: 10;
 }
 
@@ -2522,30 +2535,30 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .world-tour-outage-title {
-    font-size: 20px;
+    font-size: var(--lds-fs-h3, 20px);
     font-weight: 800;
-    margin-bottom: 12px;
+    margin-bottom: var(--lds-sp-3, 12px);
     background: linear-gradient(135deg, #fb7185, #f43f5e);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
 
 .world-tour-outage-text {
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     color: #94a3b8;
     line-height: 1.6;
-    margin-bottom: 20px;
+    margin-bottom: var(--lds-sp-5, 20px);
 }
 
 .world-tour-action-btn {
     display: inline-block;
-    padding: 10px 20px;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-5, 20px);
     background: linear-gradient(135deg, #e11d48, #be123c);
     color: #ffffff;
     font-weight: 800;
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     text-decoration: none;
-    border-radius: 8px;
+    border-radius: var(--lds-r-md, 10px);
     box-shadow: 0 4px 12px rgba(244, 63, 94, 0.25);
     transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
@@ -2575,8 +2588,8 @@ body.world-tour-active #pwa-install-prompt {
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 12px;
-    padding: 16px;
+    border-radius: var(--lds-r-lg, 16px);
+    padding: var(--lds-sp-4, 16px);
     width: 90%;
     max-width: 480px;
     z-index: 20;
@@ -2585,19 +2598,19 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .world-tour-suggestion-header {
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 800;
     color: #94a3b8;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    margin-bottom: 10px;
+    margin-bottom: var(--lds-sp-3, 12px);
     text-align: left;
 }
 
 .world-tour-suggestion-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
 }
 
 .world-tour-suggestion-btn {
@@ -2605,12 +2618,12 @@ body.world-tour-active #pwa-install-prompt {
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    padding: 10px 14px;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-4, 16px);
     background: rgba(255, 255, 255, 0.03);
     border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 8px;
+    border-radius: var(--lds-r-md, 10px);
     color: #f1f5f9;
-    font-size: 13.5px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 700;
     cursor: pointer;
     transition: all 0.2s ease;
@@ -2632,11 +2645,11 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .world-tour-suggestion-btn .suggestion-dist {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     color: #fb7185;
     background: rgba(244, 63, 94, 0.1);
-    padding: 2px 6px;
-    border-radius: 4px;
+    padding: 2px var(--lds-sp-2, 8px);
+    border-radius: var(--lds-r-sm, 6px);
     font-weight: 800;
 }
 
@@ -2688,11 +2701,11 @@ body.world-tour-active #pwa-install-prompt {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
+    gap: var(--lds-sp-3, 12px);
     max-width: min(520px, 86%);
-    padding: 24px;
+    padding: var(--lds-sp-6, 24px);
     border: 1px solid rgba(52, 211, 153, 0.26);
-    border-radius: 22px;
+    border-radius: var(--lds-r-xl, 24px);
     background: rgba(2, 6, 23, 0.68);
     text-align: center;
     box-shadow: 0 22px 70px rgba(0, 0, 0, 0.28);
@@ -2700,15 +2713,15 @@ body.world-tour-active #pwa-install-prompt {
 
 .world-tour-external-copy span {
     color: #86efac;
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
 
 .world-tour-external-copy strong {
     color: var(--text-primary);
-    font-size: clamp(18px, 2.4vw, 28px);
+    font-size: clamp(17px, 2.4vw, 32px);
     line-height: 1.25;
 }
 
@@ -2717,20 +2730,20 @@ body.world-tour-active #pwa-install-prompt {
     align-items: center;
     justify-content: center;
     min-height: 40px;
-    padding: 0 16px;
+    padding: 0 var(--lds-sp-4, 16px);
     border-radius: var(--radius-full);
     border: 1px solid rgba(52, 211, 153, 0.42);
     background: rgba(52, 211, 153, 0.16);
     color: #bbf7d0;
-    font-size: 13px;
-    font-weight: 900;
+    font-size: var(--lds-fs-sm, 13px);
+    font-weight: 800;
     text-decoration: none;
 }
 
 .world-tour-map-wrap {
     min-height: 420px;
     overflow: hidden;
-    border-radius: 22px;
+    border-radius: var(--lds-r-xl, 24px);
     background: #020617;
     box-shadow: 0 22px 70px rgba(0, 0, 0, 0.36);
 }
@@ -2765,14 +2778,14 @@ body.world-tour-active #pwa-install-prompt {
     display: grid;
     place-items: center;
     color: var(--text-secondary);
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     font-weight: 700;
 }
 
 .world-tour-map .leaflet-control-attribution {
     background: rgba(15, 23, 42, 0.76);
     color: #cbd5e1;
-    border-radius: 10px 0 0 0;
+    border-radius: var(--lds-r-md, 10px) 0 0 0;
 }
 
 .world-tour-map .leaflet-control-attribution a {
@@ -2780,9 +2793,9 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .world-tour-leaflet-tooltip {
-    padding: 6px 9px;
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-2, 8px);
     border: 1px solid rgba(52, 211, 153, 0.38);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(2, 6, 23, 0.9);
     color: #f8fafc;
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
@@ -2792,7 +2805,7 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-leaflet-popup .leaflet-popup-content-wrapper {
     overflow: hidden;
     border: 1px solid rgba(52, 211, 153, 0.3);
-    border-radius: 14px;
+    border-radius: var(--lds-r-lg, 16px);
     background: rgba(15, 23, 42, 0.94);
     color: #f8fafc;
     box-shadow: 0 16px 36px rgba(2, 6, 23, 0.34);
@@ -2811,32 +2824,32 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-marker-popup {
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    padding: 11px;
+    gap: var(--lds-sp-2, 8px);
+    padding: var(--lds-sp-3, 12px);
 }
 
 .world-tour-marker-popup strong {
     color: #f8fafc;
-    font-size: 13px;
-    font-weight: 900;
+    font-size: var(--lds-fs-sm, 13px);
+    font-weight: 800;
     line-height: 1.25;
 }
 
 .world-tour-marker-popup span {
     color: #94a3b8;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
 }
 
 .world-tour-marker-popup-actions {
     display: flex;
-    gap: 7px;
+    gap: var(--lds-sp-2, 8px);
     flex-wrap: nowrap;
 }
 .world-tour-list-item-actions,
 .world-tour-card-actions {
     display: flex;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     flex-wrap: nowrap;
     white-space: nowrap;
 }
@@ -2853,13 +2866,13 @@ body.world-tour-active #pwa-install-prompt {
     justify-content: center;
     min-width: 64px;
     min-height: 30px;
-    padding: 0 16px;
+    padding: 0 var(--lds-sp-4, 16px);
     border: 1px solid rgba(52, 211, 153, 0.38);
     border-radius: var(--radius-full);
     background: linear-gradient(135deg, rgba(34, 197, 94, 0.96), rgba(20, 184, 166, 0.92));
     color: #022c22;
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     cursor: pointer;
     box-shadow: 0 10px 22px rgba(16, 185, 129, 0.24);
 }
@@ -2887,23 +2900,23 @@ body.world-tour-active #pwa-install-prompt {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 14px;
-    padding: 22px;
-    border-radius: 22px;
+    gap: var(--lds-sp-4, 16px);
+    padding: var(--lds-sp-6, 24px);
+    border-radius: var(--lds-r-xl, 24px);
     background: rgba(15, 23, 42, 0.72);
     border: 1px solid rgba(148, 163, 184, 0.14);
 }
 
 .world-tour-kicker {
     color: #86efac;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
 
 .world-tour-meta h3 {
-    font-size: clamp(24px, 4vw, 42px);
+    font-size: clamp(24px, 4vw, 48px);
     line-height: 1.02;
     letter-spacing: -0.06em;
 }
@@ -2918,12 +2931,12 @@ body.world-tour-active #pwa-install-prompt {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
 }
 
 .world-tour-tags span {
     color: #a7f3d0;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     line-height: 1.35;
 }
@@ -2936,12 +2949,12 @@ body.world-tour-active #pwa-install-prompt {
     justify-content: center;
     height: var(--world-tour-action-height);
     min-height: var(--world-tour-action-height);
-    padding: 0 12px;
+    padding: 0 var(--lds-sp-3, 12px);
     border-radius: var(--radius-full);
     border: 1px solid rgba(52, 211, 153, 0.32);
     background: rgba(52, 211, 153, 0.12);
     color: #bbf7d0;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     text-decoration: none;
     cursor: pointer;
@@ -2984,13 +2997,13 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-mode-option {
     min-width: 52px;
     height: var(--world-tour-action-height);
-    padding: 0 10px;
+    padding: 0 var(--lds-sp-3, 12px);
     border: 0;
     border-radius: var(--radius-full);
     background: transparent;
     color: var(--text-secondary);
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     cursor: pointer;
     transition: background var(--transition), color var(--transition), box-shadow var(--transition);
 }
@@ -3004,16 +3017,16 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-region-bar {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     min-width: 0;
     position: relative;
-    padding-right: 50px;
+    padding-right: var(--lds-sp-12, 48px);
 }
 
 .world-tour-region-tabs {
     display: flex;
-    gap: 8px;
-    padding: 0 8px;
+    gap: var(--lds-sp-2, 8px);
+    padding: 0 var(--lds-sp-2, 8px);
     overflow-x: auto;
     overflow-y: hidden;
     cursor: grab;
@@ -3044,15 +3057,15 @@ body.world-tour-active #pwa-install-prompt {
     width: clamp(128px, 12vw, 172px);
     height: 36px;
     min-height: 36px;
-    padding: 0 30px 0 12px;
+    padding: 0 var(--lds-sp-8, 32px) 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.18);
     border-radius: var(--radius-full);
     background:
         linear-gradient(135deg, rgba(15, 23, 42, 0.88), rgba(15, 23, 42, 0.7)),
         rgba(15, 23, 42, 0.82);
     color: var(--text-primary);
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     letter-spacing: -0.02em;
     outline: none;
     cursor: pointer;
@@ -3066,14 +3079,14 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-region-tab {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     min-height: 36px;
-    padding: 0 12px;
+    padding: 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.16);
     border-radius: var(--radius-full);
     background: rgba(15, 23, 42, 0.64);
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 800;
     white-space: nowrap;
     cursor: pointer;
@@ -3082,7 +3095,7 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-region-tab-label {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
 }
 
 .world-tour-favorite-tab-icon {
@@ -3103,7 +3116,7 @@ body.world-tour-active #pwa-install-prompt {
 
 .world-tour-region-tab b {
     color: #86efac;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
 }
 
 .world-tour-region-tab.active {
@@ -3129,8 +3142,8 @@ body.world-tour-active #pwa-install-prompt {
     border-radius: var(--radius-full);
     background: rgba(15, 23, 42, 0.82);
     color: var(--text-primary);
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     cursor: pointer;
     box-shadow: 0 12px 28px rgba(2, 6, 23, 0.34);
 }
@@ -3204,24 +3217,24 @@ body.world-tour-active #pwa-install-prompt {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 14px;
-    padding: 20px 20px 14px;
+    gap: var(--lds-sp-4, 16px);
+    padding: var(--lds-sp-5, 20px) var(--lds-sp-5, 20px) var(--lds-sp-4, 16px);
     border-bottom: 1px solid rgba(148, 163, 184, 0.12);
 }
 
 .world-tour-list-head span {
     display: block;
-    margin-bottom: 6px;
+    margin-bottom: var(--lds-sp-2, 8px);
     color: #86efac;
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     letter-spacing: 0;
 }
 
 .world-tour-list-head strong {
     display: block;
-    font-size: 20px;
-    font-weight: 900;
+    font-size: var(--lds-fs-h3, 20px);
+    font-weight: 800;
     line-height: 1.2;
 }
 
@@ -3234,19 +3247,19 @@ body.world-tour-active #pwa-install-prompt {
     border-radius: 50%;
     background: rgba(15, 23, 42, 0.78);
     color: var(--text-primary);
-    font-size: 22px;
+    font-size: var(--lds-fs-h2, 24px);
     cursor: pointer;
 }
 
 .world-tour-list-search {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--lds-sp-3, 12px);
     min-height: 36px;
-    margin: 14px 20px 10px;
-    padding: 0 12px;
+    margin: var(--lds-sp-4, 16px) var(--lds-sp-5, 20px) var(--lds-sp-3, 12px);
+    padding: 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 12px;
+    border-radius: var(--lds-r-lg, 16px);
     background: rgba(15, 23, 42, 0.72);
     color: var(--text-secondary);
 }
@@ -3264,20 +3277,20 @@ body.world-tour-active #pwa-install-prompt {
     outline: 0;
     background: transparent;
     color: var(--text-primary);
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     font-weight: 800;
 }
 
 .world-tour-list-filter-group {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 0 20px 12px;
+    gap: var(--lds-sp-3, 12px);
+    padding: 0 var(--lds-sp-5, 20px) var(--lds-sp-3, 12px);
 }
 
 .world-tour-list-chip-row {
     display: flex;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     overflow-x: auto;
     padding-bottom: 2px;
     overscroll-behavior-x: contain;
@@ -3297,15 +3310,15 @@ body.world-tour-active #pwa-install-prompt {
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     min-height: 34px;
-    padding: 0 10px;
+    padding: 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.14);
     border-radius: var(--radius-full);
     background: rgba(15, 23, 42, 0.62);
     color: var(--text-secondary);
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     cursor: pointer;
 }
 
@@ -3322,32 +3335,32 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-list-select-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
 }
 
 .world-tour-list-select-row select {
     min-width: 0;
     height: 36px;
     border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 10px;
+    border-radius: var(--lds-r-md, 10px);
     background: rgba(15, 23, 42, 0.78);
     color: var(--text-primary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
 }
 
 .world-tour-list-count {
-    padding: 0 20px 10px;
+    padding: 0 var(--lds-sp-5, 20px) var(--lds-sp-3, 12px);
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
 }
 
 .world-tour-list-audit-note {
     display: block;
-    margin-top: 4px;
+    margin-top: var(--lds-sp-1, 4px);
     color: rgba(148, 163, 184, 0.86);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 600;
 }
 
@@ -3356,11 +3369,11 @@ body.world-tour-active #pwa-install-prompt {
     flex: 1 1 auto;
     min-height: 0;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     overflow-y: auto;
     /* Just enough room for the iOS home indicator / safe area below the
      * last list item — overly large insets created an empty band. */
-    padding: 0 20px max(24px, env(safe-area-inset-bottom));
+    padding: 0 var(--lds-sp-5, 20px) max(var(--lds-sp-6, 24px), env(safe-area-inset-bottom));
     scrollbar-width: thin;
     scrollbar-color: rgba(52, 211, 153, 0.45) rgba(15, 23, 42, 0.72);
 }
@@ -3368,10 +3381,10 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-list-item {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 10px;
-    padding: 12px;
+    gap: var(--lds-sp-3, 12px);
+    padding: var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.12);
-    border-radius: 8px;
+    border-radius: var(--lds-r-md, 10px);
     background: rgba(15, 23, 42, 0.62);
     cursor: pointer;
 }
@@ -3386,7 +3399,7 @@ body.world-tour-active #pwa-install-prompt {
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--lds-sp-1, 4px);
 }
 
 .world-tour-list-item-main span,
@@ -3399,11 +3412,11 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-list-item-main strong {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     min-width: 0;
     color: var(--text-primary);
-    font-size: 14px;
-    font-weight: 900;
+    font-size: var(--lds-fs-body, 15px);
+    font-weight: 800;
 }
 
 .world-tour-list-item-main strong .world-tour-list-item-title-text {
@@ -3421,7 +3434,7 @@ body.world-tour-active #pwa-install-prompt {
     justify-content: center;
     width: 22px;
     height: 22px;
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(248, 113, 113, 0.16);
     color: #fca5a5;
     cursor: help;
@@ -3435,7 +3448,7 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-card-title .world-tour-external-badge {
     width: 18px;
     height: 18px;
-    margin-left: 6px;
+    margin-left: var(--lds-sp-2, 8px);
     vertical-align: -3px;
 }
 
@@ -3448,15 +3461,15 @@ body.world-tour-active #pwa-install-prompt {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     min-width: 0;
     height: 36px;
-    padding: 0 12px;
+    padding: 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 10px;
+    border-radius: var(--lds-r-md, 10px);
     background: rgba(15, 23, 42, 0.78);
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     cursor: pointer;
     transition: border-color var(--transition), background var(--transition), color var(--transition);
@@ -3487,14 +3500,14 @@ body.world-tour-active #pwa-install-prompt {
 
 .world-tour-list-item-main span {
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-style: normal;
     font-weight: 700;
 }
 
 .world-tour-list-item-main em {
     color: #86efac;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-style: normal;
     font-weight: 800;
 }
@@ -3505,7 +3518,7 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-list-item-main .world-tour-list-item-subtitle {
     overflow: hidden;
     color: #cbd5e1;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-style: italic;
     font-weight: 600;
     line-height: 1.35;
@@ -3521,10 +3534,10 @@ body.world-tour-active #pwa-install-prompt {
  * legible. */
 .world-tour-search-highlight {
     padding: 0 3px;
-    border-radius: 3px;
+    border-radius: var(--lds-r-sm, 6px);
     background: rgba(202, 138, 4, 0.85);
     color: #ffffff;
-    font-weight: 900;
+    font-weight: 800;
     -webkit-text-fill-color: #ffffff;
     text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
 }
@@ -3532,19 +3545,19 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-list-item-actions {
     grid-column: 1 / -1;
     display: flex;
-    gap: 8px;
-    padding-left: 38px;
+    gap: var(--lds-sp-2, 8px);
+    padding-left: var(--lds-sp-10, 40px);
 }
 
 .world-tour-list-item-actions button {
     min-height: 32px;
-    padding: 0 12px;
+    padding: 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(52, 211, 153, 0.22);
     border-radius: var(--radius-full);
     background: rgba(52, 211, 153, 0.1);
     color: #bbf7d0;
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     cursor: pointer;
 }
 
@@ -3557,11 +3570,11 @@ body.world-tour-active #pwa-install-prompt {
     display: grid;
     place-items: center;
     min-height: 160px;
-    padding: 18px;
+    padding: var(--lds-sp-5, 20px);
     border: 1px dashed rgba(148, 163, 184, 0.22);
-    border-radius: 8px;
+    border-radius: var(--lds-r-md, 10px);
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 800;
     text-align: center;
 }
@@ -3569,44 +3582,44 @@ body.world-tour-active #pwa-install-prompt {
 .world-tour-region-section {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--lds-sp-3, 12px);
 }
 
 .world-tour-section-title {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
-    padding: 0 10px;
+    gap: var(--lds-sp-3, 12px);
+    padding: 0 var(--lds-sp-3, 12px);
 }
 
 .world-tour-section-title h4 {
-    font-size: 15px;
-    font-weight: 900;
+    font-size: var(--lds-fs-body, 15px);
+    font-weight: 800;
     letter-spacing: -0.02em;
 }
 
 .world-tour-section-title span {
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
 }
 
 .world-tour-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    padding: 0 8px 4px;
+    gap: var(--lds-sp-3, 12px);
+    padding: 0 var(--lds-sp-2, 8px) var(--lds-sp-1, 4px);
 }
 
 .world-tour-card {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 5px;
+    gap: var(--lds-sp-1, 4px);
     min-height: 92px;
-    padding: 14px;
-    border-radius: 18px;
+    padding: var(--lds-sp-4, 16px);
+    border-radius: var(--lds-r-lg, 16px);
     border: 1px solid rgba(148, 163, 184, 0.12);
     background: rgba(15, 23, 42, 0.62);
     color: var(--text-primary);
@@ -3623,7 +3636,7 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .world-tour-card-title {
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     font-weight: 800;
 }
 
@@ -3631,7 +3644,7 @@ body.world-tour-active #pwa-install-prompt {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     width: 100%;
     min-width: 0;
 }
@@ -3645,12 +3658,12 @@ body.world-tour-active #pwa-install-prompt {
 
 .world-tour-card-sub {
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
 }
 
 .world-tour-card-tag {
     color: var(--region-color, #86efac);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     letter-spacing: 0.03em;
 }
@@ -3659,7 +3672,7 @@ body.world-tour-active #pwa-install-prompt {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     width: 100%;
     margin-top: auto;
 }
@@ -3669,13 +3682,13 @@ body.world-tour-active #pwa-install-prompt {
   align-items:center;
   justify-content:center;
   line-height:1;
-    padding: 3px 7px;
+    padding: 3px var(--lds-sp-2, 8px);
     border-radius: var(--radius-full);
     border: 1px solid rgba(148, 163, 184, 0.14);
     background: rgba(148, 163, 184, 0.1);
     color: var(--text-secondary);
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     letter-spacing: 0.02em;
 }
 
@@ -3691,48 +3704,48 @@ body.world-tour-active #pwa-install-prompt {
     align-items: center;
     justify-content: center;
     min-height: 82px;
-    padding: 14px;
+    padding: var(--lds-sp-4, 16px);
     border: 1px dashed rgba(148, 163, 184, 0.22);
-    border-radius: 18px;
+    border-radius: var(--lds-r-lg, 16px);
     background: rgba(15, 23, 42, 0.42);
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 800;
 }
 
 .world-tour-nearby {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin-top: 4px;
+    gap: var(--lds-sp-2, 8px);
+    margin-top: var(--lds-sp-1, 4px);
 }
 
 .world-tour-nearby strong {
     color: #bbf7d0;
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
 }
 
 .world-tour-nearby p {
     margin: 0;
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
 }
 
 .world-tour-nearby-row {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: var(--lds-sp-2, 8px);
 }
 
 .world-tour-nearby-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--lds-sp-3, 12px);
     min-height: 36px;
-    padding: 0 11px;
+    padding: 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.14);
-    border-radius: 12px;
+    border-radius: var(--lds-r-lg, 16px);
     background: rgba(2, 6, 23, 0.28);
     color: var(--text-primary);
     text-align: left;
@@ -3748,14 +3761,14 @@ body.world-tour-active #pwa-install-prompt {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
 }
 
 .world-tour-nearby-item em {
     flex-shrink: 0;
     color: #86efac;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-style: normal;
     font-weight: 800;
 }
@@ -3798,14 +3811,14 @@ body.world-tour-active #pwa-install-prompt {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 12px;
+    margin-bottom: var(--lds-sp-3, 12px);
     flex-shrink: 0;
 }
 
 .video-header-actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
 }
 
 .video-layer-content.maximized .video-layer-header {
@@ -3813,7 +3826,7 @@ body.world-tour-active #pwa-install-prompt {
     top: 0;
     left: 0;
     right: 0;
-    padding: 16px;
+    padding: var(--lds-sp-4, 16px);
     background: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), transparent);
     z-index: 10;
     margin-bottom: 0;
@@ -3822,10 +3835,10 @@ body.world-tour-active #pwa-install-prompt {
 .video-layer-header h2 {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
+    gap: var(--lds-sp-3, 12px);
     min-width: 0;
     flex: 1;
-    font-size: 16px;
+    font-size: var(--lds-fs-lg, 17px);
     font-weight: 500;
     color: var(--text-primary);
 }
@@ -3844,7 +3857,7 @@ body.world-tour-active #pwa-install-prompt {
     border: none;
     border-radius: 50%;
     color: var(--text-primary);
-    font-size: 20px;
+    font-size: var(--lds-fs-h3, 20px);
     cursor: pointer;
     backdrop-filter: blur(4px);
 }
@@ -3861,12 +3874,12 @@ body.world-tour-active #pwa-install-prompt {
 .video-title-block {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--lds-sp-1, 4px);
     min-width: 0;
 }
 
 .video-title-main {
-    font-size: 16px;
+    font-size: var(--lds-fs-lg, 17px);
     font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
@@ -3878,8 +3891,8 @@ body.world-tour-active #pwa-install-prompt {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px;
-    font-size: 12px;
+    gap: var(--lds-sp-2, 8px);
+    font-size: var(--lds-fs-caption, 12px);
     color: var(--text-secondary);
 }
 
@@ -3918,11 +3931,11 @@ body.world-tour-active #pwa-install-prompt {
     .service-status-banner {
         top: max(10px, env(safe-area-inset-top));
         width: calc(100% - 20px);
-        padding: 11px 12px;
+        padding: var(--lds-sp-3, 12px) var(--lds-sp-3, 12px);
     }
 
     .header-inner {
-        gap: 8px;
+        gap: var(--lds-sp-2, 8px);
         max-width: 100%;
     }
 
@@ -3936,8 +3949,8 @@ body.world-tour-active #pwa-install-prompt {
     }
 
     .header-inner {
-        gap: 8px;
-        padding: 8px;
+        gap: var(--lds-sp-2, 8px);
+        padding: var(--lds-sp-2, 8px);
     }
 
     .video-grid {
@@ -3966,11 +3979,11 @@ body.world-tour-active #pwa-install-prompt {
     }
 
     .video-title-main {
-        font-size: 15px;
+        font-size: var(--lds-fs-body, 15px);
     }
 
     .video-title-sub {
-        font-size: 12px;
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .weather-now-head {
@@ -3978,7 +3991,7 @@ body.world-tour-active #pwa-install-prompt {
     }
 
     .weather-now-temp {
-        font-size: 32px;
+        font-size: var(--lds-fs-h1, 32px);
     }
 
     .weather-content.world-tour-content {
@@ -3998,8 +4011,8 @@ body.world-tour-active #pwa-install-prompt {
     .world-tour-layer .weather-header h2 {
         min-height: 34px;
         max-width: calc(100vw - 72px);
-        padding: 0 11px;
-        font-size: 13px;
+        padding: 0 var(--lds-sp-3, 12px);
+        font-size: var(--lds-fs-sm, 13px);
     }
 
     .world-tour-layer .weather-header button {
@@ -4017,13 +4030,13 @@ body.world-tour-active #pwa-install-prompt {
 
     .world-tour-bottom-menu {
         grid-template-columns: 1fr;
-        gap: 10px;
+        gap: var(--lds-sp-3, 12px);
         height: var(--world-tour-menu-height);
         max-height: none;
         /* Just enough bottom inset for the iOS home indicator / browser
          * safe area — too much was clipping the card-rail's bottom row
          * and leaving a big empty band under the cards. */
-        padding: 10px 10px max(20px, env(safe-area-inset-bottom));
+        padding: var(--lds-sp-3, 12px) var(--lds-sp-3, 12px) max(var(--lds-sp-5, 20px), env(safe-area-inset-bottom));
         border-right: 0;
         border-bottom: 0;
         border-left: 0;
@@ -4035,28 +4048,28 @@ body.world-tour-active #pwa-install-prompt {
         display: none;
     }
     .world-tour-region-tab[data-world-region="Favorite"] {
-        padding: 0 10px;
+        padding: 0 var(--lds-sp-3, 12px);
     }
 
     /* Pin the list toggle to the right edge of the chip row so it is
      * always reachable, even when many region chips are scrolled. The chip
      * rail uses flex:1 1 0 so the toggle naturally anchors to the right. */
     .world-tour-region-bar .world-tour-list-toggle {
-        margin-left: 6px;
+        margin-left: var(--lds-sp-2, 8px);
         box-shadow: -12px 0 18px -8px rgba(2, 6, 23, 0.85);
         z-index: 2;
         flex: 0 0 36px;
     }
 
     .world-tour-selected-summary {
-        gap: 8px;
-        padding: 14px;
-        border-radius: 18px;
+        gap: var(--lds-sp-2, 8px);
+        padding: var(--lds-sp-4, 16px);
+        border-radius: var(--lds-r-lg, 16px);
     }
 
     .world-tour-title-row h3 {
         display: -webkit-box;
-        font-size: 20px;
+        font-size: var(--lds-fs-h3, 20px);
         line-height: 1.08;
         text-overflow: unset;
         white-space: normal;
@@ -4072,15 +4085,15 @@ body.world-tour-active #pwa-install-prompt {
     }
 
     .world-tour-selected-summary .world-tour-tags {
-        gap: 7px;
+        gap: var(--lds-sp-2, 8px);
     }
 
     .world-tour-selected-summary .world-tour-tags span {
-        font-size: 12px;
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-selected-summary .world-tour-actions {
-        gap: 7px;
+        gap: var(--lds-sp-2, 8px);
         flex-wrap: wrap;
         align-items: center;
         justify-content: flex-start;
@@ -4100,8 +4113,8 @@ body.world-tour-active #pwa-install-prompt {
 
     .world-tour-mode-option {
         min-width: 58px;
-        padding: 0 9px;
-        font-size: 12px;
+        padding: 0 var(--lds-sp-2, 8px);
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-open-btn {
@@ -4133,8 +4146,8 @@ body.world-tour-active #pwa-install-prompt {
 
     .world-tour-hero {
         grid-template-columns: 1fr;
-        gap: 10px;
-        padding: 6px;
+        gap: var(--lds-sp-3, 12px);
+        padding: var(--lds-sp-2, 8px);
     }
 
     .world-tour-video {
@@ -4145,7 +4158,7 @@ body.world-tour-active #pwa-install-prompt {
     .world-tour-map-wrap,
     .world-tour-map {
         min-height: 320px;
-        border-radius: 16px;
+        border-radius: var(--lds-r-lg, 16px);
     }
 
     .world-tour-map-stage .world-tour-map-wrap,
@@ -4156,42 +4169,42 @@ body.world-tour-active #pwa-install-prompt {
     }
 
     .world-tour-meta {
-        padding: 16px;
-        border-radius: 16px;
+        padding: var(--lds-sp-4, 16px);
+        border-radius: var(--lds-r-lg, 16px);
     }
 
     .world-tour-region-tabs {
-        padding: 0 6px;
+        padding: 0 var(--lds-sp-2, 8px);
     }
 
     .world-tour-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
+        gap: var(--lds-sp-2, 8px);
         max-height: 34vh;
         overflow: auto;
     }
 
     .world-tour-card {
         min-height: 86px;
-        padding: 12px;
+        padding: var(--lds-sp-3, 12px);
     }
 }
 
 @media (min-width: 400px) and (max-width: 600px) {
     .quality-controls {
-        padding: 4px;
+        padding: var(--lds-sp-1, 4px);
     }
 
     .quality-sort-select {
         max-width: 86px;
         height: 32px;
-        padding: 0 9px;
-        font-size: 12px;
+        padding: 0 var(--lds-sp-2, 8px);
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .search-box input {
-        padding-left: 12px;
-        font-size: 14px;
+        padding-left: var(--lds-sp-3, 12px);
+        font-size: var(--lds-fs-body, 15px);
     }
 }
 
@@ -4202,7 +4215,7 @@ body.world-tour-active #pwa-install-prompt {
         bottom: calc(var(--bottom-bar-space) + 4px + env(safe-area-inset-bottom, 0px));
         max-height: var(--search-results-max-height, calc(100dvh - 112px));
         overflow: hidden;
-        border-radius: 18px;
+        border-radius: var(--lds-r-lg, 16px);
     }
 
     .search-history-scroll {
@@ -4213,50 +4226,50 @@ body.world-tour-active #pwa-install-prompt {
         position: sticky;
         top: 0;
         z-index: 1;
-        padding: 10px 12px 7px;
+        padding: var(--lds-sp-3, 12px) var(--lds-sp-3, 12px) var(--lds-sp-2, 8px);
     }
 
     .search-result-item {
         min-height: 56px;
-        padding: 10px 12px;
-        gap: 10px;
+        padding: var(--lds-sp-3, 12px) var(--lds-sp-3, 12px);
+        gap: var(--lds-sp-3, 12px);
     }
 
     .search-section-empty {
-        padding: 12px;
+        padding: var(--lds-sp-3, 12px);
     }
 }
 
 @media (max-width: 430px) {
     .world-tour-selected-summary {
-        padding: 12px;
+        padding: var(--lds-sp-3, 12px);
     }
 
     .world-tour-title-row {
         align-items: flex-start;
-        gap: 8px;
+        gap: var(--lds-sp-2, 8px);
     }
 
     .world-tour-title-row h3 {
-        font-size: 18px;
+        font-size: var(--lds-fs-lg, 17px);
     }
 
     .world-tour-title-nav-btn {
         width: 26px;
         height: 26px;
-        font-size: 14px;
+        font-size: var(--lds-fs-body, 15px);
     }
 
     .world-tour-selected-summary .world-tour-tags {
-        gap: 5px 7px;
+        gap: var(--lds-sp-1, 4px) var(--lds-sp-2, 8px);
     }
 
     .world-tour-selected-summary .world-tour-tags span {
-        font-size: 12px;
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-selected-summary p {
-        font-size: 12px;
+        font-size: var(--lds-fs-caption, 12px);
     }
 }
 
@@ -4285,14 +4298,14 @@ body.world-tour-active #pwa-install-prompt {
         display: grid;
         grid-template-columns: minmax(104px, 0.82fr) minmax(0, 1.35fr);
         grid-template-rows: auto auto minmax(0, 1fr);
-        gap: 8px;
+        gap: var(--lds-sp-2, 8px);
         width: 100%;
         height: 100%;
         max-height: none;
-        padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+        padding: var(--lds-sp-3, 12px) var(--lds-sp-3, 12px) max(var(--lds-sp-3, 12px), env(safe-area-inset-bottom));
         border-top: 1px solid rgba(52, 211, 153, 0.2);
         border-left: 0;
-        border-radius: 20px 20px 0 0;
+        border-radius: var(--lds-r-xl, 24px) var(--lds-r-xl, 24px) 0 0;
         background:
             radial-gradient(circle at top left, rgba(20, 184, 166, 0.16), transparent 36%),
             rgba(7, 12, 24, 0.98);
@@ -4316,7 +4329,7 @@ body.world-tour-active #pwa-install-prompt {
     .world-tour-list-close {
         width: 34px;
         height: 34px;
-        font-size: 20px;
+        font-size: var(--lds-fs-h3, 20px);
     }
 
     .world-tour-list-search {
@@ -4324,12 +4337,12 @@ body.world-tour-active #pwa-install-prompt {
         grid-row: 2;
         min-height: 42px;
         margin: 0;
-        padding: 0 10px;
-        border-radius: 12px;
+        padding: 0 var(--lds-sp-3, 12px);
+        border-radius: var(--lds-r-lg, 16px);
     }
 
     .world-tour-list-search input {
-        font-size: 12px;
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-list-filter-group {
@@ -4352,15 +4365,15 @@ body.world-tour-active #pwa-install-prompt {
         grid-row: 2;
         width: 100%;
         height: 42px;
-        padding: 0 9px;
-        border-radius: 12px;
-        font-size: 12px;
+        padding: 0 var(--lds-sp-2, 8px);
+        border-radius: var(--lds-r-lg, 16px);
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-list-results {
         grid-column: 1 / -1;
         grid-row: 3;
-        gap: 10px;
+        gap: var(--lds-sp-3, 12px);
         padding: 2px 0 0;
         overflow-y: auto;
         overscroll-behavior: contain;
@@ -4368,30 +4381,30 @@ body.world-tour-active #pwa-install-prompt {
 
     .world-tour-list-item {
         grid-template-columns: 34px minmax(0, 1fr);
-        gap: 8px 10px;
-        padding: 12px;
-        border-radius: 10px;
+        gap: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
+        padding: var(--lds-sp-3, 12px);
+        border-radius: var(--lds-r-md, 10px);
     }
 
     .world-tour-list-item-main strong {
-        font-size: 13px;
+        font-size: var(--lds-fs-sm, 13px);
     }
 
     .world-tour-list-item-main span,
     .world-tour-list-item-main em {
-        font-size: 12px;
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-list-item-actions {
         grid-column: 2;
-        gap: 7px;
+        gap: var(--lds-sp-2, 8px);
         padding-left: 0;
     }
 
     .world-tour-list-item-actions button {
         min-height: 32px;
-        padding: 0 13px;
-        font-size: 12px;
+        padding: 0 var(--lds-sp-3, 12px);
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-list-item-actions button[data-world-tour-list-share] {
@@ -4437,8 +4450,8 @@ body.world-tour-active #pwa-install-prompt {
     .world-tour-layer .weather-header h2 {
         min-height: 32px;
         max-width: calc(100vw - 56px);
-        padding: 0 10px;
-        font-size: 12px;
+        padding: 0 var(--lds-sp-3, 12px);
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-layer .weather-header button {
@@ -4447,17 +4460,17 @@ body.world-tour-active #pwa-install-prompt {
     }
 
     .world-tour-bottom-menu {
-        gap: 8px;
-        padding: 8px 8px max(16px, env(safe-area-inset-bottom));
+        gap: var(--lds-sp-2, 8px);
+        padding: var(--lds-sp-2, 8px) var(--lds-sp-2, 8px) max(var(--lds-sp-4, 16px), env(safe-area-inset-bottom));
     }
 
     .world-tour-selected-summary {
-        padding: 10px;
-        gap: 6px;
+        padding: var(--lds-sp-3, 12px);
+        gap: var(--lds-sp-2, 8px);
     }
 
     .world-tour-title-row h3 {
-        font-size: 16px;
+        font-size: var(--lds-fs-lg, 17px);
     }
 
     .world-tour-title-nav {
@@ -4467,27 +4480,27 @@ body.world-tour-active #pwa-install-prompt {
     .world-tour-title-nav-btn {
         width: 24px;
         height: 24px;
-        font-size: 13px;
+        font-size: var(--lds-fs-sm, 13px);
     }
 
     .world-tour-selected-summary p {
-        font-size: 12px;
+        font-size: var(--lds-fs-caption, 12px);
         line-height: 1.35;
         -webkit-line-clamp: 2;
     }
 
     .world-tour-selected-summary .world-tour-kicker {
-        font-size: 12px;
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-selected-summary .world-tour-actions {
-        gap: 6px;
+        gap: var(--lds-sp-2, 8px);
     }
 
     .world-tour-mode-option {
         min-width: 50px;
-        padding: 0 8px;
-        font-size: 12px;
+        padding: 0 var(--lds-sp-2, 8px);
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-open-btn {
@@ -4501,26 +4514,26 @@ body.world-tour-active #pwa-install-prompt {
 
     .world-tour-region-tab {
         min-height: 36px;
-        padding: 0 10px;
-        font-size: 12px;
+        padding: 0 var(--lds-sp-3, 12px);
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-region-tab b {
-        font-size: 12px;
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-card-rail .world-tour-card {
         flex-basis: 218px;
         min-height: 68px;
-        padding: 9px 10px;
+        padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
     }
 
     .world-tour-card-title {
-        font-size: 13px;
+        font-size: var(--lds-fs-sm, 13px);
     }
 
     .world-tour-card-sub {
-        font-size: 12px;
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-source-tag {
@@ -4539,24 +4552,24 @@ body.world-tour-active #pwa-install-prompt {
 
     .world-tour-bottom-menu {
         grid-template-columns: minmax(0, 1fr);
-        padding: 9px;
+        padding: var(--lds-sp-2, 8px);
     }
 
     .world-tour-selected-summary {
         display: flex;
-        padding: 8px;
-        gap: 5px;
+        padding: var(--lds-sp-2, 8px);
+        gap: var(--lds-sp-1, 4px);
     }
 
     .world-tour-card-rail .world-tour-card {
         flex-basis: min(220px, 48vw);
         min-height: 76px;
-        padding: 10px;
+        padding: var(--lds-sp-3, 12px);
     }
 
     .world-tour-layer .weather-header h2 {
         min-height: 32px;
-        font-size: 12px;
+        font-size: var(--lds-fs-caption, 12px);
     }
 
     .world-tour-layer .weather-header button {
@@ -4567,20 +4580,20 @@ body.world-tour-active #pwa-install-prompt {
 
 /* Weather date styling */
 .weather-date {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     color: var(--text-secondary);
-    margin-left: 4px;
+    margin-left: var(--lds-sp-1, 4px);
 }
 
 .error-message-block {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     max-width: 320px;
 }
 
 .error-message-title {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -4588,20 +4601,20 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .error-message-body {
-    font-size: 15px;
+    font-size: var(--lds-fs-body, 15px);
     line-height: 1.5;
     color: var(--text-primary);
 }
 
 .error-message-meta {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     line-height: 1.45;
     color: var(--text-secondary);
 }
 
 .error-actions {
     display: flex;
-    gap: 10px;
+    gap: var(--lds-sp-3, 12px);
     flex-wrap: wrap;
     justify-content: center;
 }
@@ -4609,9 +4622,9 @@ body.world-tour-active #pwa-install-prompt {
 .retry-btn,
 .report-btn {
     border: none;
-    padding: 11px 18px;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-5, 20px);
     border-radius: var(--radius-full);
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 700;
     cursor: pointer;
     transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease;
@@ -4645,10 +4658,10 @@ body.world-tour-active #pwa-install-prompt {
     right: 16px;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--lds-sp-3, 12px);
     background: linear-gradient(135deg, var(--accent), var(--accent-dark));
     color: white;
-    padding: 12px 16px;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-4, 16px);
     border-radius: var(--radius-full);
     box-shadow: var(--shadow), 0 0 20px rgba(34, 197, 94, 0.3);
     cursor: pointer;
@@ -4695,7 +4708,7 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .pwa-prompt-text {
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     font-weight: 500;
     white-space: nowrap;
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
@@ -4764,7 +4777,7 @@ body.world-tour-active #pwa-install-prompt {
     border: 2px solid rgba(255, 255, 255, 0.3);
     border-radius: 50%;
     color: white;
-    font-size: 24px;
+    font-size: var(--lds-fs-h2, 24px);
     cursor: pointer;
     z-index: 15;
     transition: all var(--transition);
@@ -4854,7 +4867,7 @@ body.world-tour-active #pwa-install-prompt {
     justify-content: center;
     background: rgba(255, 255, 255, 0.1);
     border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 4px;
+    border-radius: var(--lds-r-sm, 6px);
     color: var(--text-primary);
     cursor: pointer;
     transition: all 0.2s;
@@ -4892,7 +4905,7 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .video-title-source {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     color: var(--text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -4916,7 +4929,7 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .error-message-icon {
-    font-size: 26px;
+    font-size: var(--lds-fs-h2, 24px);
     line-height: 1;
     margin-bottom: 2px;
     filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
@@ -4925,11 +4938,11 @@ body.world-tour-active #pwa-install-prompt {
 .try-another-btn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     border: none;
-    padding: 11px 18px;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-5, 20px);
     border-radius: var(--radius-full);
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 700;
     cursor: pointer;
     transition: transform 0.2s ease, background 0.2s ease;
@@ -4970,7 +4983,7 @@ body.world-tour-active #pwa-install-prompt {
 .cctv-favorite-item .search-result-name {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: var(--lds-sp-2, 8px);
     font-weight: 600;
 }
 
@@ -4982,7 +4995,7 @@ body.world-tour-active #pwa-install-prompt {
 
 .cctv-favorite-item .search-result-address {
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     text-transform: uppercase;
     letter-spacing: 0.03em;
 }
@@ -5018,12 +5031,12 @@ body.world-tour-active #pwa-install-prompt {
     display: inline-flex;
     flex-direction: column;
     gap: 3px;
-    padding: 8px 12px;
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
     background: rgba(2, 6, 23, 0.72);
     backdrop-filter: blur(10px);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     color: var(--text-primary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     line-height: 1.2;
     pointer-events: none;
 }
@@ -5035,7 +5048,7 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .world-tour-snapshot-meta {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     color: var(--text-secondary);
 }
 
@@ -5043,9 +5056,9 @@ body.world-tour-active #pwa-install-prompt {
     .world-tour-snapshot-overlay {
         left: 8px;
         bottom: 8px;
-        padding: 6px 10px;
-        border-radius: 14px;
-        font-size: 12px;
+        padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
+        border-radius: var(--lds-r-lg, 16px);
+        font-size: var(--lds-fs-caption, 12px);
     }
 }
 
@@ -5057,13 +5070,13 @@ body.world-tour-active #pwa-install-prompt {
     z-index: 10;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 8px 12px;
+    gap: var(--lds-sp-2, 8px);
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.22);
     border-radius: var(--radius-full);
     background: rgba(15, 23, 42, 0.84);
     color: var(--text-primary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
     cursor: pointer;
     backdrop-filter: blur(10px);
@@ -5087,12 +5100,12 @@ body.world-tour-active #pwa-install-prompt {
 .kma-precip-label {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 4px 8px;
-    border-radius: 999px;
+    gap: var(--lds-sp-1, 4px);
+    padding: var(--lds-sp-1, 4px) var(--lds-sp-2, 8px);
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(2, 6, 23, 0.78);
     color: #e0f2fe;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
     white-space: nowrap;
     transform: translate(-50%, 0);
@@ -5101,24 +5114,24 @@ body.world-tour-active #pwa-install-prompt {
 }
 
 .kma-precip-label .kma-precip-city {
-    margin-left: 4px;
-    padding-left: 6px;
+    margin-left: var(--lds-sp-1, 4px);
+    padding-left: var(--lds-sp-2, 8px);
     border-left: 1px solid rgba(255, 255, 255, 0.18);
     color: var(--text-secondary);
     font-weight: 500;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
 }
 
 .kma-precip-empty-hint {
     position: absolute;
     top: 56px;
     right: 12px;
-    padding: 6px 10px;
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
     background: rgba(2, 6, 23, 0.72);
     border: 1px solid rgba(148, 163, 184, 0.18);
-    border-radius: 14px;
+    border-radius: var(--lds-r-lg, 16px);
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     z-index: 9;
     pointer-events: none;
 }
@@ -5127,11 +5140,11 @@ body.world-tour-active #pwa-install-prompt {
     .kma-precip-toggle {
         top: 8px;
         right: 8px;
-        padding: 6px 10px;
-        font-size: 12px;
+        padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
+        font-size: var(--lds-fs-caption, 12px);
     }
     .kma-precip-toggle-label { display: none; }
-    .kma-precip-label { font-size: 12px; padding: 3px 6px; }
+    .kma-precip-label { font-size: var(--lds-fs-caption, 12px); padding: 3px var(--lds-sp-2, 8px); }
 }
 
 /* === Multi-CCTV compare mode — feature removed.
@@ -5183,30 +5196,30 @@ body.world-tour-active #pwa-install-prompt {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 16px;
-    padding: 16px 20px;
+    gap: var(--lds-sp-4, 16px);
+    padding: var(--lds-sp-4, 16px) var(--lds-sp-5, 20px);
     border-bottom: 1px solid rgba(148, 163, 184, 0.12);
 }
 .compare-layer-header h2 {
-    margin: 0 0 4px 0;
+    margin: 0 0 var(--lds-sp-1, 4px) 0;
     color: var(--text-primary);
-    font-size: 18px;
+    font-size: var(--lds-fs-lg, 17px);
     font-weight: 700;
 }
 .compare-layer-header p {
     margin: 0;
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
 }
 
 .compare-layer-close {
     width: 38px;
     height: 38px;
     border: 1px solid rgba(148, 163, 184, 0.18);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(15, 23, 42, 0.6);
     color: var(--text-primary);
-    font-size: 22px;
+    font-size: var(--lds-fs-h2, 24px);
     line-height: 1;
     cursor: pointer;
     flex: 0 0 38px;
@@ -5217,8 +5230,8 @@ body.world-tour-active #pwa-install-prompt {
     overflow: auto;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 8px;
-    padding: 10px;
+    gap: var(--lds-sp-2, 8px);
+    padding: var(--lds-sp-3, 12px);
     background: var(--bg-tertiary);
 }
 
@@ -5238,8 +5251,8 @@ body.world-tour-active #pwa-install-prompt {
     top: 0; left: 0; right: 0;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
+    gap: var(--lds-sp-2, 8px);
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
     background: linear-gradient(to bottom, rgba(2, 6, 23, 0.78), transparent);
     pointer-events: none;
     z-index: 2;
@@ -5247,16 +5260,16 @@ body.world-tour-active #pwa-install-prompt {
 .compare-tile-city {
     font-weight: 800;
     color: #fff;
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 .compare-tile-meta {
     flex: 1 1 auto;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -5267,10 +5280,10 @@ body.world-tour-active #pwa-install-prompt {
     height: 28px;
     padding: 0;
     border: 1px solid rgba(255, 255, 255, 0.22);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(15, 23, 42, 0.7);
     color: #fff;
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     cursor: pointer;
 }
 .compare-tile-media {
@@ -5296,7 +5309,7 @@ body.world-tour-active #pwa-install-prompt {
 
 .compare-empty {
     grid-column: 1 / -1;
-    padding: 40px;
+    padding: var(--lds-sp-10, 40px);
     text-align: center;
     color: var(--text-secondary);
 }
@@ -5304,24 +5317,24 @@ body.world-tour-active #pwa-install-prompt {
 @media (max-width: 600px) {
     .compare-grid {
         grid-template-columns: 1fr;
-        padding: 6px;
-        gap: 6px;
+        padding: var(--lds-sp-2, 8px);
+        gap: var(--lds-sp-2, 8px);
     }
     .compare-tile {
         min-height: 220px;
     }
-    .compare-layer-header h2 { font-size: 15px; }
-    .compare-layer-header p { font-size: 12px; }
+    .compare-layer-header h2 { font-size: var(--lds-fs-body, 15px); }
+    .compare-layer-header p { font-size: var(--lds-fs-caption, 12px); }
 }
 
 /* PR4 unified favorites — count badge + world-cam variant */
 .search-section-count {
     margin-left: auto;
-    padding: 2px 8px;
-    border-radius: 999px;
+    padding: 2px var(--lds-sp-2, 8px);
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(34, 197, 94, 0.18);
     color: #86efac;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
     letter-spacing: 0.03em;
 }
@@ -5352,14 +5365,14 @@ body.world-tour-active #pwa-install-prompt {
     background: linear-gradient(90deg, rgba(34, 197, 94, 0.10), transparent 60%);
 }
 .world-tour-search-result .search-result-icon {
-    font-size: 18px;
+    font-size: var(--lds-fs-lg, 17px);
 }
 .search-result-tag {
-    padding: 3px 8px;
-    border-radius: 999px;
+    padding: 3px var(--lds-sp-2, 8px);
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(34, 197, 94, 0.22);
     color: #86efac;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
     letter-spacing: 0.03em;
 }
@@ -5409,12 +5422,12 @@ body.map-moving *::after {
     background: rgba(15, 23, 42, 0.76);
     color: #ef4444;
     font-weight: 700;
-    font-size: 12px;
-    padding: 3px 8px;
-    border-radius: 4px;
+    font-size: var(--lds-fs-caption, 12px);
+    padding: 3px var(--lds-sp-2, 8px);
+    border-radius: var(--lds-r-sm, 6px);
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: var(--lds-sp-1, 4px);
     z-index: 10;
     pointer-events: none;
     border: 1px solid rgba(239, 68, 68, 0.28);
@@ -5452,17 +5465,17 @@ body.map-moving *::after {
     background: rgba(15, 23, 42, 0.92);
     border: 1px solid rgba(59, 130, 246, 0.36);
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
-    padding: 10px 20px;
-    border-radius: 999px;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-5, 20px);
+    border-radius: var(--lds-r-full, 999px);
     /* z 2000이던 토스트가 #overlays(2100)·검색 결과(2201)·공유 토스트(3000)
        아래에 깔려, 오버레이가 열린 상태에서는 보이지 않고 ×도 눌리지 않던 문제.
        세계 투어 레이어(5000)·비밀번호 변경(10005)·인증 잠금(99999)보다는 아래에 둔다. */
     z-index: 3100;
     color: #f8fafc;
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--lds-sp-3, 12px);
     transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease;
     opacity: 0;
     pointer-events: none;
@@ -5487,11 +5500,11 @@ body.map-moving *::after {
     background: #3b82f6;
     color: white;
     border: none;
-    padding: 5px 14px;
-    border-radius: 999px;
+    padding: var(--lds-sp-1, 4px) var(--lds-sp-4, 16px);
+    border-radius: var(--lds-r-full, 999px);
     cursor: pointer;
     font-weight: 700;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     transition: background 0.2s;
 }
 .precip-restore-btn:hover {
@@ -5510,7 +5523,7 @@ body.map-moving *::after {
     border-radius: 50%;
     background: transparent;
     color: #cbd5e1;
-    font-size: 17px;
+    font-size: var(--lds-fs-lg, 17px);
     line-height: 1;
     cursor: pointer;
 }
@@ -5535,8 +5548,8 @@ body.map-moving *::after {
 .map-cctv-preview-card {
     background: rgba(15, 23, 42, 0.94);
     border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 12px;
-    padding: 12px 14px;
+    border-radius: var(--lds-r-lg, 16px);
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-4, 16px);
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6), 0 8px 10px -6px rgba(0, 0, 0, 0.6);
     min-width: 210px;
     max-width: 260px;
@@ -5550,10 +5563,10 @@ body.map-moving *::after {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 6px;
+    margin-bottom: var(--lds-sp-2, 8px);
 }
 .preview-card-title {
-    font-size: 13.5px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 700;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -5564,7 +5577,7 @@ body.map-moving *::after {
     background: none;
     border: none;
     color: #94a3b8;
-    font-size: 20px;
+    font-size: var(--lds-fs-h3, 20px);
     cursor: pointer;
     padding: 0;
     line-height: 1;
@@ -5576,10 +5589,10 @@ body.map-moving *::after {
 .preview-card-body {
     display: flex;
     align-items: center;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     color: #94a3b8;
-    margin-bottom: 10px;
-    gap: 5px;
+    margin-bottom: var(--lds-sp-3, 12px);
+    gap: var(--lds-sp-1, 4px);
 }
 .preview-card-body .source-dot {
     width: 6px;
@@ -5595,9 +5608,9 @@ body.map-moving *::after {
     background: #3b82f6;
     color: white;
     border: none;
-    padding: 7px;
-    border-radius: 6px;
-    font-size: 12px;
+    padding: var(--lds-sp-2, 8px);
+    border-radius: var(--lds-r-sm, 6px);
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
     cursor: pointer;
     text-align: center;
@@ -5612,10 +5625,10 @@ body.map-moving *::after {
     display: flex;
     background: rgba(15, 23, 42, 0.45);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
+    border-radius: var(--lds-r-md, 10px);
     padding: 2px;
     gap: 2px;
-    margin-right: 8px;
+    margin-right: var(--lds-sp-2, 8px);
 }
 .split-btn {
     background: none;
@@ -5623,10 +5636,10 @@ body.map-moving *::after {
     color: #94a3b8;
     width: 28px;
     height: 28px;
-    border-radius: 6px;
+    border-radius: var(--lds-r-sm, 6px);
     cursor: pointer;
     font-weight: 700;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -5673,13 +5686,13 @@ body.map-moving *::after {
     color: #94a3b8;
     width: 32px;
     height: 32px;
-    border-radius: 8px;
+    border-radius: var(--lds-r-md, 10px);
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
     transition: background 0.2s, color 0.2s;
-    margin-right: 8px;
+    margin-right: var(--lds-sp-2, 8px);
 }
 .share-grid-btn:hover, .precip-cctv-btn:hover {
     background: rgba(255, 255, 255, 0.08);
@@ -5703,11 +5716,11 @@ body.map-moving *::after {
 .highway-traffic-badge {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--lds-sp-1, 4px);
     max-width: 100%;
-    padding: 3px 8px;
+    padding: 3px var(--lds-sp-2, 8px);
     border-radius: var(--radius-full);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 600;
     line-height: 1.3;
     white-space: nowrap;
@@ -5748,20 +5761,20 @@ body.map-moving *::after {
 .highway-panel-body {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 0 12px 14px;
+    gap: var(--lds-sp-3, 12px);
+    padding: 0 var(--lds-sp-3, 12px) var(--lds-sp-4, 16px);
 }
 
 .highway-traffic-meta {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     color: var(--text-secondary);
 }
 
 .highway-route-filter {
     display: flex;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     overflow-x: auto;
-    padding: 2px 0 6px;
+    padding: 2px 0 var(--lds-sp-2, 8px);
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
 }
@@ -5769,24 +5782,24 @@ body.map-moving *::after {
 .highway-filter-chip {
     flex: 0 0 auto;
     min-width: 38px;
-    padding: 7px 11px;
-    border-radius: 999px;
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
+    border-radius: var(--lds-r-full, 999px);
     border: 1px solid var(--border-color);
     background: transparent;
     color: var(--text-secondary);
-    font-size: 12.5px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 600;
     line-height: 1;
 }
-.highway-filter-chip .n { margin-left: 4px; font-size: 12px; opacity: .7; }
+.highway-filter-chip .n { margin-left: var(--lds-sp-1, 4px); font-size: var(--lds-fs-caption, 12px); opacity: .7; }
 .highway-filter-chip.is-on {
     background: var(--accent, #22c55e);
     border-color: transparent;
     color: #04120a;
 }
 .highway-route-empty-filter {
-    padding: 18px 8px;
-    font-size: 13px;
+    padding: var(--lds-sp-5, 20px) var(--lds-sp-2, 8px);
+    font-size: var(--lds-fs-sm, 13px);
     color: var(--text-secondary);
 }
 
@@ -5798,9 +5811,9 @@ body.map-moving *::after {
 .highway-route-item {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     width: 100%;
-    padding: 12px 8px;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-2, 8px);
     background: transparent;
     border: none;
     border-bottom: 1px solid var(--border-color);
@@ -5813,14 +5826,14 @@ body.map-moving *::after {
 .highway-route-label {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     flex: 1 1 auto;
     min-width: 0;
 }
 
 .highway-route-name {
     min-width: 0;
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -5833,26 +5846,26 @@ body.map-moving *::after {
     height: 22px;
     align-items: center;
     justify-content: center;
-    padding: 0 7px;
+    padding: 0 var(--lds-sp-2, 8px);
     border: 1px solid rgba(148, 163, 184, 0.24);
     border-radius: var(--radius-full);
     color: var(--text-secondary);
-    font-size: 12px;
-    font-weight: 750;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     font-variant-numeric: tabular-nums;
 }
 
 .highway-route-view {
     flex: 0 0 auto;
     min-height: 30px;
-    padding: 0 10px;
+    padding: 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(110, 231, 183, 0.46);
     border-radius: var(--radius-full);
     background: transparent;
     color: #86efac;
     font: inherit;
-    font-size: 12px;
-    font-weight: 750;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     white-space: nowrap;
     cursor: pointer;
     transition: background var(--transition), border-color var(--transition);
@@ -5865,9 +5878,9 @@ body.map-moving *::after {
 }
 
 .highway-grade-pill {
-    padding: 3px 8px;
+    padding: 3px var(--lds-sp-2, 8px);
     border-radius: var(--radius-full);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 600;
     white-space: nowrap;
     background: rgba(148, 163, 184, 0.12);
@@ -5878,8 +5891,8 @@ body.map-moving *::after {
 .highway-grade-pill.tone-jam { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
 
 .highway-route-empty {
-    padding: 16px 8px;
-    font-size: 13px;
+    padding: var(--lds-sp-4, 16px) var(--lds-sp-2, 8px);
+    font-size: var(--lds-fs-sm, 13px);
     color: var(--text-secondary);
 }
 
@@ -5895,9 +5908,9 @@ body.map-moving *::after {
     left: 16px;
     z-index: 103;
     width: min(330px, calc(100vw - 88px));
-    padding: 15px 16px 14px;
+    padding: var(--lds-sp-4, 16px) var(--lds-sp-4, 16px) var(--lds-sp-4, 16px);
     border: 1px solid rgba(148, 163, 184, 0.22);
-    border-radius: 18px;
+    border-radius: var(--lds-r-lg, 16px);
     background: rgba(7, 17, 31, 0.9);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
@@ -5910,22 +5923,22 @@ body.map-moving *::after {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 10px;
+    gap: var(--lds-sp-3, 12px);
 }
 
 .highway-route-map-card-kicker {
     display: block;
     margin-bottom: 3px;
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     letter-spacing: 0.14em;
     text-transform: uppercase;
 }
 
 .highway-route-map-card-head strong {
-    font-size: 22px;
-    font-weight: 850;
+    font-size: var(--lds-fs-h2, 24px);
+    font-weight: 800;
     letter-spacing: -0.02em;
 }
 
@@ -5937,7 +5950,7 @@ body.map-moving *::after {
     border-radius: 50%;
     background: rgba(15, 23, 42, 0.6);
     color: var(--text-primary);
-    font-size: 18px;
+    font-size: var(--lds-fs-lg, 17px);
     line-height: 1;
     cursor: pointer;
 }
@@ -5945,18 +5958,18 @@ body.map-moving *::after {
 .highway-route-map-card-meta {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    margin-top: 9px;
+    gap: var(--lds-sp-1, 4px);
+    margin-top: var(--lds-sp-2, 8px);
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     line-height: 1.45;
 }
 
 .highway-route-map-card-traffic {
     align-self: flex-start;
-    padding: 4px 10px;
+    padding: var(--lds-sp-1, 4px) var(--lds-sp-3, 12px);
     border-radius: var(--radius-full);
-    font-weight: 750;
+    font-weight: 800;
     background: rgba(34, 197, 94, 0.14);
     color: #86efac;
 }
@@ -5965,20 +5978,20 @@ body.map-moving *::after {
 
 .highway-route-map-card-actions {
     display: flex;
-    gap: 8px;
-    margin-top: 12px;
+    gap: var(--lds-sp-2, 8px);
+    margin-top: var(--lds-sp-3, 12px);
 }
 
 .highway-route-map-card-split {
     min-height: 34px;
-    padding: 0 14px;
+    padding: 0 var(--lds-sp-4, 16px);
     border: 1px solid rgba(110, 231, 183, 0.4);
     border-radius: var(--radius-full);
     background: rgba(34, 197, 94, 0.12);
     color: #86efac;
     font: inherit;
-    font-size: 12px;
-    font-weight: 750;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     cursor: pointer;
 }
 
@@ -5991,10 +6004,10 @@ body.map-moving *::after {
     z-index: 103;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 9px 12px;
+    gap: var(--lds-sp-3, 12px);
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.18);
-    border-radius: 16px;
+    border-radius: var(--lds-r-lg, 16px);
     background: rgba(7, 17, 31, 0.9);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
@@ -6004,14 +6017,14 @@ body.map-moving *::after {
 .highway-route-points-label {
     flex: 0 0 auto;
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     letter-spacing: 0.04em;
 }
 
 .highway-route-points-rail {
     display: flex;
-    gap: 7px;
+    gap: var(--lds-sp-2, 8px);
     overflow-x: auto;
     scrollbar-width: none;
     padding-bottom: 1px;
@@ -6021,14 +6034,14 @@ body.map-moving *::after {
 .highway-route-point-chip {
     flex: 0 0 auto;
     min-height: 30px;
-    padding: 0 11px;
+    padding: 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.22);
     border-radius: var(--radius-full);
     background: rgba(15, 23, 42, 0.7);
     color: var(--text-primary);
     font: inherit;
-    font-size: 12px;
-    font-weight: 650;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
 }
@@ -6041,14 +6054,14 @@ body.map-moving *::after {
         top: 12px;
         left: 10px;
         width: min(300px, calc(100vw - 74px));
-        padding: 13px 14px 12px;
+        padding: var(--lds-sp-3, 12px) var(--lds-sp-4, 16px) var(--lds-sp-3, 12px);
     }
-    .highway-route-map-card-head strong { font-size: 19px; }
+    .highway-route-map-card-head strong { font-size: var(--lds-fs-h3, 20px); }
     .highway-route-points {
         left: 8px;
         right: 8px;
-        padding: 8px 10px;
-        gap: 8px;
+        padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
+        gap: var(--lds-sp-2, 8px);
     }
     .highway-route-points-label { display: none; }
 }
@@ -6064,7 +6077,7 @@ body.map-moving *::after {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 20px;
+    padding: var(--lds-sp-5, 20px);
     opacity: 1;
     visibility: visible;
     transition: opacity 0.3s ease, visibility 0.3s ease;
@@ -6079,8 +6092,8 @@ body.map-moving *::after {
 .auth-card {
     background: var(--bg-secondary);
     border: 1px solid var(--border-color);
-    border-radius: 20px;
-    padding: 32px 26px;
+    border-radius: var(--lds-r-xl, 24px);
+    padding: var(--lds-sp-8, 32px) var(--lds-sp-6, 24px);
     width: 100%;
     max-width: 360px;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
@@ -6102,7 +6115,7 @@ body.map-moving *::after {
 .auth-icon-badge {
     width: 58px;
     height: 58px;
-    margin: 0 auto 16px;
+    margin: 0 auto var(--lds-sp-4, 16px);
     border-radius: 50%;
     background: rgba(34, 197, 94, 0.12);
     border: 1px solid rgba(34, 197, 94, 0.28);
@@ -6113,23 +6126,23 @@ body.map-moving *::after {
 }
 
 .auth-title {
-    font-size: 20px;
+    font-size: var(--lds-fs-h3, 20px);
     font-weight: 700;
     color: var(--text-primary);
-    margin-bottom: 8px;
+    margin-bottom: var(--lds-sp-2, 8px);
 }
 
 .auth-desc {
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     color: var(--text-secondary);
-    margin-bottom: 20px;
+    margin-bottom: var(--lds-sp-5, 20px);
     line-height: 1.5;
 }
 
 .auth-form {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--lds-sp-3, 12px);
 }
 
 .auth-input-wrapper {
@@ -6140,12 +6153,12 @@ body.map-moving *::after {
 .auth-input {
     width: 100%;
     height: 46px;
-    padding: 0 16px;
+    padding: 0 var(--lds-sp-4, 16px);
     background: var(--bg-primary);
     border: 1.5px solid var(--border-color);
     border-radius: var(--radius-md);
     color: var(--text-primary);
-    font-size: 15px;
+    font-size: var(--lds-fs-body, 15px);
     outline: none;
     transition: border-color var(--transition), box-shadow var(--transition);
     text-align: center;
@@ -6169,7 +6182,7 @@ body.map-moving *::after {
 }
 
 .auth-msg {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     min-height: 18px;
     line-height: 1.4;
     transition: opacity 0.2s;
@@ -6190,11 +6203,11 @@ body.map-moving *::after {
     color: #041d0f;
     border: none;
     border-radius: var(--radius-md);
-    font-size: 15px;
+    font-size: var(--lds-fs-body, 15px);
     font-weight: 700;
     cursor: pointer;
     transition: background 0.2s, transform 0.1s;
-    margin-top: 4px;
+    margin-top: var(--lds-sp-1, 4px);
 }
 
 .auth-submit-btn:hover {
@@ -6216,7 +6229,7 @@ body.map-moving *::after {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 20px;
+    padding: var(--lds-sp-5, 20px);
     opacity: 0;
     visibility: hidden;
     transition: opacity var(--transition), visibility var(--transition);
@@ -6230,8 +6243,8 @@ body.map-moving *::after {
 .pwd-change-card {
     background: var(--bg-secondary);
     border: 1px solid var(--border-color);
-    border-radius: 20px;
-    padding: 26px;
+    border-radius: var(--lds-r-xl, 24px);
+    padding: var(--lds-sp-6, 24px);
     width: 100%;
     max-width: 380px;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
@@ -6242,18 +6255,18 @@ body.map-moving *::after {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 20px;
-    padding-bottom: 12px;
+    margin-bottom: var(--lds-sp-5, 20px);
+    padding-bottom: var(--lds-sp-3, 12px);
     border-bottom: 1px solid var(--border-color);
 }
 
 .pwd-change-header h2 {
-    font-size: 17px;
+    font-size: var(--lds-fs-lg, 17px);
     font-weight: 700;
     color: var(--text-primary);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
 }
 
 .pwd-change-header h2 svg {
@@ -6267,7 +6280,7 @@ body.map-moving *::after {
     border-radius: 50%;
     background: var(--bg-tertiary);
     color: var(--text-secondary);
-    font-size: 20px;
+    font-size: var(--lds-fs-h3, 20px);
     line-height: 1;
     display: flex;
     align-items: center;
@@ -6284,13 +6297,13 @@ body.map-moving *::after {
 .pwd-field-group {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-bottom: 14px;
+    gap: var(--lds-sp-2, 8px);
+    margin-bottom: var(--lds-sp-4, 16px);
     text-align: left;
 }
 
 .pwd-field-group label {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 600;
     color: var(--text-secondary);
 }
@@ -6302,8 +6315,8 @@ body.map-moving *::after {
 
 .pwd-actions {
     display: flex;
-    gap: 10px;
-    margin-top: 18px;
+    gap: var(--lds-sp-3, 12px);
+    margin-top: var(--lds-sp-5, 20px);
 }
 
 .auth-lock-now-btn {
@@ -6313,7 +6326,7 @@ body.map-moving *::after {
     color: var(--text-secondary);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-md);
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 600;
     cursor: pointer;
     transition: all 0.2s;
@@ -6333,16 +6346,16 @@ body.map-moving *::after {
     transform: translateX(-50%) translateY(120px);
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--lds-sp-3, 12px);
     width: max-content;
     max-width: calc(100vw - 24px);
-    padding: 10px 16px;
-    border-radius: 999px;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-4, 16px);
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(15, 23, 42, 0.94);
     border: 1px solid rgba(248, 113, 113, 0.45);
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
     color: #f8fafc;
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     z-index: 2100;
     opacity: 0;
     pointer-events: none;
@@ -6361,8 +6374,8 @@ body.map-moving *::after {
     background: #ef4444;
     color: #fff;
     border: none;
-    padding: 5px 14px;
-    border-radius: 999px;
+    padding: var(--lds-sp-1, 4px) var(--lds-sp-4, 16px);
+    border-radius: var(--lds-r-full, 999px);
     font-weight: 700;
     cursor: pointer;
 }
@@ -6404,31 +6417,31 @@ body.map-moving *::after {
 }
 
 .page-head {
-    max-width: 1120px;
-    margin: 0 auto 16px;
+    max-width: var(--lds-page-max, 1320px);
+    margin: 0 auto var(--lds-sp-4, 16px);
 }
 
 .page-eyebrow {
     display: block;
     color: var(--accent);
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     letter-spacing: 0.16em;
     text-transform: uppercase;
 }
 
 .page-title {
-    margin-top: 8px;
-    font-size: clamp(26px, 3.4vw, 38px);
-    font-weight: 900;
+    margin-top: var(--lds-sp-2, 8px);
+    font-size: clamp(24px, 3.4vw, 32px);
+    font-weight: 800;
     letter-spacing: -0.05em;
     line-height: 1.04;
 }
 
 .page-meta {
-    margin-top: 8px;
+    margin-top: var(--lds-sp-2, 8px);
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 500;
     line-height: 1.5;
 }
@@ -6436,19 +6449,19 @@ body.map-moving *::after {
 .page-tools {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    max-width: 1120px;
-    margin: 0 auto 6px;
+    gap: var(--lds-sp-3, 12px);
+    max-width: var(--lds-page-max, 1320px);
+    margin: 0 auto var(--lds-sp-2, 8px);
 }
 
 .page-search {
     display: flex;
     align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 12px;
+    gap: var(--lds-sp-2, 8px);
+    min-height: var(--lds-hit, 44px);
+    padding: 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.22);
-    border-radius: 14px;
+    border-radius: var(--lds-r-lg, 16px);
     background: rgba(15, 23, 42, 0.55);
     color: var(--text-secondary);
 }
@@ -6462,7 +6475,7 @@ body.map-moving *::after {
     background: transparent;
     color: var(--text-primary);
     font: inherit;
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     outline: none;
 }
 
@@ -6477,10 +6490,10 @@ body.map-moving *::after {
     width: 26px;
     height: 26px;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(148, 163, 184, 0.16);
     color: var(--text-secondary);
-    font-size: 15px;
+    font-size: var(--lds-fs-body, 15px);
     line-height: 1;
     cursor: pointer;
 }
@@ -6490,26 +6503,26 @@ body.map-moving *::after {
 /* --- 고속도로 페이지 --------------------------------------------------- */
 #highway-view .highway-route-filter {
     display: flex;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     overflow-x: auto;
-    padding: 2px 0 4px;
+    padding: 2px 0 var(--lds-sp-1, 4px);
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
 }
 
-.highway-traffic-meta { font-size: 12px; color: var(--text-secondary); }
+.highway-traffic-meta { font-size: var(--lds-fs-caption, 12px); color: var(--text-secondary); }
 
 /* 도로공사 영상 토큰이 지연될 때만 뜨는 안내 — 소통 정보와 분리해 한 가지만 전한다. */
 .highway-token-notice {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 12px;
-    max-width: 1120px;
-    margin: 0 auto 14px;
-    padding: 12px 14px;
+    gap: var(--lds-sp-3, 12px);
+    max-width: var(--lds-page-max, 1320px);
+    margin: 0 auto var(--lds-sp-4, 16px);
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-4, 16px);
     border: 1px solid rgba(251, 191, 36, 0.34);
-    border-radius: 14px;
+    border-radius: var(--lds-r-lg, 16px);
     background: rgba(120, 83, 11, 0.18);
     color: #fde68a;
 }
@@ -6522,26 +6535,26 @@ body.map-moving *::after {
     justify-content: center;
     width: 32px;
     height: 32px;
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(251, 191, 36, 0.16);
     color: #fbbf24;
 }
 
 .htn-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.htn-title { color: #fef3c7; font-size: 13.5px; font-weight: 800; letter-spacing: -0.01em; }
-.htn-text { color: rgba(254, 243, 199, 0.86); font-size: 12.5px; font-weight: 600; line-height: 1.45; }
-.htn-meta { color: rgba(251, 191, 36, 0.92); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.htn-title { color: #fef3c7; font-size: var(--lds-fs-sm, 13px); font-weight: 800; letter-spacing: -0.01em; }
+.htn-text { color: rgba(254, 243, 199, 0.86); font-size: var(--lds-fs-caption, 12px); font-weight: 600; line-height: 1.45; }
+.htn-meta { color: rgba(251, 191, 36, 0.92); font-size: var(--lds-fs-caption, 12px); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .htn-retry {
     flex: 0 0 auto;
     min-height: 34px;
-    padding: 0 14px;
+    padding: 0 var(--lds-sp-4, 16px);
     border: 1px solid rgba(251, 191, 36, 0.5);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: transparent;
     color: #fde68a;
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     white-space: nowrap;
     cursor: pointer;
@@ -6554,13 +6567,13 @@ body.map-moving *::after {
 @media (max-width: 560px) {
     .highway-token-notice {
         grid-template-columns: auto minmax(0, 1fr);
-        gap: 10px;
-        padding: 11px 12px;
+        gap: var(--lds-sp-3, 12px);
+        padding: var(--lds-sp-3, 12px) var(--lds-sp-3, 12px);
     }
     .htn-retry { grid-column: 1 / -1; justify-self: start; margin-left: 42px; }
 }
 
-.highway-route-list { max-width: 1120px; margin: 0 auto; }
+.highway-route-list { max-width: var(--lds-page-max, 1320px); margin: 0 auto; }
 .highway-route-list[hidden] { display: none; }
 
 /* 고속도로 목록 마지막 행(영상/노선 버튼)이 하단 탭에 반쯤 가려지던 문제.
@@ -6576,7 +6589,7 @@ body.map-moving *::after {
 .highway-route-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(258px, 1fr));
-    column-gap: 30px;
+    column-gap: var(--lds-sp-8, 32px);
     border-top: 1px solid var(--border-color);
 }
 
@@ -6584,8 +6597,8 @@ body.map-moving *::after {
     display: flex;
     flex-direction: row;
     align-items: flex-start;
-    gap: 13px;
-    padding: 15px 4px 14px;
+    gap: var(--lds-sp-3, 12px);
+    padding: var(--lds-sp-4, 16px) var(--lds-sp-1, 4px) var(--lds-sp-4, 16px);
     border: 0;
     border-bottom: 1px solid var(--border-color);
     background: transparent;
@@ -6600,7 +6613,7 @@ body.map-moving *::after {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     min-width: 0;
 }
 
@@ -6611,7 +6624,7 @@ body.map-moving *::after {
     width: 56px;
     height: 59px;
     margin-top: 1px;
-    border-radius: 10px;
+    border-radius: var(--lds-r-md, 10px);
     background: rgba(148, 163, 184, 0.07);
 }
 
@@ -6691,7 +6704,7 @@ body.map-moving *::after {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: var(--lds-sp-3, 12px);
     min-width: 0;
 }
 
@@ -6700,16 +6713,16 @@ body.map-moving *::after {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 18px;
-    font-weight: 850;
+    font-size: var(--lds-fs-lg, 17px);
+    font-weight: 800;
     letter-spacing: -0.03em;
 }
 
 .highway-route-card-meta {
     display: flex;
     align-items: center;
-    gap: 6px;
-    font-size: 12.5px;
+    gap: var(--lds-sp-2, 8px);
+    font-size: var(--lds-fs-caption, 12px);
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
 }
@@ -6719,7 +6732,7 @@ body.map-moving *::after {
 
 .highway-route-card-sections {
     min-height: 17px;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     color: rgba(148, 163, 184, 0.92);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -6728,17 +6741,17 @@ body.map-moving *::after {
 
 .highway-route-card-actions {
     display: flex;
-    gap: 8px;
-    margin-top: 4px;
+    gap: var(--lds-sp-2, 8px);
+    margin-top: var(--lds-sp-1, 4px);
 }
 .highway-route-card-action {
-    padding: 6px 14px;
+    padding: var(--lds-sp-2, 8px) var(--lds-sp-4, 16px);
     border: 1px solid rgba(134, 239, 172, 0.45);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(74, 222, 128, 0.12);
     color: #86efac;
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     cursor: pointer;
 }
@@ -6752,30 +6765,30 @@ body.map-moving *::after {
 
 @media (max-width: 560px) {
     .highway-route-grid { grid-template-columns: 1fr; column-gap: 0; }
-    .highway-route-card { padding: 13px 2px 12px; gap: 12px; }
+    .highway-route-card { padding: var(--lds-sp-3, 12px) 2px var(--lds-sp-3, 12px); gap: var(--lds-sp-3, 12px); }
     .highway-route-thumb { width: 52px; height: 55px; }
-    .highway-route-card-name { font-size: 16.5px; }
+    .highway-route-card-name { font-size: var(--lds-fs-lg, 17px); }
 }
 
-.highway-route-detail { max-width: 1120px; margin: 0 auto; }
+.highway-route-detail { max-width: var(--lds-page-max, 1320px); margin: 0 auto; }
 .highway-route-detail[hidden] { display: none; }
 
-.highway-detail-head { padding-top: 4px; }
+.highway-detail-head { padding-top: var(--lds-sp-1, 4px); }
 
 .highway-detail-back {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     min-height: 34px;
-    margin-bottom: 14px;
-    padding: 0 12px 0 10px;
+    margin-bottom: var(--lds-sp-4, 16px);
+    padding: 0 var(--lds-sp-3, 12px) 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.22);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
-    font-size: 12.5px;
-    font-weight: 750;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     cursor: pointer;
 }
 
@@ -6784,8 +6797,8 @@ body.map-moving *::after {
 .highway-detail-kicker {
     display: block;
     color: var(--accent);
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     letter-spacing: 0.16em;
     text-transform: uppercase;
 }
@@ -6793,44 +6806,44 @@ body.map-moving *::after {
 .highway-detail-title-row {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--lds-sp-3, 12px);
     flex-wrap: wrap;
-    margin-top: 8px;
+    margin-top: var(--lds-sp-2, 8px);
 }
 
 .highway-detail-title {
-    font-size: clamp(28px, 4vw, 44px);
-    font-weight: 900;
+    font-size: var(--lds-fs-display, clamp(32px, 5vw, 48px));
+    font-weight: 800;
     letter-spacing: -0.055em;
     line-height: 1;
 }
 
 .highway-detail-meta {
-    margin-top: 10px;
+    margin-top: var(--lds-sp-3, 12px);
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 500;
 }
 
 .highway-detail-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 18px;
+    gap: var(--lds-sp-2, 8px);
+    margin-top: var(--lds-sp-5, 20px);
 }
 
 .highway-detail-action {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 44px;
-    padding: 0 20px;
+    min-height: var(--lds-hit, 44px);
+    padding: 0 var(--lds-sp-5, 20px);
     border: 1px solid rgba(148, 163, 184, 0.24);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: transparent;
     color: var(--text-primary);
     font: inherit;
-    font-size: 13.5px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 800;
     line-height: 1;
     cursor: pointer;
@@ -6845,36 +6858,36 @@ body.map-moving *::after {
 }
 
 .highway-detail-section {
-    margin-top: 30px;
-    padding-top: 18px;
+    margin-top: var(--lds-sp-8, 32px);
+    padding-top: var(--lds-sp-5, 20px);
     border-top: 1px solid var(--border-color);
 }
 
 .highway-detail-section h3 {
     display: flex;
     align-items: baseline;
-    gap: 8px;
-    font-size: 15px;
-    font-weight: 900;
+    gap: var(--lds-sp-2, 8px);
+    font-size: var(--lds-fs-body, 15px);
+    font-weight: 800;
     letter-spacing: -0.02em;
 }
 
 .highway-detail-section h3 span {
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 600;
 }
 
-.highway-detail-rows { list-style: none; margin-top: 6px; }
+.highway-detail-rows { list-style: none; margin-top: var(--lds-sp-2, 8px); }
 
 .highway-detail-rows li {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 11px 0;
+    gap: var(--lds-sp-3, 12px);
+    padding: var(--lds-sp-3, 12px) 0;
     border-bottom: 1px solid rgba(148, 163, 184, 0.1);
-    font-size: 13.5px;
+    font-size: var(--lds-fs-sm, 13px);
 }
 
 .highway-detail-rows li:last-child { border-bottom: 0; }
@@ -6884,21 +6897,21 @@ body.map-moving *::after {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 650;
+    font-weight: 600;
 }
 
 .highway-detail-empty {
-    margin-top: 10px;
+    margin-top: var(--lds-sp-3, 12px);
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     line-height: 1.6;
 }
 
 .highway-detail-points {
     display: flex;
     flex-wrap: wrap;
-    gap: 7px;
-    margin-top: 12px;
+    gap: var(--lds-sp-2, 8px);
+    margin-top: var(--lds-sp-3, 12px);
 }
 
 .highway-point-chip {
@@ -6906,13 +6919,13 @@ body.map-moving *::after {
     align-items: center;
     justify-content: center;
     min-height: 34px;
-    padding: 0 13px;
+    padding: 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(148, 163, 184, 0.22);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: transparent;
     color: var(--text-primary);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
     line-height: 1;
     cursor: pointer;
@@ -6924,13 +6937,13 @@ body.map-moving *::after {
 /* 노선 상세를 열면 초성 칩은 잠시 숨긴다(검색은 그대로 두어 바로 다른 노선으로 이동). */
 #highway-view:has(#highway-route-detail:not([hidden])) .highway-route-filter { display: none; }
 
-#world-view .page { padding-left: 16px; padding-right: 16px; }
+#world-view .page { padding-left: var(--lds-sp-4, 16px); padding-right: var(--lds-sp-4, 16px); }
 
 .wp-loading,
 .wp-empty {
-    padding: 44px 8px;
+    padding: var(--lds-sp-12, 48px) var(--lds-sp-2, 8px);
     color: var(--text-secondary);
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     font-weight: 600;
     text-align: center;
 }
@@ -6938,7 +6951,7 @@ body.map-moving *::after {
 .wp-shell {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: var(--lds-sp-5, 20px);
     max-width: 1240px;
     margin: 0 auto;
 }
@@ -6946,16 +6959,16 @@ body.map-moving *::after {
 .wp-toolbar {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding-bottom: 12px;
+    gap: var(--lds-sp-3, 12px);
+    padding-bottom: var(--lds-sp-3, 12px);
     border-bottom: 1px solid var(--border-color);
 }
 
 .wp-chips {
     display: flex;
-    gap: 7px;
+    gap: var(--lds-sp-2, 8px);
     overflow-x: auto;
-    padding: 2px 0 4px;
+    padding: 2px 0 var(--lds-sp-1, 4px);
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
 }
@@ -6967,16 +6980,16 @@ body.map-moving *::after {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     min-height: 38px;
-    padding: 0 14px;
+    padding: 0 var(--lds-sp-4, 16px);
     border: 1px solid rgba(148, 163, 184, 0.22);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
-    font-size: 13px;
-    font-weight: 750;
+    font-size: var(--lds-fs-sm, 13px);
+    font-weight: 800;
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
@@ -6992,7 +7005,7 @@ body.map-moving *::after {
 }
 
 .wp-chip-count {
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     opacity: 0.6;
     font-variant-numeric: tabular-nums;
@@ -7016,7 +7029,7 @@ body.map-moving *::after {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--lds-sp-2, 8px);
     /* '모든 국가'와 '목록·지도·영상'은 어떤 폭에서도 한 줄 — 줄바꿈하면
        목록이 그만큼 내려가므로 여기서는 접지 않고 국가 쪽을 줄인다. */
     flex-wrap: nowrap;
@@ -7028,16 +7041,16 @@ body.map-moving *::after {
     min-width: 0;
     max-width: 100%;
     min-height: 38px;
-    padding: 0 34px 0 14px;
+    padding: 0 var(--lds-sp-8, 32px) 0 var(--lds-sp-4, 16px);
     border: 1px solid rgba(148, 163, 184, 0.22);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background-color: rgba(15, 23, 42, 0.6);
     background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 13px center;
     color: var(--text-primary);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
     line-height: 1;
     appearance: none;
@@ -7054,7 +7067,7 @@ body.map-moving *::after {
     border-color: rgba(148, 163, 184, 0.22);
     background: rgba(15, 23, 42, 0.6);
     color: var(--text-primary);
-    font-size: 12.5px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
 }
 
@@ -7071,7 +7084,7 @@ body.map-moving *::after {
     gap: 2px;
     padding: 3px;
     border: 1px solid rgba(148, 163, 184, 0.22);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(15, 23, 42, 0.5);
 }
 
@@ -7080,13 +7093,13 @@ body.map-moving *::after {
     align-items: center;
     justify-content: center;
     min-height: 30px;
-    padding: 0 14px;
+    padding: 0 var(--lds-sp-4, 16px);
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     line-height: 1;
     cursor: pointer;
@@ -7096,20 +7109,20 @@ body.map-moving *::after {
 .wp-mode.is-on { background: var(--accent); color: #04240f; }
 
 .wp-count-line {
-    margin: 2px 0 12px;
+    margin: 2px 0 var(--lds-sp-3, 12px);
     color: var(--text-secondary);
-    font-size: 12.5px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 600;
 }
 
 .wp-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
-    gap: 14px;
+    gap: var(--lds-sp-4, 16px);
 }
 
 @media (max-width: 560px) {
-    .wp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .wp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lds-sp-3, 12px); }
 }
 
 .wp-card {
@@ -7117,7 +7130,7 @@ body.map-moving *::after {
     flex-direction: column;
     overflow: hidden;
     border: 1px solid rgba(148, 163, 184, 0.14);
-    border-radius: 16px;
+    border-radius: var(--lds-r-lg, 16px);
     background: rgba(15, 23, 42, 0.55);
     color: inherit;
     font: inherit;
@@ -7159,8 +7172,8 @@ body.map-moving *::after {
         radial-gradient(circle at 30% 20%, rgba(34, 197, 94, 0.28), transparent 60%),
         linear-gradient(135deg, #0b2b2e, #0b1b39);
     color: #bbf7d0;
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     line-height: 1;
@@ -7174,12 +7187,12 @@ body.map-moving *::after {
     align-items: center;
     justify-content: center;
     height: 20px;
-    padding: 0 7px;
-    border-radius: 6px;
+    padding: 0 var(--lds-sp-2, 8px);
+    border-radius: var(--lds-r-sm, 6px);
     background: rgba(2, 6, 23, 0.8);
     color: #86efac;
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     letter-spacing: 0.1em;
     line-height: 1;
 }
@@ -7188,8 +7201,8 @@ body.map-moving *::after {
     content: "";
     width: 5px;
     height: 5px;
-    margin-right: 4px;
-    border-radius: 999px;
+    margin-right: var(--lds-sp-1, 4px);
+    border-radius: var(--lds-r-full, 999px);
     background: #22c55e;
     animation: wp-pulse 1.8s ease-in-out infinite;
 }
@@ -7213,7 +7226,7 @@ body.map-moving *::after {
     height: 30px;
     padding: 0;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: rgba(2, 6, 23, 0.62);
     color: #cbd5e1;
     line-height: 1;
@@ -7227,9 +7240,9 @@ body.map-moving *::after {
 .wp-card-body {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--lds-sp-1, 4px);
     min-width: 0;
-    padding: 11px 12px 12px;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-3, 12px) var(--lds-sp-3, 12px);
 }
 
 .wp-card-title {
@@ -7237,7 +7250,7 @@ body.map-moving *::after {
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     font-weight: 800;
     letter-spacing: -0.02em;
     line-height: 1.3;
@@ -7246,19 +7259,19 @@ body.map-moving *::after {
 .wp-card-loc {
     overflow: hidden;
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 500;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
 
-.wp-card-flag { margin-right: 4px; }
+.wp-card-flag { margin-right: var(--lds-sp-1, 4px); }
 
 .wp-card-foot {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: var(--lds-sp-2, 8px);
     margin-top: 3px;
 }
 
@@ -7267,11 +7280,11 @@ body.map-moving *::after {
     align-items: center;
     justify-content: center;
     height: 20px;
-    padding: 0 8px;
+    padding: 0 var(--lds-sp-2, 8px);
     border: 1px solid rgba(148, 163, 184, 0.22);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     color: #cbd5e1;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     line-height: 1;
     white-space: nowrap;
@@ -7279,8 +7292,8 @@ body.map-moving *::after {
 
 .wp-card-clock {
     color: #86efac;
-    font-size: 12px;
-    font-weight: 750;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
@@ -7291,13 +7304,13 @@ body.map-moving *::after {
     justify-content: center;
     width: 100%;
     min-height: 46px;
-    margin-top: 16px;
+    margin-top: var(--lds-sp-4, 16px);
     border: 1px solid rgba(148, 163, 184, 0.22);
-    border-radius: 14px;
+    border-radius: var(--lds-r-lg, 16px);
     background: transparent;
     color: var(--text-primary);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 800;
     cursor: pointer;
 }
@@ -7308,19 +7321,19 @@ body.map-moving *::after {
 .wp-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
-    gap: 20px;
+    gap: var(--lds-sp-5, 20px);
     align-items: start;
 }
 
 @media (max-width: 980px) {
-    .wp-body { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .wp-body { grid-template-columns: minmax(0, 1fr); gap: var(--lds-sp-4, 16px); }
 }
 
 .wp-stage {
     position: relative;
     overflow: hidden;
     border: 1px solid rgba(148, 163, 184, 0.14);
-    border-radius: 18px;
+    border-radius: var(--lds-r-lg, 16px);
     background: #020617;
 }
 
@@ -7352,24 +7365,24 @@ body.map-moving *::after {
 .wp-side {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--lds-sp-4, 16px);
     min-width: 0;
 }
 
 .wp-selected {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 16px 16px 15px;
+    gap: var(--lds-sp-2, 8px);
+    padding: var(--lds-sp-4, 16px) var(--lds-sp-4, 16px) var(--lds-sp-4, 16px);
     border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 16px;
+    border-radius: var(--lds-r-lg, 16px);
     background: rgba(15, 23, 42, 0.6);
 }
 
 .wp-selected-kicker {
     color: #86efac;
-    font-size: 12px;
-    font-weight: 900;
+    font-size: var(--lds-fs-caption, 12px);
+    font-weight: 800;
     letter-spacing: 0.1em;
     text-transform: uppercase;
 }
@@ -7378,13 +7391,13 @@ body.map-moving *::after {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 10px;
+    gap: var(--lds-sp-3, 12px);
 }
 
 .wp-selected-title {
     min-width: 0;
-    font-size: clamp(20px, 2.4vw, 26px);
-    font-weight: 900;
+    font-size: clamp(20px, 2.4vw, 24px);
+    font-weight: 800;
     letter-spacing: -0.04em;
     line-height: 1.15;
 }
@@ -7398,16 +7411,16 @@ body.map-moving *::after {
 
 .wp-selected-sub {
     color: var(--text-secondary);
-    font-size: 12.5px;
+    font-size: var(--lds-fs-caption, 12px);
     line-height: 1.55;
 }
 
 .wp-selected-meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: var(--lds-sp-3, 12px);
     color: #cbd5e1;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 600;
 }
 
@@ -7421,8 +7434,8 @@ body.map-moving *::after {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    margin-top: 4px;
+    gap: var(--lds-sp-2, 8px);
+    margin-top: var(--lds-sp-1, 4px);
 }
 
 .wp-btn {
@@ -7430,13 +7443,13 @@ body.map-moving *::after {
     align-items: center;
     justify-content: center;
     min-height: 34px;
-    padding: 0 14px;
+    padding: 0 var(--lds-sp-4, 16px);
     border: 1px solid rgba(148, 163, 184, 0.24);
-    border-radius: 999px;
+    border-radius: var(--lds-r-full, 999px);
     background: transparent;
     color: var(--text-primary);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     line-height: 1;
     text-decoration: none;
@@ -7449,14 +7462,14 @@ body.map-moving *::after {
 .wp-selected-note {
     align-self: center;
     color: #fca5a5;
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-weight: 700;
 }
 
 .wp-side-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: var(--lds-sp-3, 12px);
 }
 
 @media (max-width: 560px) {
@@ -7480,7 +7493,7 @@ body[data-mode="saved"] { --bottom-bar-space: 96px; }
 .search-box input::-webkit-search-cancel-button,
 .search-box input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
 .search-clear { width: 34px; height: 34px; right: 6px; }
-.search-location { width: 36px; height: 36px; right: 44px; font-size: 20px; }
+.search-location { width: 36px; height: 36px; right: 44px; font-size: var(--lds-fs-h3, 20px); }
 .search-clear::after,
 .search-location::after,
 .panel-pin-btn::after,
@@ -7498,22 +7511,22 @@ body[data-mode="saved"] { --bottom-bar-space: 96px; }
 .search-clear { position: absolute; }
 .panel-pin-btn::after { inset: -6px; }
 .btn-share-search, .btn-bookmark, .btn-delete { width: 34px; height: 34px; }
-.search-result-actions { gap: 10px; }
-.windy-panel-item { min-height: 44px; }
-.windy-panel-item:focus-visible { outline: 2px solid #86efac; outline-offset: 2px; border-radius: 22px; }
+.search-result-actions { gap: var(--lds-sp-3, 12px); }
+.windy-panel-item { min-height: var(--lds-hit, 44px); }
+.windy-panel-item:focus-visible { outline: 2px solid #86efac; outline-offset: 2px; border-radius: var(--lds-r-xl, 24px); }
 .windy-icon-circle { width: 44px; height: 44px; }
 
 /* === 저장 탭 === */
 .page-saved .page-head,
 .saved-list { max-width: 720px; margin-left: auto; margin-right: auto; }
-.saved-list { display: flex; flex-direction: column; gap: 22px; }
+.saved-list { display: flex; flex-direction: column; gap: var(--lds-sp-6, 24px); }
 .saved-section-title {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 0 0 8px;
+    gap: var(--lds-sp-2, 8px);
+    margin: 0 0 var(--lds-sp-2, 8px);
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: var(--lds-fs-sm, 13px);
     font-weight: 800;
     letter-spacing: -0.01em;
 }
@@ -7523,16 +7536,16 @@ body[data-mode="saved"] { --bottom-bar-space: 96px; }
     justify-content: center;
     min-width: 22px;
     height: 20px;
-    padding: 0 6px;
-    border-radius: 10px;
+    padding: 0 var(--lds-sp-2, 8px);
+    border-radius: var(--lds-r-md, 10px);
     background: rgba(148, 163, 184, 0.16);
     color: var(--text-primary);
-    font-size: 12px;
+    font-size: var(--lds-fs-caption, 12px);
     font-variant-numeric: tabular-nums;
 }
 .saved-section-body {
     border: 1px solid var(--border-color);
-    border-radius: 16px;
+    border-radius: var(--lds-r-lg, 16px);
     overflow: hidden;
     background: rgba(15, 23, 42, 0.55);
 }
@@ -7540,31 +7553,31 @@ body[data-mode="saved"] { --bottom-bar-space: 96px; }
 .saved-section-body .search-result-item:focus-visible { outline: 2px solid #86efac; outline-offset: -2px; }
 .saved-section-body .search-section-empty { border-bottom: 0; }
 .saved-empty {
-    padding: 28px 20px;
+    padding: var(--lds-sp-6, 24px) var(--lds-sp-5, 20px);
     border: 1px dashed rgba(148, 163, 184, 0.3);
-    border-radius: 16px;
+    border-radius: var(--lds-r-lg, 16px);
     text-align: center;
     word-break: keep-all;
 }
-.saved-empty-title { color: var(--text-primary); font-size: 16px; font-weight: 800; }
-.saved-empty-text { margin-top: 6px; color: var(--text-secondary); font-size: 13px; line-height: 1.55; }
+.saved-empty-title { color: var(--text-primary); font-size: var(--lds-fs-lg, 17px); font-weight: 800; }
+.saved-empty-text { margin-top: var(--lds-sp-2, 8px); color: var(--text-secondary); font-size: var(--lds-fs-sm, 13px); line-height: 1.55; }
 .saved-empty-action {
-    margin-top: 16px;
-    min-height: 44px;
-    padding: 0 20px;
+    margin-top: var(--lds-sp-4, 16px);
+    min-height: var(--lds-hit, 44px);
+    padding: 0 var(--lds-sp-5, 20px);
     border: 0;
-    border-radius: 14px;
+    border-radius: var(--lds-r-lg, 16px);
     background: var(--accent);
     color: #04240f;
     font: inherit;
-    font-size: 14px;
+    font-size: var(--lds-fs-body, 15px);
     font-weight: 800;
     cursor: pointer;
 }
 .saved-empty-action:focus-visible { outline: 2px solid #86efac; outline-offset: 2px; }
 
 @media (max-width: 380px) {
-    .mode-tab { font-size: 12px; letter-spacing: -0.04em; }
+    .mode-tab { font-size: var(--lds-fs-caption, 12px); letter-spacing: -0.04em; }
 }
 /* 세계 탭 검색은 나라·도시 이름 검색이라 '현재 위치' 버튼이 필요 없다. */
 body[data-mode="world"] .search-location { display: none; }
@@ -7583,8 +7596,8 @@ body[data-mode="world"] .search-box input { padding-right: 52px; }
         flex-direction: row;
         align-items: center;
         justify-content: flex-start;
-        gap: 10px;
-        padding: 44px 10px 8px;
+        gap: var(--lds-sp-3, 12px);
+        padding: var(--lds-sp-12, 48px) var(--lds-sp-3, 12px) var(--lds-sp-2, 8px);
         text-align: left;
         overflow: hidden;
     }
@@ -7598,24 +7611,24 @@ body[data-mode="world"] .search-box input { padding-right: 52px; }
     }
     .video-placeholder.error .error-message-icon { display: none; }
     .video-placeholder.error .error-message-title {
-        font-size: 13px;
+        font-size: var(--lds-fs-sm, 13px);
         letter-spacing: -0.01em;
         text-transform: none;
         line-height: 1.3;
     }
-    .video-placeholder.error .error-message-body { font-size: 12px; line-height: 1.35; }
-    .video-placeholder.error .error-message-meta { font-size: 12px; line-height: 1.3; }
+    .video-placeholder.error .error-message-body { font-size: var(--lds-fs-caption, 12px); line-height: 1.35; }
+    .video-placeholder.error .error-message-meta { font-size: var(--lds-fs-caption, 12px); line-height: 1.3; }
     .video-placeholder.error .error-actions {
         flex: 0 0 auto;
         flex-direction: column;
         flex-wrap: nowrap;
-        gap: 6px;
+        gap: var(--lds-sp-2, 8px);
         max-width: 46%;
     }
     .video-placeholder.error .error-actions button {
         min-height: 34px;
-        padding: 6px 12px;
-        font-size: 12px;
+        padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
+        font-size: var(--lds-fs-caption, 12px);
         white-space: nowrap;
     }
 }
@@ -7636,29 +7649,29 @@ body[data-mode="world"] .search-box input { padding-right: 52px; }
     .search-row { flex-wrap: wrap; }
     .search-row .search-box { flex: 1 1 100%; order: -1; }
     .search-row .info-mark-wrap { margin-left: auto; }
-    .search-box input { font-size: 16px; } /* iOS 포커스 자동 줌 방지 */
+    .search-box input { font-size: var(--lds-fs-lg, 17px); } /* iOS 포커스 자동 줌 방지 */
     /* C-P1-2: 320px에서도 2x2 유지. 패널 약 154x180px (320x568 기준 계산). */
     .video-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         grid-template-rows: repeat(2, minmax(0, 1fr));
     }
     /* C-P1-4: 고속도로 노선 카드 버튼 29~31px -> 44px */
-    .highway-route-card-action { min-height: 44px; padding: 6px 16px; }
+    .highway-route-card-action { min-height: var(--lds-hit, 44px); padding: var(--lds-sp-2, 8px) var(--lds-sp-4, 16px); }
     /* P2 F11: 칩/지도 카드 버튼 29~34px -> 44px */
-    .highway-filter-chip { min-height: 44px; }
-    .highway-route-point-chip { min-height: 44px; }
-    .highway-route-map-card-split { min-height: 44px; }
-    .highway-point-chip { min-height: 44px; }
+    .highway-filter-chip { min-height: var(--lds-hit, 44px); }
+    .highway-route-point-chip { min-height: var(--lds-hit, 44px); }
+    .highway-route-map-card-split { min-height: var(--lds-hit, 44px); }
+    .highway-point-chip { min-height: var(--lds-hit, 44px); }
     /* P2 F18: 10~11px 메타 폰트 -> 12px */
-    .mode-tab { font-size: 12px; }
-    .live-badge { font-size: 12px; }
-    .video-sort-title { font-size: 12px; }
-    .video-loading-indicator span { font-size: 12px; }
+    .mode-tab { font-size: var(--lds-fs-caption, 12px); }
+    .live-badge { font-size: var(--lds-fs-caption, 12px); }
+    .video-sort-title { font-size: var(--lds-fs-caption, 12px); }
+    .video-loading-indicator span { font-size: var(--lds-fs-caption, 12px); }
     /* P2 F17: 복귀 배너 문구 1줄 줄임표 + 복귀 버튼 25px -> 44px */
     .precip-restore-banner .precip-banner-content span {
         min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
-    .precip-restore-btn { min-height: 44px; }
+    .precip-restore-btn { min-height: var(--lds-hit, 44px); }
 }
 /* C-P1-3 백스톱: 우회 연결 토스트 nowrap 해제 + 최대폭.
    JS 인라인 스타일보다 우선하도록 !important (JS 본문도 함께 수정됨). */
@@ -7673,7 +7686,7 @@ body[data-mode="world"] .search-box input { padding-right: 52px; }
 }
 /* P2 F6: 카메라 이름 트리거 — overflow:hidden이라 ::after 확장이 잘리므로
    패딩으로 44px까지 키운다 (보이는 높이가 커지는 점은 감수). */
-.cctv-select-trigger { min-height: 44px; padding: 12px; }
+.cctv-select-trigger { min-height: var(--lds-hit, 44px); padding: var(--lds-sp-3, 12px); }
 /* P2 F14: 단독 레이어 헤더 버튼 터치 확장 36px -> 44px (보이는 크기 유지). */
 .video-layer-header button { position: relative; }
 .video-layer-header button::after {
