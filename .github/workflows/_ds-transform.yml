@@ -1,0 +1,26 @@
+name: DS transform (one-off)
+on:
+  push:
+    branches: [fix/cctv-design-tokens]
+    paths:
+      - scripts/_ds_transform.py
+      - .github/workflows/_ds-transform.yml
+permissions:
+  contents: write
+jobs:
+  transform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Run design-system transform
+        run: python3 scripts/_ds_transform.py
+      - name: Commit transformed files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          git commit -m "style(cctv): 디자인시스템 토큰 이행 (변환 스크립트 실행)"
+          git push
