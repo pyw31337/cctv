@@ -1,0 +1,40 @@
+name: Design Guard
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - '**.html'
+      - '**.css'
+      - '**.js'
+      - '**.jsx'
+      - '**.ts'
+      - '**.tsx'
+      - '**.vue'
+      - '.github/workflows/design-guard.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-guard-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  design-guard:
+    name: Design guard (warning mode)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Download design checker from lets
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/check-design.mjs" "https://raw.githubusercontent.com/pyw31337/lets/main/sdk/check-design.mjs"
+          sha256sum "$RUNNER_TEMP/check-design.mjs"
+
+      - name: Run design checker (warning mode)
+        continue-on-error: true
+        run: node "$RUNNER_TEMP/check-design.mjs" .
