@@ -4,6 +4,21 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # 카탈로그 본체 수집 6개가 main에 커밋한 뒤 배포로 이어지게 연결한다.
+  # 수집 커밋만으로는 push 배포가 시작되지 않는 경우가 있어 완료 이벤트를 쓴다.
+  workflow_run:
+    workflows:
+      - 'Update CCTV Data'
+      - 'GITS Daily Ingest'
+      - 'Auto-Renew CCTV URLs'
+      - 'Daily UTIC Broken Audit'
+      - 'Daily UTIC Resurrect'
+      - 'World Tour CCTV Refresh'
+    types: [completed]
+    branches: [main]
+  # 위 연결이 놓친 변경도 최대 30분 안에 배포되는 백업이다.
+  schedule:
+    - cron: '*/30 * * * *'
 
 env:
   CCTV_COMMIT_PUSH_SOFT_FAIL: '1'
@@ -22,6 +37,8 @@ concurrency:
 
 jobs:
   build:
+    # 수집 워크플로가 실패·취소로 끝난 경우에는 배포하지 않는다.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -31,6 +48,13 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.11'
+
+      - name: Guard catalog drop vs live
+        run: |
+          python scripts/guard_catalog_drop.py \
+            --candidate data/world_tour_cams.json \
+            --live-url https://pyw31337.github.io/cctv/data/world_tour_cams.json \
+            --approval .github/catalog-drop-approval.json
 
       - name: Prepare deploy directory
         run: |
