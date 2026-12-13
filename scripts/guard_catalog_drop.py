@@ -40,17 +40,21 @@ def parse_time(value: object) -> datetime:
 def snapshot(payload: object, label: str) -> dict:
     if not isinstance(payload, dict):
         raise ValueError(f"{label} 카탈로그가 JSON 객체가 아닙니다")
-    cams = payload.get("cams")
-    if isinstance(cams, list):
-        total = len(cams)
+    meta = payload.get("collectionMeta")
+    meta = meta if isinstance(meta, dict) else {}
+    items = payload.get("items")
+    if not isinstance(items, list):
+        items = payload.get("cams")
+    if isinstance(items, list):
+        total = len(items)
         verified = sum(
             1
-            for cam in cams
+            for cam in items
             if isinstance(cam, dict) and cam.get("playbackStatus") == "verified"
         )
     else:
-        total = int(payload.get("itemCount") or 0)
-        counts = payload.get("playbackCounts")
+        total = int(meta.get("itemCount") or payload.get("itemCount") or 0)
+        counts = meta.get("playbackCounts") or payload.get("playbackCounts")
         verified = int(counts.get("verified") or 0) if isinstance(counts, dict) else 0
     generated_at = str(payload.get("generatedAt") or "").strip()
     if total <= 0 or not 0 <= verified <= total or not generated_at:
@@ -58,10 +62,10 @@ def snapshot(payload: object, label: str) -> dict:
             f"{label} 카탈로그 실측값이 비정상입니다: "
             f"total={total} verified={verified} generatedAt={generated_at!r}"
         )
-    item_count = payload.get("itemCount")
+    item_count = meta.get("itemCount", payload.get("itemCount"))
     if isinstance(item_count, int) and item_count != total:
         raise ValueError(f"{label} itemCount({item_count})와 실제 건수({total})가 다릅니다")
-    counts = payload.get("playbackCounts")
+    counts = meta.get("playbackCounts") or payload.get("playbackCounts")
     if isinstance(counts, dict) and isinstance(counts.get("verified"), int):
         if counts["verified"] != verified:
             raise ValueError(
