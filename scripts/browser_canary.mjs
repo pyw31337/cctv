@@ -111,7 +111,9 @@ async function main() {
             return (video && video.readyState >= 2 && video.videoWidth > 0)
               || (iframe && iframe.clientWidth > 100 && iframe.clientHeight > 100);
           });
-        }, { timeout: region.highwayRoute ? Math.max(TIMEOUT_MS, HIGHWAY_READY_TIMEOUT_MS) : TIMEOUT_MS });
+          // 주의: waitForFunction(pageFunction, arg, options) 위치 인자다. 두 번째
+          // 인자로 options를 넘기면 arg로 읽혀 타임아웃이 기본값(30초)으로 돌아간다.
+        }, null, { timeout: region.highwayRoute ? Math.max(TIMEOUT_MS, HIGHWAY_READY_TIMEOUT_MS) : TIMEOUT_MS });
         const metrics = await page.evaluate(async () => {
           const key = (url, depth = 0) => {
             try {
