@@ -41,6 +41,22 @@ class FrontendPlaybackResilienceTests(unittest.TestCase):
         self.assertIn("STICKY_KEYWORD_RADIUS_KM", body)
         self.assertIn("state.keyword", body)
 
+    def test_failover_backup_skips_camera_another_slot_already_shows(self):
+        body = function_body("handleStreamFailover")
+        # A static per-camera backup list made four failing Jeju slots land on
+        # the same two NOWJEJU feeds; the backup step must consult the grid
+        # reservations before it commits a camera.
+        self.assertIn("hasReservedCctvKey(activeCctv, getManualRetryReservedKeys(failoverPanel))", body)
+        self.assertIn("handleStreamFailover(wrapper, cctv, nextIndex + 1)", body)
+
+    def test_failover_backup_restores_panel_identity(self):
+        body = function_body("handleStreamFailover")
+        # cleanupVideo drops dataset.cctvId; a slot that is already playing a
+        # backup must publish that camera again or the canary/restore paths see
+        # a panel with no camera.
+        self.assertIn("panel.dataset.cctvId = activeCctv.id", body)
+        self.assertIn("claimPanelCctv(panel, activeCctv)", body)
+
 
 if __name__ == "__main__":
     unittest.main()

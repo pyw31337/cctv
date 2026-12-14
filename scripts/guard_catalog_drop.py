@@ -23,6 +23,9 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from normalize_world_tour_meta import normalize_file  # noqa: E402
+
 TOTAL_MAX_DROP = 0.10
 VERIFIED_MAX_DROP = 0.05
 APPROVAL_MAX_WINDOW = timedelta(hours=24)
@@ -137,6 +140,21 @@ def main() -> int:
     )
     parser.add_argument("--approval", default=".github/catalog-drop-approval.json")
     args = parser.parse_args()
+    # 수기 편집으로 남은 집계값(itemCount·playbackCounts 등)은 배포를 막을
+    # 이유가 아니라 고쳐서 내보낼 데이터다. 항목 목록에서 다시 계산하고
+    # 무엇이 어긋나 있었는지 로그에 남긴다. 이렇게 해야 카탈로그와 무관한
+    # 변경까지 같은 이유로 막히지 않는다(2026-12-14 #140 수기 편집 이후
+    # Deploy GitHub Pages 5회 연속 차단).
+    try:
+        repaired = normalize_file(Path(args.candidate))
+    except (OSError, ValueError) as error:
+        print(f"::error::후보 카탈로그를 읽지 못했습니다: {error}")
+        return 1
+    if repaired:
+        print(
+            "::warning::후보 카탈로그의 집계값이 항목 목록과 달라 다시 계산했습니다: "
+            + ", ".join(repaired)
+        )
     try:
         candidate = snapshot(
             json.loads(Path(args.candidate).read_text(encoding="utf-8")), "후보"

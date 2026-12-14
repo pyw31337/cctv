@@ -8492,6 +8492,19 @@ function handleStreamFailover(wrapper, cctv, nextIndex) {
             if (wrapper._failoverExpiredCctvId === cctv.id) return;
             const activeIndex = isRetryingPrimary ? 0 : nextIndex;
             const activeCctv = getActiveStreamCctv(cctv, activeIndex);
+            const failoverPanel = wrapper.closest ? wrapper.closest('.video-panel') : null;
+            // Fix 6: 백업 목록은 카메라마다 미리 만들어 두는 정적 목록이라,
+            // 같은 권역에서 여러 슬롯이 동시에 실패하면 서로 같은 백업 카메라에
+            // 도착했다(제주 서귀포 4분할 — NOWJEJU_4·NOWJEJU_5가 두 슬롯씩).
+            // 다른 슬롯이 이미 보여주거나 예약한 카메라면 이 백업을 건너뛰고
+            // 다음 백업으로 넘어간다. 백업을 모두 건너뛰면 아래 자동 전환
+            // 경로가 중복 없는 주변 카메라를 찾거나 정직한 실패를 보여준다.
+            if (!isRetryingPrimary && failoverPanel && activeCctv
+                && hasReservedCctvKey(activeCctv, getManualRetryReservedKeys(failoverPanel))) {
+                console.log(`[Failover] Skip duplicate backup ${activeCctv.name || activeCctv.id} (Index ${activeIndex})`);
+                handleStreamFailover(wrapper, cctv, nextIndex + 1);
+                return;
+            }
             const newVideo = createVideoElement(cctv, activeIndex);
             wrapper.appendChild(newVideo);
             if (newVideo.tagName === 'VIDEO' && activeCctv?.id) {
@@ -8509,8 +8522,20 @@ function handleStreamFailover(wrapper, cctv, nextIndex) {
             const loadingIndicator = showStreamLoadingIndicator(wrapper, loadingCopy.title, loadingCopy.detail);
             bindStreamLoadingIndicator(wrapper, newVideo, loadingIndicator);
 
-            const panel = wrapper.closest('.video-panel');
+            const panel = failoverPanel;
             if (panel && activeCctv) {
+                // Fix 6: 백업으로 붙은 카메라도 이 슬롯의 실제 신원이다.
+                // cleanupVideo가 지운 dataset.cctvId를 되돌려 두지 않으면
+                // 재생 중인 슬롯이 '카메라 없음'으로 남아 검증·복원이
+                // 이 슬롯을 읽지 못한다(제주 페일오버 후 4슬롯 모두 빈 id).
+                // 청구도 남겨야 다른 슬롯이 같은 카메라를 폴백으로 고르지 않는다.
+                if (!isRetryingPrimary) {
+                    panel.dataset.cctvId = activeCctv.id;
+                    if (panel.dataset.expectedCctvId !== activeCctv.id) {
+                        panel.dataset.expectedCctvId = activeCctv.id;
+                    }
+                    claimPanelCctv(panel, activeCctv);
+                }
                 renderSelectTrigger(panel, activeCctv, `CCTV ${nextIndex + 1}`);
                 renderPanelHealthBadge(panel, activeCctv);
             }

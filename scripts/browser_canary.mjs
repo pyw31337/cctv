@@ -125,6 +125,7 @@ async function main() {
             return {
               camera_id: panel.dataset.cctvId || '',
               active_camera_id: activeCameraId,
+              has_media: Boolean(video || iframe),
               catalog_stream_key: key(item?.directUrl || item?.url || ''),
               actual_stream_key: key(activeItem?.directUrl || activeItem?.url || actualUrl),
               actual_source_kind: video ? 'video' : (iframe ? 'iframe' : 'none'),
@@ -135,9 +136,15 @@ async function main() {
             values.filter(Boolean).forEach(value => counts.set(value, (counts.get(value) || 0) + 1));
             return [...counts.entries()].filter(([, count]) => count > 1).map(([value]) => value);
           };
-          const streamKeys = panelDetails.map(item => item.catalog_stream_key);
-          const actualStreamKeys = panelDetails.map(item => item.actual_stream_key);
-          const cameraIds = panelDetails.map(item => item.active_camera_id);
+          // A slot that shows a stream must know which camera it is; a slot that
+          // shows a failure placeholder (upstream outage, no nearby camera) has
+          // no identity to carry and is service impact, not an identity
+          // regression. Counting placeholders as mapping errors turned a Jeju
+          // upstream outage into "structural=1" and failed the canary.
+          const mediaDetails = panelDetails.filter(item => item.has_media);
+          const streamKeys = mediaDetails.map(item => item.catalog_stream_key);
+          const actualStreamKeys = mediaDetails.map(item => item.actual_stream_key);
+          const cameraIds = mediaDetails.map(item => item.active_camera_id);
           return {
             video_count: videos.length,
             playing_count: videos.filter(video => video.readyState >= 2 && video.videoWidth > 0).length,
@@ -149,7 +156,7 @@ async function main() {
             duplicate_actual_stream_keys: duplicates(actualStreamKeys),
             duplicate_camera_ids: duplicates(cameraIds),
             panel_details: panelDetails,
-            mapping_errors: panelDetails
+            mapping_errors: mediaDetails
               .map(item => item.camera_id && item.catalog_stream_key ? null : item.camera_id || '<missing>')
               .filter(Boolean),
           };
