@@ -625,6 +625,8 @@ const state = {
     // source site (no in-app playback). Affects the panel list, the
     // bottom card rail, and the map markers.
     worldTourListExcludeExternal: true,
+    // '' | 'ski' — 지역 칩과 별개로 켜는 테마 필터(스키·리조트 제휴 웹캠)
+    worldTourTheme: '',
     worldTourFavorites: new Set(),
     cctvFavorites: new Set(),
     geoIndex: new Map(),

@@ -1707,6 +1707,9 @@ def is_in_app_video_item(item):
 
 
 def is_snapshot_only_item(item):
+    # 제휴(partner) 스냅샷은 허락 확보 항목이므로 '정지 이미지 제외' 정책의 예외다.
+    if str((item or {}).get('sourceType') or '').lower() == 'partner':
+        return False
     return bool(item.get('snapshotUrl')) and not is_in_app_video_item(item)
 
 
@@ -2457,12 +2460,23 @@ def collect_skyline(limit=WORLD_TOUR_SKYLINE_LIMIT):
     return items
 
 
-def collect_windy(limit=WORLD_TOUR_WINDY_LIMIT):
+WORLD_TOUR_WINDY_KR_LIMIT = int(os.getenv('WORLD_TOUR_WINDY_KR_LIMIT', '0'))
+SKI_TITLE_PATTERN = re.compile(r'스키|슬로프|리조트|ski|slope|resort|snow', re.I)
+
+
+def collect_windy_korea(limit=WORLD_TOUR_WINDY_KR_LIMIT):
+    """Windy Webcams API 의 한국(KR) 웹캠. 스키·리조트 이름이면 'ski' 태그를 붙인다."""
+    return collect_windy(limit, countries='KR', extra_tags=('korea', 'leisure'), source_key='windy-kr')
+
+
+def collect_windy(limit=WORLD_TOUR_WINDY_LIMIT, countries=None, extra_tags=(), source_key='windy'):
     api_key = os.getenv('WINDY_WEBCAMS_API_KEY') or os.getenv('WINDY_API_KEY')
     if limit <= 0 or not api_key:
         return []
     headers = {**HEADERS, 'Accept': 'application/json', 'x-windy-api-key': api_key}
     url = 'https://api.windy.com/webcams/api/v3/webcams?limit=' + str(limit) + '&include=location,images,urls'
+    if countries:
+        url += '&countries=' + str(countries)
     try:
         payload = fetch_json_with_headers(url, timeout=18, headers=headers)
     except Exception:
@@ -2501,7 +2515,7 @@ def collect_windy(limit=WORLD_TOUR_WINDY_LIMIT):
         source_url = urls.get('detail') or urls.get('web') or urls.get('webcam') or raw.get('url') or raw.get('link')
         title = raw.get('title') or raw.get('name') or city
         item = make_source_item(
-            'windy',
+            source_key,
             raw.get('webcamId') or raw.get('id') or source_url or title,
             title,
             raw.get('description') or f'{city}, {country} Windy webcam',
@@ -2512,10 +2526,12 @@ def collect_windy(limit=WORLD_TOUR_WINDY_LIMIT):
             source_url or 'https://www.windy.com/webcams',
             priority=72,
             thumbnail_url=choose_image(raw.get('images')),
-            tags=['tourism', 'windy', 'source-site'],
+            tags=['tourism', 'windy', 'source-site', *extra_tags],
             channel='Windy Webcams',
         )
         if item:
+            if SKI_TITLE_PATTERN.search(str(title or '')) and 'ski' not in item['tags']:
+                item['tags'].append('ski')
             items.append(item)
         if len(items) >= limit:
             break
@@ -4679,6 +4695,16 @@ def collect_africam_seeds(limit=WORLD_TOUR_AFRICAM_LIMIT):
     return items
 
 
+def collect_partner_cams():
+    """data/partner_cams.json (스키장·리조트·민간 제휴 웹캠 매니페스트)."""
+    import sys
+    root = str(Path(__file__).resolve().parent.parent)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from collectors.partner import PartnerCollector
+    return PartnerCollector().collect(today=dt.date.today().isoformat())
+
+
 def collect_thematic_seeds():
     tag_by_type = {
         'spacecam': ['space', 'science', 'spacecam', 'source-site'],
@@ -5107,6 +5133,8 @@ def main():
         ('baltic', collect_baltic),
         ('skyline', collect_skyline),
         ('windy', collect_windy),
+        ('windy_kr', collect_windy_korea),
+        ('partner', collect_partner_cams),
         ('livebeaches', collect_livebeaches),
         ('camscape', collect_camscape),
         ('explore', collect_explore),
@@ -5260,6 +5288,12 @@ def main():
                     'limit': WORLD_TOUR_WINDY_LIMIT,
                     'requiresSecret': 'WINDY_WEBCAMS_API_KEY',
                     'playbackNote': 'Windy metadata and preview images are not direct-video proof; only independently verified embed/play URLs are ranked as in-app playable.',
+                },
+                'windyKorea': {
+                    'enabled': bool(os.getenv('WINDY_WEBCAMS_API_KEY') or os.getenv('WINDY_API_KEY')) and WORLD_TOUR_WINDY_KR_LIMIT > 0,
+                    'limit': WORLD_TOUR_WINDY_KR_LIMIT,
+                    'requiresSecret': 'WINDY_WEBCAMS_API_KEY',
+                    'playbackNote': 'Korean Windy webcams (countries=KR); preview images only, shown as link-out unless an embed is independently verified. Attribution to Windy required.',
                 },
                 'openwebcamdb': {
                     'enabled': bool(os.getenv('OPENWEBCAMDB_API_KEY')) and WORLD_TOUR_OPENWEBCAMDB_LIMIT > 0,

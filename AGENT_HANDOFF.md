@@ -114,6 +114,11 @@
 4. **[스트림] 구형 UTIC 플래시/ActiveX 잔재 제거 및 HLS 전환 완료**:
    - 구형 ActiveX/플래시 플러그인(`kind` K, 1, H, J, C)을 `isUnsupportedBrowserStream`에서 필터링하고 모던 HLS 우선 배정 체계 확립.
 
+### ✅ 스키장·민간 제휴 웹캠 (2026-12-14)
+- 매니페스트 `data/partner_cams.json` → `collectors/partner.py` → 세계 탭 `sourceType: "partner"`, '스키·레저' 칩(`state.worldTourTheme`). 도로 CCTV(`cctv_data.json`)와는 분리.
+- 권한 없는 직접 재생은 링크 아웃으로 강등, `permission.note` 필수, 비시즌은 배지만(강등 금지). 자세한 규칙은 [docs/partner-cams.md](docs/partner-cams.md), 제휴 문안은 [docs/partner-outreach.md](docs/partner-outreach.md).
+- Windy 한국 웹캠은 `WINDY_WEBCAMS_API_KEY` + `WORLD_TOUR_WINDY_KR_LIMIT` 로 켠다(기본 꺼짐).
+
 ### 🔮 향후 고려 가능한 확장 아이디어
 - 지자체 신규 CCTV 오픈 시 다이렉트 HLS 매핑 확대.
 - 야간 모드 및 다크 테마 사용자 정의 팔레트 확장.
