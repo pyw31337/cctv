@@ -98,6 +98,14 @@ function renderWorldTourFavoriteButton(cam, variant = 'card') {
     `;
 }
 
+// 스키·리조트 제휴 웹캠(sourceType 'partner' 등) 테마 필터. 대부분 원본 링크 아웃이라
+// '원본만 보기'(worldTourListExcludeExternal) 와 무관하게 보여 준다.
+const WORLD_TOUR_SKI_THEME = 'ski';
+
+function isWorldTourSkiCam(cam) {
+    return Array.isArray(cam?.tags) && cam.tags.includes(WORLD_TOUR_SKI_THEME);
+}
+
 function getWorldTourRegionCounts(cams) {
     // Honor the "원본만 보기" toggle — when active, region chip counts
     // (All / North America / Europe / ...) drop to the playable-only set
@@ -114,13 +122,20 @@ function getWorldTourRegionCounts(cams) {
         }
         counts[region] = (counts[region] || 0) + 1;
         return counts;
-    }, { All: 0, [WORLD_TOUR_FAVORITE_REGION]: 0 });
+    }, { All: 0, [WORLD_TOUR_FAVORITE_REGION]: 0, [WORLD_TOUR_SKI_THEME]: cams.filter(isWorldTourSkiCam).length });
 }
 
 function getWorldTourVisibleCams(cams) {
     // The video-off toggle in the list panel is treated as a global
     // filter — it should also hide external-only cams from the bottom
     // rail and from the world-tour map markers, not just the panel list.
+    if (state.worldTourTheme === WORLD_TOUR_SKI_THEME) {
+        let skiCams = cams.filter(isWorldTourSkiCam);
+        if (state.worldTourListCountry && state.worldTourListCountry !== 'All') {
+            skiCams = skiCams.filter(cam => cam.country === state.worldTourListCountry);
+        }
+        return skiCams;
+    }
     const base = state.worldTourListExcludeExternal
         ? cams.filter(canPlayWorldTourInApp)
         : cams;
@@ -1761,11 +1776,16 @@ function renderWorldPageChips(cams) {
     };
     return `
         <div class="wp-chips" role="tablist" aria-label="대륙·권역 필터">
-            <button type="button" class="wp-chip${state.worldTourRegion === 'All' ? ' is-on' : ''}"
-                data-world-region="All" aria-pressed="${state.worldTourRegion === 'All'}">
+            <button type="button" class="wp-chip${state.worldTourRegion === 'All' && state.worldTourTheme !== WORLD_TOUR_SKI_THEME ? ' is-on' : ''}"
+                data-world-region="All" aria-pressed="${state.worldTourRegion === 'All' && state.worldTourTheme !== WORLD_TOUR_SKI_THEME}">
                 <span class="wp-chip-label">전체</span><span class="wp-chip-count">${counts.All || 0}</span>
             </button>
             ${regions.map(chip).join('')}
+            ${counts[WORLD_TOUR_SKI_THEME] > 0 ? `
+            <button type="button" class="wp-chip${state.worldTourTheme === WORLD_TOUR_SKI_THEME ? ' is-on' : ''}"
+                data-world-theme="${WORLD_TOUR_SKI_THEME}" aria-pressed="${state.worldTourTheme === WORLD_TOUR_SKI_THEME}">
+                <span class="wp-chip-label">스키·레저</span><span class="wp-chip-count">${counts[WORLD_TOUR_SKI_THEME]}</span>
+            </button>` : ''}
         </div>`;
 }
 
@@ -1818,6 +1838,7 @@ function renderWorldPageCard(cam, selectedId) {
                     ? `<img class="wp-card-thumb" src="${escapeWorldTourHtml(thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
                     : `<span class="wp-card-fallback" aria-hidden="true">${escapeWorldTourHtml(regionLabel)}</span>`}
                 <span class="wp-card-live">${playable ? 'LIVE' : '원본'}</span>
+                ${cam.inSeason === false ? '<span class="wp-card-offseason">비시즌</span>' : ''}
                 <button type="button" class="wp-card-fav${favorite ? ' is-on' : ''}"
                     data-world-tour-favorite="${id}"
                     aria-pressed="${favorite}"
@@ -1828,7 +1849,7 @@ function renderWorldPageCard(cam, selectedId) {
                 <h3 class="wp-card-title">${escapeWorldTourHtml(cam.title)}</h3>
                 <p class="wp-card-loc"><span class="wp-card-flag" aria-hidden="true">${flag}</span>${escapeWorldTourHtml(cam.city || '')}${cam.city && cam.country ? ' · ' : ''}${escapeWorldTourHtml(getWorldTourCountryLabel(cam.country))}</p>
                 <div class="wp-card-foot">
-                    <span class="wp-card-region">${escapeWorldTourHtml(regionLabel)}</span>
+                    <span class="wp-card-region">${escapeWorldTourHtml(cam.attribution ? `제공: ${cam.attribution}` : (cam.partnerCategory ? `제공: ${cam.channel}` : regionLabel))}</span>
                     <span class="wp-card-clock" data-world-clock="${escapeWorldTourHtml(getWorldTourTimeZone(cam))}">현지 ${clock}</span>
                 </div>
             </div>
@@ -2019,8 +2040,21 @@ function bindWorldPage(host, cams, selected, visibleCams) {
 
     host.querySelectorAll('[data-world-region]').forEach(chip => {
         chip.addEventListener('click', () => {
+            state.worldTourTheme = '';
             state.worldTourRegion = chip.dataset.worldRegion || 'All';
             state.worldTourListRegion = state.worldTourRegion;
+            state.worldTourListCountry = 'All';
+            state.worldTourListSearch = '';
+            state.worldPageLimit = WORLD_PAGE_PAGE_SIZE;
+            rerender({ keepSelected: false });
+        });
+    });
+
+    host.querySelectorAll('[data-world-theme]').forEach(chip => {
+        chip.addEventListener('click', () => {
+            state.worldTourTheme = state.worldTourTheme === chip.dataset.worldTheme ? '' : chip.dataset.worldTheme;
+            state.worldTourRegion = 'All';
+            state.worldTourListRegion = 'All';
             state.worldTourListCountry = 'All';
             state.worldTourListSearch = '';
             state.worldPageLimit = WORLD_PAGE_PAGE_SIZE;
