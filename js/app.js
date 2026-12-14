@@ -8528,14 +8528,16 @@ function handleStreamFailover(wrapper, cctv, nextIndex) {
                 // cleanupVideo가 지운 dataset.cctvId를 되돌려 두지 않으면
                 // 재생 중인 슬롯이 '카메라 없음'으로 남아 검증·복원이
                 // 이 슬롯을 읽지 못한다(제주 페일오버 후 4슬롯 모두 빈 id).
+                // 1차 스트림을 다시 붙이는 경우도 마찬가지다 — 고속도로
+                // UTIC 슬롯은 토큰 도착 뒤 1차 재시도로 재생에 성공하는데,
+                // 그 경로에서 신원을 되돌리지 않아 4슬롯 중 3슬롯이 빈 id로
+                // 남았다(경부선 4분할, 브라우저 검증 mapping_errors).
                 // 청구도 남겨야 다른 슬롯이 같은 카메라를 폴백으로 고르지 않는다.
-                if (!isRetryingPrimary) {
-                    panel.dataset.cctvId = activeCctv.id;
-                    if (panel.dataset.expectedCctvId !== activeCctv.id) {
-                        panel.dataset.expectedCctvId = activeCctv.id;
-                    }
-                    claimPanelCctv(panel, activeCctv);
+                panel.dataset.cctvId = activeCctv.id;
+                if (panel.dataset.expectedCctvId !== activeCctv.id) {
+                    panel.dataset.expectedCctvId = activeCctv.id;
                 }
+                claimPanelCctv(panel, activeCctv);
                 renderSelectTrigger(panel, activeCctv, `CCTV ${nextIndex + 1}`);
                 renderPanelHealthBadge(panel, activeCctv);
             }

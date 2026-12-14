@@ -57,6 +57,15 @@ class FrontendPlaybackResilienceTests(unittest.TestCase):
         self.assertIn("panel.dataset.cctvId = activeCctv.id", body)
         self.assertIn("claimPanelCctv(panel, activeCctv)", body)
 
+    def test_primary_retry_restores_panel_identity(self):
+        body = function_body("handleStreamFailover")
+        # 고속도로 UTIC 슬롯은 도로공사 영상 토큰이 도착한 뒤 1차 재시도로
+        # 재생에 성공한다. 그 경로도 cleanupVideo 뒤에 신원을 되돌려야 한다.
+        # 예전에는 복구가 !isRetryingPrimary 안에만 있어, 경부선 4분할에서
+        # 영상은 붙었는데 4슬롯 중 3슬롯이 카메라 없는 슬롯으로 남았다.
+        self.assertNotRegex(body, r"if \(!isRetryingPrimary\) \{\s*panel\.dataset\.cctvId")
+        self.assertIn("panel.dataset.cctvId = activeCctv.id", body)
+
 
 if __name__ == "__main__":
     unittest.main()

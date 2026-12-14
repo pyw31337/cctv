@@ -11,6 +11,9 @@ import process from 'node:process';
 const APP_BASE = process.env.CCTV_APP_BASE || 'https://pyw31337.github.io/cctv/';
 const OUT = process.env.BROWSER_CANARY_OUT || 'data/browser_canary_report.json';
 const TIMEOUT_MS = Number(process.env.BROWSER_CANARY_TIMEOUT_MS || 30000);
+// 고속도로 노선은 도로공사(UTIC) 영상 토큰이 도착해야 재생된다. 토큰 없이
+// 들어오면 화면이 60초마다 토큰을 다시 확인하므로, 이 단계만 조금 더 기다린다.
+const HIGHWAY_READY_TIMEOUT_MS = Number(process.env.BROWSER_CANARY_HIGHWAY_TIMEOUT_MS || 90000);
 
 const REGIONS = [
   { key: 'jindo', name: '진도', lat: 34.456845, lng: 126.242558 },
@@ -72,10 +75,32 @@ async function main() {
         if (region.highwayRoute) {
           // Exercise the real route selector rather than treating the nearby
           // map result as proof that the highway product path is playable.
-          await page.locator('#highway-btn').click({ timeout: TIMEOUT_MS });
-          const route = page.locator(`.highway-route-item[data-route="${region.highwayRoute}"]`);
-          await route.waitFor({ state: 'visible', timeout: TIMEOUT_MS });
-          await route.click({ timeout: TIMEOUT_MS });
+          // 2026-12 UI 개편으로 고속도로 팝업이 사라지고 상단 메뉴 탭 안의
+          // 노선 카드(#mode-tabs [data-mode-tab="highway"] →
+          // .highway-route-card[data-hw-route] → [data-hw-card-action="video"])
+          // 가 노선 재생 경로가 됐다. 옛 팝업 셀렉터로는 30초 타임아웃만 났다.
+          const beforeIds = await page.evaluate(() => Array.from(
+            document.querySelectorAll('.video-panel')
+          ).map(panel => panel.dataset.cctvId || ''));
+          await page.locator('#mode-tabs [data-mode-tab="highway"]').click({ timeout: TIMEOUT_MS });
+          const routeCard = page.locator(`.highway-route-card[data-hw-route="${region.highwayRoute}"]`);
+          // 노선 목록은 z3 캐시를 읽은 뒤 그려지므로 카드 자체를 기다린다.
+          await routeCard.waitFor({ state: 'visible', timeout: TIMEOUT_MS });
+          await routeCard.locator('[data-hw-card-action="video"]').click({ timeout: TIMEOUT_MS });
+          // 노선 선택이 그리드에 실제로 반영됐는지 확인한다. 복귀 배너가
+          // 노선 이름을 달고 뜨고 패널이 노선 카메라로 바뀌기 전에는 아래
+          // 지표가 직전 '주변' 결과를 설명하게 되므로, 그때까지 기다린다.
+          await page.waitForFunction(({ before, route }) => {
+            const banner = document.getElementById('precip-restore-banner');
+            if (!banner || !banner.classList.contains('active')) return false;
+            if (!(banner.textContent || '').includes(route)) return false;
+            const panelIds = Array.from(document.querySelectorAll('.video-panel'))
+              .map(panel => panel.dataset.cctvId || '');
+            // 노선 상위 후보가 직전 '주변' 4대와 겹치는 드문 경우에는 바뀔
+            // id가 없으므로, 네 슬롯이 모두 자기 신원을 가진 것도 적용으로 본다.
+            return panelIds.some(id => id && !before.includes(id))
+              || (panelIds.length >= 4 && panelIds.every(Boolean));
+          }, { before: beforeIds, route: region.highwayRoute }, { timeout: TIMEOUT_MS });
           result.selection = `highway:${region.highwayRoute}`;
         }
         await page.waitForFunction(() => {
@@ -86,7 +111,7 @@ async function main() {
             return (video && video.readyState >= 2 && video.videoWidth > 0)
               || (iframe && iframe.clientWidth > 100 && iframe.clientHeight > 100);
           });
-        }, { timeout: TIMEOUT_MS });
+        }, { timeout: region.highwayRoute ? Math.max(TIMEOUT_MS, HIGHWAY_READY_TIMEOUT_MS) : TIMEOUT_MS });
         const metrics = await page.evaluate(async () => {
           const key = (url, depth = 0) => {
             try {
