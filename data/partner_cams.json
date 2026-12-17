@@ -5,7 +5,8 @@
     "public_link_only": "공식 공개 페이지로 링크 아웃만 한다. 앱 안 재생 금지.",
     "official_embed": "업체가 공식 임베드를 제공(YouTube 등 임베드 허용 영상). iframe/youtube 재생 가능.",
     "requested": "제휴 문의 발송됨. 답변 전까지 public_link_only 와 동일하게 취급.",
-    "granted": "서면(이메일 포함) 허락 확보. hls/snapshot/iframe 직접 재생 가능. granted_at·attribution 필수."
+    "granted": "서면(이메일 포함) 허락 확보. hls/snapshot/iframe 직접 재생 가능. granted_at·attribution 필수.",
+    "public_stream": "업체가 공식 사이트에서 로그인·토큰 없이 공개 제공하는 스트림. 제휴 없이 출처 표기 + 원본 링크와 함께 직접 재생(개인·비영리). 인증·Referer 우회 금지, 요청 시 즉시 내림."
   },
   "items": [
     {
@@ -17,15 +18,28 @@
       "country": "South Korea",
       "lat": 37.6446,
       "lng": 128.6806,
-      "embed_type": "link",
+      "embed_type": "hls",
       "source_url": "https://www.yongpyong.co.kr/kor/guide/realTimeNews/ypResortWebcam.do",
-      "seasonal": { "months": [12, 1, 2, 3] },
-      "permission": {
-        "status": "public_link_only",
-        "note": "공식 홈페이지 '실시간 웹캠' 공개 페이지로 링크 아웃. 페이지에 HLS 스트림이 노출되어 있으나 허락 전이므로 앱 안 재생에 사용하지 않는다.",
-        "verified_at": "2026-12-14"
+      "seasonal": {
+        "months": [
+          12,
+          1,
+          2,
+          3
+        ]
       },
-      "tags": ["ski", "snow", "korea"]
+      "permission": {
+        "status": "public_stream",
+        "note": "공식 홈페이지 '실시간 웹캠' 페이지가 로그인 없이 공개 제공하는 HLS(CORS 허용 확인). 개인·비영리 서비스에서 출처 표기와 원본 링크를 붙여 재생.",
+        "attribution": "용평리조트 공식 웹캠",
+        "verified_at": "2026-12-17"
+      },
+      "tags": [
+        "ski",
+        "snow",
+        "korea"
+      ],
+      "play_url": "https://live.yongpyong.co.kr/cam08/index.m3u8"
     },
     {
       "id": "jisan-forest-resort-webcam",
@@ -35,16 +49,27 @@
       "city": "이천",
       "country": "South Korea",
       "lat": 37.2122,
-      "lng": 127.3440,
+      "lng": 127.344,
       "embed_type": "link",
       "source_url": "https://www.jisanresort.co.kr/w/ski/slopes/webcam.asp",
-      "seasonal": { "months": [12, 1, 2, 3] },
+      "seasonal": {
+        "months": [
+          12,
+          1,
+          2,
+          3
+        ]
+      },
       "permission": {
         "status": "public_link_only",
         "note": "공식 홈페이지 슬로프 웹캠 공개 페이지로 링크 아웃. 외부 플레이어가 호스팅하므로 앱 안 재생은 제휴 승인 후 검토.",
         "verified_at": "2026-12-14"
       },
-      "tags": ["ski", "snow", "korea"]
+      "tags": [
+        "ski",
+        "snow",
+        "korea"
+      ]
     }
   ]
 }

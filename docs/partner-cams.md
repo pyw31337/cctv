@@ -14,6 +14,7 @@
 | --- | --- | --- |
 | `public_link_only` | 공식 공개 페이지만 확인 | 링크 아웃 |
 | `requested` | 제휴 문의 발송 | 링크 아웃 |
+| `public_stream` | 업체가 자기 공식 사이트에서 로그인·토큰 없이 **공개 제공**하는 스트림. 제휴 불필요(개인·비영리). `attribution`·`verified_at` 필수 | hls / snapshot / iframe / youtube |
 | `official_embed` | 업체가 임베드 허용(YouTube 등) | youtube / iframe |
 | `granted` | 서면(이메일) 허락 + `granted_at` + `attribution` | hls / snapshot / iframe |
 
@@ -26,7 +27,7 @@
 ## 항목 추가 방법
 
 1. 업체 공식 공개 페이지를 확인하고 `partner_cams.json` 에 `link` 로 추가(`public_link_only`).
-2. 제휴 문의(`docs/partner-outreach.md`) → 허락을 받으면 `permission` 을 `granted` 로 올리고 `embed_type`/`play_url` 지정.
+2. 공식 사이트가 스트림을 공개 제공하면 `public_stream` 으로 올려 직접 재생한다(제휴 불필요, 출처 표기·원본 링크 유지, 요청 시 즉시 내림). 서면 허락을 받을 수 있으면(`docs/partner-outreach.md`, 선택) `permission` 을 `granted` 로 올리고 `embed_type`/`play_url` 지정.
 3. `python -m unittest test_partner_cams` 통과 확인 후, `python scripts/build_world_tour_cams.py` 또는 해당 항목만 `world_tour_cams.json` 에 병합.
 
 ## Windy 한국 웹캠 (2단계)
@@ -38,3 +39,7 @@
 ## 스냅샷 재생
 
 `embed_type: "snapshot"`(+`refresh_ms`)은 기존 `initWorldTourSnapshotRefresh` 가 주기 갱신한다. 제휴(partner) 항목만 '정지 이미지 제외' 정책의 예외다.
+
+## 자동 갱신·감사와의 관계
+- 링크 아웃(`embedType: link`) 항목은 `refresh_source_video_id`·`enrich_source_only_embeds`·재생 감사가 건드리지 않는다(원본 페이지에서 스트림을 긁어 승격하지 않음). 빌드 끝에서 `enforce_policy` 가 섞여 든 재생 필드를 다시 제거한다.
+- partner 항목은 재생 실패가 반복돼도 감사가 퇴출(`retired`)하지 않는다. 실패하면 '원본' 카드로 남는다.
