@@ -7114,6 +7114,20 @@ function populateSelectOptions(panel, currentIndex) {
     });
 }
 
+function clampCctvSelectOptions(options) {
+    if (!options) return;
+    options.style.transform = '';
+    const r = options.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return;
+    const vw = window.innerWidth, vh = window.innerHeight, pad = 8;
+    let dx = 0, dy = 0;
+    if (r.left < pad) dx = pad - r.left;
+    else if (r.right > vw - pad) dx = (vw - pad) - r.right;
+    if (r.top < pad) dy = pad - r.top;
+    else if (r.bottom > vh - pad) dy = (vh - pad) - r.bottom;
+    if (dx || dy) options.style.transform = `translate(${Math.round(dx)}px, ${Math.round(dy)}px)`;
+}
+
 function initPanelControls() {
     // Event delegation for panel controls
     const grid = $('#video-grid');
@@ -7122,6 +7136,9 @@ function initPanelControls() {
     // Actually, we'll use a flag to prevent duplicate listeners
     if (grid.dataset.initialized === 'true') return;
     grid.dataset.initialized = 'true';
+    window.addEventListener('resize', () => {
+        document.querySelectorAll('.cctv-select-options.active').forEach(clampCctvSelectOptions);
+    });
 
     ['loadeddata', 'playing', 'canplay', 'error'].forEach(eventName => {
         grid.addEventListener(eventName, handlePanelVideoHealthEvent, true);
@@ -7139,6 +7156,7 @@ function initPanelControls() {
             document.querySelectorAll('.cctv-select-options.active').forEach(opt => {
                 if (opt !== options) {
                     opt.classList.remove('active');
+                    opt.style.transform = '';
                     // Remove z-active from parent panel
                     opt.closest('.video-panel').classList.remove('z-active');
                 }
@@ -7148,8 +7166,10 @@ function initPanelControls() {
             const panel = trigger.closest('.video-panel');
             if (isActive) {
                 panel.classList.add('z-active');
+                clampCctvSelectOptions(options);
             } else {
                 panel.classList.remove('z-active');
+                options.style.transform = '';
             }
             return;
         }
@@ -7177,6 +7197,7 @@ function initPanelControls() {
             // Close dropdown
             const opts = option.closest('.cctv-select-options');
             opts.classList.remove('active');
+            opts.style.transform = '';
             panel.classList.remove('z-active');
             return;
         }

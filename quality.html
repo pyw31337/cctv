@@ -791,6 +791,16 @@ document.addEventListener('click', event => {
     if (!wasOpen) {
         wrap.classList.add('open');
         toggle.setAttribute('aria-expanded', 'true');
+        const bubble = wrap.querySelector('.info-bubble');
+        if (bubble) {
+            bubble.style.transform = 'translateX(-50%)';
+            const r = bubble.getBoundingClientRect();
+            const pad = 8, vw = window.innerWidth;
+            let dx = 0;
+            if (r.left < pad) dx = pad - r.left;
+            else if (r.right > vw - pad) dx = (vw - pad) - r.right;
+            if (dx) bubble.style.transform = `translateX(calc(-50% + ${Math.round(dx)}px))`;
+        }
     }
 });
 $('refresh').addEventListener('click', loadSummary);
