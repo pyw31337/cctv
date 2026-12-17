@@ -134,7 +134,7 @@ class PublicStreamAndGuardTest(unittest.TestCase):
         self.assertIn('if is_locked_partner_item(item):', build)
         self.assertIn('enforce_partner_policy(items)', build)
         self.assertIn('world.is_locked_partner_item(item)', audit)
-        self.assertIn("!= 'partner' and should_prune", audit)
+        self.assertIn("str(item.get('sourceType') or '').lower() == 'partner'", audit)  # 감사 퇴출에서 제외
 
 
 class FrontendThemeTest(unittest.TestCase):

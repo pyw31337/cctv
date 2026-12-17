@@ -27,20 +27,44 @@ class WorldTourPlayabilityHistoryTests(unittest.TestCase):
         record_attempt(history, {"id": "recovered", "playbackStatus": "verified", "playUrl": "https://example.test/live.m3u8"}, now)
         self.assertFalse(should_prune(history, failed, now))
 
-    def test_run_removes_only_after_fifth_failed_audit(self):
-        item = {"id": "failed", "title": "Failed", "sourceType": "test", "playbackStatus": "source-only", "sourceOnly": True}
+    def _run_five_audits(self, item, evidence):
         with tempfile.TemporaryDirectory() as tmp:
             data_path = Path(tmp) / "world.json"
             history_path = Path(tmp) / "history.json"
             retired_path = Path(tmp) / "retired.json"
             data_path.write_text(json.dumps({"items": [item]}), encoding="utf-8")
-            with patch.object(audit, "audit_item", side_effect=lambda value: dict(value)):
+            with patch.object(audit, "audit_item", side_effect=lambda value: dict(value)), \
+                    patch.object(audit.fc, "collect_evidence", return_value=evidence):
                 for _ in range(4):
                     result = audit.run(data_path, history_path, retired_path, max_workers=1)
                     self.assertEqual(result["items"], 1)
-                result = audit.run(data_path, history_path, retired_path, max_workers=1)
-            self.assertEqual(result["items"], 0)
-            self.assertEqual(result["removedAfterFiveFailedChecks"], 1)
+                return audit.run(data_path, history_path, retired_path, max_workers=1)
+
+    def test_run_removes_permanent_failure_after_fifth_failed_audit(self):
+        item = {"id": "failed", "title": "Failed", "sourceType": "test", "playbackStatus": "source-only", "sourceOnly": True}
+        result = self._run_five_audits(item, {"youtube_oembed": 404})  # 영상 삭제 = 영구
+        self.assertEqual(result["items"], 0)
+        self.assertEqual(result["removedAfterFiveFailedChecks"], 1)
+
+    def test_run_keeps_temporary_and_unknown_failures_hidden_not_removed(self):
+        for evidence in ({"youtube_oembed": 200}, {}):  # 라이브 꺼짐(일시) / 원인 불명
+            item = {"id": "failed", "title": "Failed", "sourceType": "test", "playbackStatus": "source-only", "sourceOnly": True}
+            result = self._run_five_audits(item, evidence)
+            self.assertEqual(result["items"], 1)
+            self.assertEqual(result["removedAfterFiveFailedChecks"], 0)
+
+    def test_network_errors_do_not_count_toward_removal(self):
+        item = {"id": "failed", "title": "Failed", "sourceType": "test", "playbackStatus": "source-only", "sourceOnly": True}
+        result = self._run_five_audits(item, {"youtube_oembed": 429})
+        self.assertEqual(result["items"], 1)
+        self.assertEqual(result["removedAfterFiveFailedChecks"], 0)
+
+    def test_unknown_failure_is_removed_after_two_weeks_hidden(self):
+        old = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=20)).isoformat()
+        item = {"id": "failed", "title": "Failed", "sourceType": "test", "playbackStatus": "source-only",
+                "sourceOnly": True, "hiddenSince": old}
+        result = self._run_five_audits(item, {})
+        self.assertEqual(result["removedAfterFiveFailedChecks"], 1)
 
     def test_near_threshold_failure_is_rechecked_before_lower_attempt_failure(self):
         now = dt.datetime.now(dt.timezone.utc)
