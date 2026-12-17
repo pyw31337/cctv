@@ -119,6 +119,11 @@
 - 권한 없는 직접 재생은 링크 아웃으로 강등, `permission.note` 필수, 비시즌은 배지만(강등 금지). 자세한 규칙은 [docs/partner-cams.md](docs/partner-cams.md), 제휴 문안은 [docs/partner-outreach.md](docs/partner-outreach.md).
 - Windy 한국 웹캠은 `WINDY_WEBCAMS_API_KEY` + `WORLD_TOUR_WINDY_KR_LIMIT` 로 켠다(기본 꺼짐).
 
+### ✅ 세계 탭 재생 실패 판정: 일시적 vs 영구적 (2026-12-17)
+- [scripts/failure_classifier.py](scripts/failure_classifier.py)가 숨겨진(재생 불가) 항목마다 증거로 판정한다. YouTube oEmbed 200 = 라이브만 꺼짐(일시적, 매일 재확인) · 401/403 = 임베드 금지(영구) · 404 = 삭제(영구) · 원본 페이지 404 = 사라짐(영구) · 원본 페이지는 정상인데 스트림만 404 = 카메라 꺼짐(일시적). 네트워크 오류·429·5xx 는 증거가 아니라 실패 횟수에 넣지 않는다.
+- 썸네일은 '파일이 열린다'가 아니라 **해시가 바뀌는지**를 `data/world_tour_playability_history.json` 의 `thumb` 에 주기 수집해, 7일 이상 같으면 '멈춘 화면'으로 본다.
+- 일시적 실패는 목록에 숨긴 채(`failureKind`/`failureCause`/`hiddenSince`/`nextReviewAt`) 남겨 매 감사마다 재검사하고, 다시 재생되면 표시를 지워 **자동 복구**한다. 영구 판정은 5회 연속 실패 후, 원인 불명은 14일, 일시적은 60일 넘게 계속될 때만 `retired` 로 옮기며 `retired` 도 증거 기반으로 재검토·복구한다.
+
 ### 🔮 향후 고려 가능한 확장 아이디어
 - 지자체 신규 CCTV 오픈 시 다이렉트 HLS 매핑 확대.
 - 야간 모드 및 다크 테마 사용자 정의 팔레트 확장.

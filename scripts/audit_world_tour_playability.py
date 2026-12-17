@@ -24,10 +24,11 @@ DEFAULT_HISTORY_PATH = ROOT / 'data' / 'world_tour_playability_history.json'
 DEFAULT_RETIRED_PATH = ROOT / 'data' / 'world_tour_retired_streams.json'
 FAILURE_WINDOW_HOURS = 96
 FAILURE_THRESHOLD = 5
-PERMANENT_REVIEW_DAYS = 90
+PERMANENT_REVIEW_DAYS = 90  # 사유 문자열 기반 provider_policy(출처 정책) 재확인. 증거 기반 영구 판정은 failure_classifier 가 30일
 TRANSIENT_REVIEW_DAYS = 1
 sys.path.insert(0, str(ROOT / 'scripts'))
 import build_world_tour_cams as world  # noqa: E402
+import failure_classifier as fc  # noqa: E402
 
 
 def parse_date(value: object) -> dt.datetime:
@@ -99,13 +100,55 @@ def failure_policy(item: dict, history: dict, now: dt.datetime) -> dict:
     }
 
 
+def policy_from_verdict(verdict: dict, attempts: int) -> dict:
+    """증거 기반 판정 → 기존 retired 레지스트리 형식."""
+    kind = verdict['kind']
+    return {
+        'classification': fc.LEGACY_CLASSIFICATION[kind],
+        'root_cause': verdict['cause'],
+        'recommended_action': {fc.PERMANENT: 'recheck_provider_policy', fc.TEMPORARY: 'retry_until_live_again'}.get(kind, 'inspect_source_mapping'),
+        'review_interval_days': verdict['review_days'],
+        'next_review_at': verdict['next_review_at'],
+        'consecutive_failures': attempts,
+        'failure_kind': kind,
+    }
+
+
+def assess_failures(items: list[dict], history: dict, now: dt.datetime, max_workers: int,
+                    fetch=fc.default_fetch) -> dict[str, dict]:
+    """재생 안 되는 항목의 증거를 모아 일시/영구를 판정한다. 재생되는 항목은 실패 표시를 지운다(자동 복구).
+
+    반환: {id: verdict}. 항목에는 failureKind/failureCause/hiddenSince/nextReviewAt 가 붙는다.
+    썸네일 해시 이력은 history['cameras'][id]['thumb'] 에 쌓인다(주기 수집 = 멈춘 화면 감지).
+    """
+    failing = [item for item in items if not in_app_playable(item) and str(item.get('id') or '')]
+    for item in items:
+        if in_app_playable(item):
+            fc.clear_failure(item)
+    if not failing:
+        return {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+        evidences = list(executor.map(lambda it: fc.collect_evidence(it, fetch), failing))
+    verdicts: dict[str, dict] = {}
+    for item, evidence in zip(failing, evidences):
+        camera_id = str(item.get('id') or '')
+        entry = history.setdefault('cameras', {}).setdefault(camera_id, {'attempts': []})
+        entry['thumb'] = fc.update_thumb_state(entry.get('thumb'), evidence, now)
+        hidden_since = fc._parse(item.get('hiddenSince'))
+        verdict = fc.classify(item, evidence, entry['thumb'], now, hidden_since)
+        verdict['evidence'] = {k: v for k, v in evidence.items() if k != 'thumb_hash'}
+        fc.mark_failure(item, verdict, now)
+        verdicts[camera_id] = verdict
+    return verdicts
+
+
 def load_retired(path: Path) -> dict:
     payload = load_history(path)
     payload.setdefault('items', {})
     return payload
 
 
-def retire_item(retired: dict, item: dict, history: dict, now: dt.datetime) -> None:
+def retire_item(retired: dict, item: dict, history: dict, now: dt.datetime, verdict: dict | None = None) -> None:
     camera_id = str(item.get('id') or '')
     if not camera_id:
         return
@@ -115,7 +158,8 @@ def retire_item(retired: dict, item: dict, history: dict, now: dt.datetime) -> N
         'source_type': item.get('sourceType') or 'unknown',
         'removed_at': now.isoformat(),
         'item': item,
-        **failure_policy(item, history, now),
+        **(policy_from_verdict(verdict, len(recent_attempts(history, camera_id, now))) if verdict
+           else failure_policy(item, history, now)),
     }
 
 
@@ -165,7 +209,11 @@ def review_retired(retired: dict, history: dict, now: dt.datetime, max_workers: 
             records.pop(camera_id, None)
             counts['recovered'] += 1
             continue
-        policy = failure_policy(item, history, now)
+        evidence = fc.collect_evidence(item)
+        entry = history.setdefault('cameras', {}).setdefault(camera_id, {'attempts': []})
+        entry['thumb'] = fc.update_thumb_state(entry.get('thumb'), evidence, now)
+        verdict = fc.classify(item, evidence, entry['thumb'], now, fc._parse(record.get('removed_at')))
+        policy = policy_from_verdict(verdict, len(recent_attempts(history, camera_id, now)))
         # A repeatedly transient provider is not hammered forever; keep its
         # reason visible and back off to weekly review after the first retry.
         if policy['classification'] == 'transient_delivery' and record.get('transient_rechecks', 0) >= 1:
@@ -409,13 +457,26 @@ def run(path: Path, history_path: Path = DEFAULT_HISTORY_PATH, retired_path: Pat
     preserved_items = [item for item in items if str(item.get('id') or '') not in selected_ids]
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
         audited_selected = [item for item in executor.map(audit_item, selected_items) if item]
+    verdicts = assess_failures(audited_selected, history, now, max_workers)
     for item in audited_selected:
-        record_attempt(history, item, now)
-    prune_ids = {str(item.get('id') or '') for item in audited_selected
-                 if str(item.get('sourceType') or '').lower() != 'partner' and should_prune(history, item, now)}
+        verdict = verdicts.get(str(item.get('id') or ''))
+        # 네트워크 오류·429 처럼 증거가 못 되는 실패는 실패 횟수에 넣지 않는다.
+        if verdict is None or verdict.get('count_toward_prune', True):
+            record_attempt(history, item, now)
+    prune_ids = set()
     for item in audited_selected:
-        if str(item.get('id') or '') in prune_ids:
-            retire_item(retired, item, history, now)
+        camera_id = str(item.get('id') or '')
+        verdict = verdicts.get(camera_id)
+        if verdict is None or str(item.get('sourceType') or '').lower() == 'partner':
+            continue
+        attempts = recent_attempts(history, camera_id, now)
+        if any(a.get('in_app') for a in attempts):
+            continue
+        hidden_since = fc._parse(item.get('hiddenSince'))
+        hidden_days = (now - hidden_since).total_seconds() / 86400 if hidden_since else 0.0
+        if fc.should_retire(verdict, len(attempts), FAILURE_THRESHOLD, hidden_days):
+            prune_ids.add(camera_id)
+            retire_item(retired, item, history, now, verdict)
     audited = [item for item in audited_selected + preserved_items if not world.is_refused_original_only_item(item) and str(item.get('id') or '') not in prune_ids]
     audited.sort(
         key=lambda item: (
@@ -453,6 +514,13 @@ def run(path: Path, history_path: Path = DEFAULT_HISTORY_PATH, retired_path: Pat
     meta['sourceOnlyCount'] = sum(1 for item in audited if item.get('sourceOnly'))
     meta['fiveAttemptRemovalPolicy'] = f'Remove only after {FAILURE_THRESHOLD} in-app playback failures within {FAILURE_WINDOW_HOURS} hours; one success resets eligibility.'
     meta['removedAfterFiveFailedChecksThisRun'] = len(prune_ids)
+    meta['hiddenFailureKinds'] = dict(Counter(item.get('failureKind') for item in audited if item.get('failureKind')))
+    meta['hiddenFailureCauses'] = dict(Counter(item.get('failureCause') for item in audited if item.get('failureCause')))
+    meta['failureClassificationPolicy'] = (
+        'Hidden items are classified by evidence: YouTube oEmbed 200 = stream offline (temporary), 401/403 = embedding disabled (permanent), '
+        '404 = removed (permanent); source page 404/410 = gone (permanent); network errors/429/5xx are not counted as failures. '
+        'Every run re-audits hidden items and restores them automatically once playable.'
+    )
     retired_items = list((retired.get('items') or {}).values())
     meta['retiredStreamPolicy'] = f'provider_policy items recheck every {PERMANENT_REVIEW_DAYS} days; transient delivery failures retry quickly then back off to weekly review.'
     meta['retiredStreamCounts'] = dict(Counter(str(item.get('classification') or 'unknown') for item in retired_items))
