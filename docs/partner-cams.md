@@ -3,6 +3,8 @@
 세계 탭(`data/world_tour_cams.json`)에 `sourceType: "partner"` 로 들어가는 스키장·리조트·민간 웹캠 체계.
 도로 CCTV(`cctv_data.json`)와 섞지 않는다 — 골든 카메라·보존 가드와 무관하다.
 
+> **원칙: 우리 사이트에서 직접 재생되는 것만 목록에 둔다.** `link` 항목(공식 페이지 링크 아웃)은 매니페스트에 *후보*로만 남고 `world_tour_cams.json` 에 내보내지 않는다. 직접 재생 가능해지면 다음 빌드부터 나타난다. Windy 한국 수집은 미리보기 이미지뿐이라 꺼 둔다(`WORLD_TOUR_WINDY_KR_LIMIT=0`).
+
 ## 데이터 흐름
 
 `data/partner_cams.json` (사람이 관리) → `collectors/partner.py` (검증·변환) →

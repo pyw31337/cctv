@@ -99,7 +99,7 @@ function renderWorldTourFavoriteButton(cam, variant = 'card') {
 }
 
 // 스키·리조트 제휴 웹캠(sourceType 'partner' 등) 테마 필터. 대부분 원본 링크 아웃이라
-// '원본만 보기'(worldTourListExcludeExternal) 와 무관하게 보여 준다.
+// 직접 재생되는 것만 보이는 기본 설정(worldTourListExcludeExternal)을 그대로 따른다.
 const WORLD_TOUR_SKI_THEME = 'ski';
 
 function isWorldTourSkiCam(cam) {
@@ -122,7 +122,7 @@ function getWorldTourRegionCounts(cams) {
         }
         counts[region] = (counts[region] || 0) + 1;
         return counts;
-    }, { All: 0, [WORLD_TOUR_FAVORITE_REGION]: 0, [WORLD_TOUR_SKI_THEME]: cams.filter(isWorldTourSkiCam).length });
+    }, { All: 0, [WORLD_TOUR_FAVORITE_REGION]: 0, [WORLD_TOUR_SKI_THEME]: source.filter(isWorldTourSkiCam).length });
 }
 
 function getWorldTourVisibleCams(cams) {
@@ -130,7 +130,8 @@ function getWorldTourVisibleCams(cams) {
     // filter — it should also hide external-only cams from the bottom
     // rail and from the world-tour map markers, not just the panel list.
     if (state.worldTourTheme === WORLD_TOUR_SKI_THEME) {
-        let skiCams = cams.filter(isWorldTourSkiCam);
+        let skiCams = (state.worldTourListExcludeExternal ? cams.filter(canPlayWorldTourInApp) : cams)
+            .filter(isWorldTourSkiCam);
         if (state.worldTourListCountry && state.worldTourListCountry !== 'All') {
             skiCams = skiCams.filter(cam => cam.country === state.worldTourListCountry);
         }

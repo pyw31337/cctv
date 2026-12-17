@@ -8,7 +8,8 @@
 * ``public_stream``: 업체가 자기 공식 사이트에서 로그인·토큰 없이 누구에게나 공개 제공하는 스트림.
   제휴 없이 개인·비영리 서비스에서 출처 표기 + 원본 링크와 함께 재생하고, 요청 시 내린다.
 * 앱 안 직접 재생(youtube/iframe/hls/snapshot)은 권한이 충분할 때만 허용한다.
-  권한이 모자라면 조용히 링크 아웃(``link``)으로 강등한다 — 삭제하지 않는다.
+  권한이 모자라거나 ``link`` 인 항목은 **목록에 내보내지 않는다**(매니페스트에 후보로만 남는다).
+  직접 재생 가능해지면(play_url + 권한) 다음 빌드부터 자동으로 나타난다.
 * ``business`` 범주(상가·공장 등 일반 민간)는 ``granted`` 만 허용한다.
 """
 
@@ -202,7 +203,15 @@ class PartnerCollector:
             print('[Partner] 매니페스트 오류:', *errors, sep='\n  ')
         else:
             bad = set()
-        return [to_world_item(e, today, month) for e in manifest['items'] if e.get('id') not in bad]
+        out = []
+        for e in manifest['items']:
+            if e.get('id') in bad:
+                continue
+            if effective_embed_type(e) == 'link':
+                # 우리 사이트에서 직접 재생되지 않는 항목은 목록에 내보내지 않는다(후보로만 보관).
+                continue
+            out.append(to_world_item(e, today, month))
+        return out
 
 
 # 갱신·감사 단계가 파생하는 재생 필드. 링크 아웃 항목에서는 항상 비워야 한다.
