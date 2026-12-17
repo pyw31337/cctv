@@ -97,12 +97,12 @@ jobs:
         run: python scripts/validate_static_data.py cctv_data.json
 
       - name: Publish observability ledger
-        if: always() && steps.plan.outputs.due_full_refresh == 'true'
+        if: always()
         env:
           REFRESH_ACCEPTED: ${{ steps.full_refresh.outcome == 'success' && steps.validate.outputs.validation_passed == 'true' && steps.preservation.outputs.preservation_passed == 'true' && steps.hygiene.outcome == 'success' }}
         run: |
           result=rejected
-          if [[ "$REFRESH_ACCEPTED" == "true" ]]; then result=accepted; fi
+          if [[ "$REFRESH_ACCEPTED" == "true" || ( "${{ steps.plan.outcome }}" == "success" && "${{ steps.plan.outputs.due_full_refresh }}" != "true" ) ]]; then result=accepted; fi
           python scripts/record_observability.py --refresh-result "$result"
 
       - name: Record catalog playability change
@@ -143,7 +143,7 @@ jobs:
       # problems, failed refresh) so the failure is visible on the admin dashboard.
       # The rejected cctv_data.json is restored first and never committed.
       - name: Publish workflow status after rejected refresh
-        if: always() && steps.plan.outputs.due_full_refresh == 'true' && steps.check_changes.outputs.changes_detected != 'true'
+        if: always() && steps.check_changes.outputs.changes_detected != 'true'
         run: |
           git checkout -- cctv_data.json 2>/dev/null || true
           if git diff --quiet -- data/workflow_status.json data/observability/latest.json; then
