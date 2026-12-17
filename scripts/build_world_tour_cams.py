@@ -1445,6 +1445,8 @@ def refresh_source_video_id(item):
     source_url = item.get('sourceUrl') or ''
     if not source_url or is_youtube_url(source_url):
         return item
+    if is_locked_partner_item(item):
+        return item  # 허락 전 제휴 항목은 원본 페이지에서 스트림을 긁어 승격하지 않는다.
     item_id = str(item.get('id') or '')
     fallback_video_id = SOURCE_VIDEO_ID_FALLBACKS.get(item_id)
     try:
@@ -4695,6 +4697,15 @@ def collect_africam_seeds(limit=WORLD_TOUR_AFRICAM_LIMIT):
     return items
 
 
+def is_locked_partner_item(item):
+    import sys
+    root = str(Path(__file__).resolve().parent.parent)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from collectors.partner import is_locked_partner_item as _locked
+    return _locked(item)
+
+
 def collect_partner_cams():
     """data/partner_cams.json (스키장·리조트·민간 제휴 웹캠 매니페스트)."""
     import sys
@@ -4929,6 +4940,8 @@ def enrich_source_only_embeds(items, limit=WORLD_TOUR_SOURCE_ENRICH_LIMIT):
         if checked >= limit:
             break
         if item.get('videoId') or item.get('embedUrl') or not item.get('sourceUrl'):
+            continue
+        if is_locked_partner_item(item):
             continue
         checked += 1
         try:
@@ -5210,6 +5223,10 @@ def main():
     # 국내 재난 CCTV(옹진군청 재난 CCTV)는 '세계 관광 라이브'가 아니다.
     # 예전 데이터(base)에서 다시 섞여 들어오지 않도록 여기서 걸러 낸다.
     items = [item for item in items if not is_domestic_disaster_item(item)]
+    from collectors.partner import enforce_policy as enforce_partner_policy
+    fixed_partner = enforce_partner_policy(items)
+    if fixed_partner:
+        print(f'partner policy restored link-only items: {fixed_partner}', flush=True)
     items.sort(key=lambda item: (
         0 if has_world_tour_thumbnail(item) else 1,
         -(float(item.get('qualityScore') or item.get('stabilityScore') or item.get('priority') or 0)),

@@ -329,6 +329,8 @@ def probe_embed_url(url: str) -> tuple[bool, str]:
 
 
 def audit_item(item: dict) -> dict | None:
+    if world.is_locked_partner_item(item):
+        return item  # 링크 아웃 제휴 항목은 재생 감사·퇴출 대상이 아니다(항상 source-only 가 정상).
     item = normalize_world_tour_playback_item(item)
     if world.is_snapshot_only_item(item):
         return None
@@ -387,6 +389,10 @@ def run(path: Path, history_path: Path = DEFAULT_HISTORY_PATH, retired_path: Pat
     retired = load_retired(retired_path)
     now = dt.datetime.now(dt.timezone.utc)
     backfilled_retired = backfill_retired(retired, history, {str(item.get('id') or '') for item in items}, now)
+    # 링크 아웃 제휴 항목이 과거 감사로 잘못 퇴출됐다면 복원한다.
+    for item in items:
+        if world.is_locked_partner_item(item):
+            (retired.get('items') or {}).pop(str(item.get('id') or ''), None)
     retired_ids = set((retired.get('items') or {}).keys())
     for item in items:
         record = (retired.get('items') or {}).get(str(item.get('id') or ''))
@@ -405,7 +411,8 @@ def run(path: Path, history_path: Path = DEFAULT_HISTORY_PATH, retired_path: Pat
         audited_selected = [item for item in executor.map(audit_item, selected_items) if item]
     for item in audited_selected:
         record_attempt(history, item, now)
-    prune_ids = {str(item.get('id') or '') for item in audited_selected if should_prune(history, item, now)}
+    prune_ids = {str(item.get('id') or '') for item in audited_selected
+                 if str(item.get('sourceType') or '').lower() != 'partner' and should_prune(history, item, now)}
     for item in audited_selected:
         if str(item.get('id') or '') in prune_ids:
             retire_item(retired, item, history, now)

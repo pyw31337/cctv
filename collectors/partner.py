@@ -5,6 +5,8 @@
 
 안전 규칙 (docs/partner-cams.md 참고)
 * 모든 항목은 ``permission.note`` (허락/공개 근거)가 있어야 한다.
+* ``public_stream``: 업체가 자기 공식 사이트에서 로그인·토큰 없이 누구에게나 공개 제공하는 스트림.
+  제휴 없이 개인·비영리 서비스에서 출처 표기 + 원본 링크와 함께 재생하고, 요청 시 내린다.
 * 앱 안 직접 재생(youtube/iframe/hls/snapshot)은 권한이 충분할 때만 허용한다.
   권한이 모자라면 조용히 링크 아웃(``link``)으로 강등한다 — 삭제하지 않는다.
 * ``business`` 범주(상가·공장 등 일반 민간)는 ``granted`` 만 허용한다.
@@ -22,14 +24,14 @@ MANIFEST_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 
 EMBED_TYPES = {'link', 'youtube', 'iframe', 'hls', 'snapshot'}
 DIRECT_TYPES = EMBED_TYPES - {'link'}
-PERMISSION_STATUSES = {'public_link_only', 'official_embed', 'requested', 'granted'}
+PERMISSION_STATUSES = {'public_link_only', 'public_stream', 'official_embed', 'requested', 'granted'}
 CATEGORIES = {'ski', 'leisure', 'beach', 'business'}
 # 직접 재생 유형별로 필요한 최소 권한
 REQUIRED_PERMISSION = {
-    'youtube': {'official_embed', 'granted'},
-    'iframe': {'official_embed', 'granted'},
-    'hls': {'granted'},
-    'snapshot': {'granted'},
+    'youtube': {'official_embed', 'public_stream', 'granted'},
+    'iframe': {'official_embed', 'public_stream', 'granted'},
+    'hls': {'public_stream', 'granted'},
+    'snapshot': {'public_stream', 'granted'},
 }
 # 한반도·부속 도서 대략 범위
 LAT_RANGE = (32.5, 39.0)
@@ -85,6 +87,11 @@ def validate_entry(entry: dict[str, Any]) -> list[str]:
             err('granted 에는 permission.granted_at 필요')
         if not str(perm.get('attribution') or '').strip():
             err('granted 에는 permission.attribution(출처 표기) 필요')
+    if status == 'public_stream':
+        if not str(perm.get('attribution') or '').strip():
+            err('public_stream 에는 permission.attribution(출처 표기) 필요')
+        if not perm.get('verified_at'):
+            err('public_stream 에는 permission.verified_at(공개 확인일) 필요')
     if entry.get('category') == 'business' and status != 'granted':
         err('business 범주는 granted 만 허용(개인정보보호법상 영상정보 보호)')
     if embed_type in DIRECT_TYPES:
@@ -196,3 +203,32 @@ class PartnerCollector:
         else:
             bad = set()
         return [to_world_item(e, today, month) for e in manifest['items'] if e.get('id') not in bad]
+
+
+# 갱신·감사 단계가 파생하는 재생 필드. 링크 아웃 항목에서는 항상 비워야 한다.
+_PLAYBACK_FIELDS = (
+    'playUrl', 'previousPlayUrl', 'embedUrl', 'videoId', 'snapshotUrl', 'snapshotRefreshMs',
+    'originUrl', 'originalStreamUrl', 'directProbeStatus', 'embedProbeStatus', 'sourceRefreshedAt',
+    'sourceRefreshError', 'deepPlaybackClass',
+)
+
+
+def is_locked_partner_item(item: dict[str, Any] | None) -> bool:
+    """허락 전(링크 아웃) 제휴 항목인가. 이런 항목은 자동 승격·감사·퇴출 대상이 아니다."""
+    return bool(item) and str(item.get('sourceType') or '').lower() == 'partner' and item.get('embedType') == 'link'
+
+
+def enforce_policy(items: list[dict[str, Any]]) -> int:
+    """링크 아웃 제휴 항목에 섞여 든 재생 필드를 제거하고 source-only 로 되돌린다. 고친 개수를 돌려준다."""
+    fixed = 0
+    for item in items:
+        if not is_locked_partner_item(item):
+            continue
+        dirty = any(item.get(k) for k in _PLAYBACK_FIELDS) or not item.get('sourceOnly')
+        for key in _PLAYBACK_FIELDS:
+            item.pop(key, None)
+        item.pop('sourceOnlyReason', None)
+        item.pop('directPlaybackStatus', None)
+        item.update({'status': 'source_only', 'playbackStatus': 'source-only', 'sourceOnly': True})
+        fixed += int(dirty)
+    return fixed
