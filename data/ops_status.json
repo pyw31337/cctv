@@ -6,10 +6,10 @@
   },
   "cache": {
     "z3": {
-      "actual_cache_age_hours": 1.87,
-      "age_hours": 1.87,
+      "actual_cache_age_hours": 0.27,
+      "age_hours": 0.27,
       "entries": 11430,
-      "fetched": "2026-12-17T16:22:59Z",
+      "fetched": "2026-12-17T22:25:31Z",
       "missing_cctvips": 325,
       "missing_ratio": 0.034,
       "severity": "ok",
@@ -20,12 +20,13 @@
   "canary": {
     "degraded_regions": [],
     "impact_regions": [
-      "남양주",
+      "진도",
+      "제주",
       "독도"
     ],
     "regions": {
       "daejeon": {
-        "avg_ok_ms": 595,
+        "avg_ok_ms": 1045,
         "candidate_ids": [
           "E914772",
           "E910207",
@@ -41,23 +42,9 @@
           "E903474"
         ],
         "checked": 12,
-        "dominant_failure": "hls_playlist_depth",
-        "failed": 2,
+        "dominant_failure": "network_error",
+        "failed": 9,
         "failed_ids": [
-          "E902684",
-          "E903474"
-        ],
-        "failure_categories": {
-          "hls_playlist_depth": 1,
-          "network_error": 1
-        },
-        "fallback_rate": 0.0,
-        "fallback_used": 0,
-        "key": "daejeon",
-        "label": "대전",
-        "min_ok": 2,
-        "passed": 10,
-        "passed_ids": [
           "E914772",
           "E910207",
           "E914778",
@@ -65,6 +52,19 @@
           "E910116",
           "E900081",
           "E910135",
+          "E902684",
+          "E903474"
+        ],
+        "failure_categories": {
+          "network_error": 9
+        },
+        "fallback_rate": 0.0,
+        "fallback_used": 0,
+        "key": "daejeon",
+        "label": "대전",
+        "min_ok": 2,
+        "passed": 3,
+        "passed_ids": [
           "SEJONG_CCTV32004",
           "SEJONG_CCTV41003",
           "SEJONG_CCTV41002"
@@ -78,39 +78,35 @@
           ],
           "delete_policy": "never_delete_for_transient_failure",
           "failed_resolvers": {
-            "worker_z3_cache": 2
+            "worker_z3_cache": 9
           },
           "failed_sources": {
-            "UTIC": 2
+            "UTIC": 9
           },
-          "primary_failure": "hls_playlist_depth",
+          "primary_failure": "network_error",
           "status": "OK"
         },
         "results": [
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:36Z",
-            "content_type": "text/plain",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:25Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 6.036,
-            "elapsed_ms": 1170,
-            "http_status": 200,
+            "elapsed_ms": 3169,
+            "http_status": null,
             "id": "E914772",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "3790",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "application/octet-stream",
-                "depth": 1
-              },
               "resolver": "z3_cache",
               "source": "UTIC",
-              "z3_cache_age_hours": 1.8103280358333333
+              "z3_cache_age_hours": 0.21525662444444446
             },
             "name": "[호남지선]자운육교",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "daejeon",
             "region_label": "대전",
             "resolver": "worker_z3_cache",
@@ -118,29 +114,25 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:39Z",
-            "content_type": "text/plain",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:29Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 6.058,
-            "elapsed_ms": 268,
-            "http_status": 200,
+            "elapsed_ms": 3104,
+            "http_status": null,
             "id": "E910207",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "2433",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "application/octet-stream",
-                "depth": 1
-              },
               "resolver": "z3_cache",
               "source": "UTIC",
-              "z3_cache_age_hours": 1.8111116316666664
+              "z3_cache_age_hours": 0.2161369988888889
             },
             "name": "[경부선]신대철교",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "daejeon",
             "region_label": "대전",
             "resolver": "worker_z3_cache",
@@ -148,29 +140,25 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:40Z",
-            "content_type": "text/plain",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:32Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 6.737,
-            "elapsed_ms": 1286,
-            "http_status": 200,
+            "elapsed_ms": 3128,
+            "http_status": null,
             "id": "E914778",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "8426",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "application/octet-stream",
-                "depth": 1
-              },
               "resolver": "z3_cache",
               "source": "UTIC",
-              "z3_cache_age_hours": 1.811640083611111
+              "z3_cache_age_hours": 0.2169994902777778
             },
             "name": "[호남지선]탑립육교",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "daejeon",
             "region_label": "대전",
             "resolver": "worker_z3_cache",
@@ -178,29 +166,25 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:43Z",
-            "content_type": "text/plain",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:35Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 8.873,
-            "elapsed_ms": 259,
-            "http_status": 200,
+            "elapsed_ms": 3268,
+            "http_status": null,
             "id": "E910217",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "2022",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "application/octet-stream",
-                "depth": 1
-              },
               "resolver": "z3_cache",
               "source": "UTIC",
-              "z3_cache_age_hours": 1.8124509858333333
+              "z3_cache_age_hours": 0.2178686438888889
             },
             "name": "[경부선]신탄진휴게소",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "daejeon",
             "region_label": "대전",
             "resolver": "worker_z3_cache",
@@ -208,29 +192,25 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:45Z",
-            "content_type": "text/plain",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:38Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 9.463,
-            "elapsed_ms": 282,
-            "http_status": 200,
+            "elapsed_ms": 3194,
+            "http_status": null,
             "id": "E910116",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "309",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "application/octet-stream",
-                "depth": 1
-              },
               "resolver": "z3_cache",
               "source": "UTIC",
-              "z3_cache_age_hours": 1.8129645541666666
+              "z3_cache_age_hours": 0.21877656194444445
             },
             "name": "[경부선]덕암",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "daejeon",
             "region_label": "대전",
             "resolver": "worker_z3_cache",
@@ -238,29 +218,25 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:47Z",
-            "content_type": "text/plain",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:41Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 12.745,
-            "elapsed_ms": 233,
-            "http_status": 200,
+            "elapsed_ms": 2999,
+            "http_status": null,
             "id": "E900081",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "4941",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/vnd.trolltech.linguist",
-                "depth": 1
-              },
               "resolver": "z3_cache",
               "source": "UTIC",
-              "z3_cache_age_hours": 1.8135448811111112
+              "z3_cache_age_hours": 0.2196638416666667
             },
             "name": "[국도1호선]공주송곡교차로",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "daejeon",
             "region_label": "대전",
             "resolver": "worker_z3_cache",
@@ -268,29 +244,25 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:49Z",
-            "content_type": "text/plain",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:44Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=6.0)",
             "distance_km": 14.059,
-            "elapsed_ms": 250,
-            "http_status": 200,
+            "elapsed_ms": 6819,
+            "http_status": null,
             "id": "E910135",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "2745",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "application/octet-stream",
-                "depth": 1
-              },
               "resolver": "z3_cache",
               "source": "UTIC",
-              "z3_cache_age_hours": 1.8141112866666669
+              "z3_cache_age_hours": 0.22049713750000002
             },
             "name": "[경부선]매봉1육교",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "daejeon",
             "region_label": "대전",
             "resolver": "worker_z3_cache",
@@ -299,10 +271,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:51Z",
+            "checked_at": "2026-12-17T22:38:51Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 16.096,
-            "elapsed_ms": 1026,
+            "elapsed_ms": 1029,
             "http_status": 200,
             "id": "SEJONG_CCTV32004",
             "issue_type": "healthy",
@@ -326,27 +298,25 @@
             "status": "active"
           },
           {
-            "category": "hls_playlist_depth",
-            "checked_at": "2026-12-17T18:11:54Z",
-            "content_type": "text/plain",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:54Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 16.104,
-            "elapsed_ms": 282,
-            "http_status": 200,
+            "elapsed_ms": 2956,
+            "http_status": null,
             "id": "E902684",
             "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "8902",
-              "hls_segment": {
-                "depth": 3
-              },
               "resolver": "z3_cache",
               "source": "UTIC",
-              "z3_cache_age_hours": 1.8155432366666666
+              "z3_cache_age_hours": 0.2231489113888889
             },
             "name": "[국도32]공주마티터널돌발(1/2)(공주)",
             "ok": false,
             "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist nesting exceeded safe probe depth",
+            "reason": "request_error",
             "region_key": "daejeon",
             "region_label": "대전",
             "resolver": "worker_z3_cache",
@@ -355,10 +325,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:58Z",
+            "checked_at": "2026-12-17T22:38:57Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 17.437,
-            "elapsed_ms": 671,
+            "elapsed_ms": 998,
             "http_status": 200,
             "id": "SEJONG_CCTV41003",
             "issue_type": "healthy",
@@ -383,10 +353,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:12:01Z",
+            "checked_at": "2026-12-17T22:39:00Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 17.551,
-            "elapsed_ms": 503,
+            "elapsed_ms": 1107,
             "http_status": 200,
             "id": "SEJONG_CCTV41002",
             "issue_type": "healthy",
@@ -411,11 +381,11 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-12-17T18:12:03Z",
+            "checked_at": "2026-12-17T22:39:03Z",
             "content_type": null,
-            "detail": "HTTPSConnectionPool(host='158.179.1', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='158.179.1', port=443) at 0x717574c46710>, 'C",
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 16.903,
-            "elapsed_ms": 4098,
+            "elapsed_ms": 3219,
             "http_status": null,
             "id": "E903474",
             "issue_type": "upstream_outage",
@@ -423,7 +393,7 @@
               "cctvip": "77417",
               "resolver": "z3_cache",
               "source": "UTIC",
-              "z3_cache_age_hours": 1.8179145222222224
+              "z3_cache_age_hours": 0.22565961833333334
             },
             "name": "[국도37]옥천옥각교차로",
             "ok": false,
@@ -439,7 +409,7 @@
         "severity": "ok",
         "shared_incident": null,
         "status": "OK",
-        "success_rate": 0.833
+        "success_rate": 0.25
       },
       "dokdo": {
         "avg_ok_ms": null,
@@ -484,10 +454,10 @@
         "results": [
           {
             "category": "auth_or_token",
-            "checked_at": "2026-12-17T18:14:51Z",
+            "checked_at": "2026-12-17T22:41:27Z",
             "content_type": "text/html; charset=utf-8",
             "distance_km": 0.0,
-            "elapsed_ms": 1571,
+            "elapsed_ms": 1837,
             "http_status": 403,
             "id": "KBS_9957",
             "issue_type": "upstream_outage",
@@ -519,7 +489,7 @@
         "success_rate": 0.0
       },
       "guri": {
-        "avg_ok_ms": 1242,
+        "avg_ok_ms": 1783,
         "candidate_ids": [
           "GITS_6741",
           "GITS_7356",
@@ -534,29 +504,29 @@
         ],
         "checked": 10,
         "dominant_failure": "network_error",
-        "failed": 1,
+        "failed": 5,
         "failed_ids": [
-          "L180003"
-        ],
-        "failure_categories": {
-          "network_error": 1
-        },
-        "fallback_rate": 0.4,
-        "fallback_used": 4,
-        "key": "guri",
-        "label": "구리",
-        "min_ok": 2,
-        "passed": 9,
-        "passed_ids": [
           "GITS_6741",
           "GITS_7356",
           "GITS_6740",
           "GITS_9608",
-          "E910585",
+          "E910585"
+        ],
+        "failure_categories": {
+          "network_error": 5
+        },
+        "fallback_rate": 0.0,
+        "fallback_used": 0,
+        "key": "guri",
+        "label": "구리",
+        "min_ok": 2,
+        "passed": 5,
+        "passed_ids": [
           "SPATIC_497",
           "SPATIC_204",
           "SPATIC_348",
-          "SPATIC_444"
+          "SPATIC_444",
+          "L180003"
         ],
         "recommended_action": "정상 후보가 확보되었습니다.",
         "recovery_plan": {
@@ -567,9 +537,11 @@
           ],
           "delete_policy": "never_delete_for_transient_failure",
           "failed_resolvers": {
-            "direct": 1
+            "oracle_gits": 4,
+            "worker_z3_cache": 1
           },
           "failed_sources": {
+            "GITS": 4,
             "UTIC": 1
           },
           "primary_failure": "network_error",
@@ -577,28 +549,24 @@
         },
         "results": [
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:12:07Z",
-            "content_type": "application/vnd.apple.mpegurl",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:39:06Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 0.454,
-            "elapsed_ms": 926,
-            "http_status": 200,
+            "elapsed_ms": 2868,
+            "http_status": null,
             "id": "GITS_6741",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvid": "6741",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "application/octet-stream",
-                "depth": 1
-              },
               "resolver": "oracle_gits",
               "source": "GITS"
             },
             "name": "삼육고등학교앞",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://158.179.194.163.sslip.io/gits/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "guri",
             "region_label": "구리",
             "resolver": "oracle_gits",
@@ -606,28 +574,24 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:12:10Z",
-            "content_type": "application/vnd.apple.mpegurl",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:39:09Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=6.0)",
             "distance_km": 0.703,
-            "elapsed_ms": 1023,
-            "http_status": 200,
+            "elapsed_ms": 7216,
+            "http_status": null,
             "id": "GITS_7356",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvid": "7356",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "application/octet-stream",
-                "depth": 1
-              },
               "resolver": "oracle_gits",
               "source": "GITS"
             },
             "name": "교문사거리",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://158.179.194.163.sslip.io/gits/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "guri",
             "region_label": "구리",
             "resolver": "oracle_gits",
@@ -635,28 +599,24 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:12:14Z",
-            "content_type": "application/vnd.apple.mpegurl",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:39:16Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 0.719,
-            "elapsed_ms": 1019,
-            "http_status": 200,
+            "elapsed_ms": 2684,
+            "http_status": null,
             "id": "GITS_6740",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvid": "6740",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "application/octet-stream",
-                "depth": 1
-              },
               "resolver": "oracle_gits",
               "source": "GITS"
             },
             "name": "세무서4",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://158.179.194.163.sslip.io/gits/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "guri",
             "region_label": "구리",
             "resolver": "oracle_gits",
@@ -664,28 +624,24 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:12:17Z",
-            "content_type": "application/vnd.apple.mpegurl",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:39:19Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 0.897,
-            "elapsed_ms": 1334,
-            "http_status": 200,
+            "elapsed_ms": 2698,
+            "http_status": null,
             "id": "GITS_9608",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvid": "9608",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "application/octet-stream",
-                "depth": 1
-              },
               "resolver": "oracle_gits",
               "source": "GITS"
             },
             "name": "중앙예식장사거리",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://158.179.194.163.sslip.io/gits/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "guri",
             "region_label": "구리",
             "resolver": "oracle_gits",
@@ -693,29 +649,25 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:12:21Z",
-            "content_type": "text/plain",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:39:22Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 1.783,
-            "elapsed_ms": 414,
-            "http_status": 200,
+            "elapsed_ms": 2922,
+            "http_status": null,
             "id": "E910585",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "3684",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "application/octet-stream",
-                "depth": 1
-              },
               "resolver": "z3_cache",
               "source": "UTIC",
-              "z3_cache_age_hours": 1.8227875669444444
+              "z3_cache_age_hours": 0.23085855083333334
             },
             "name": "[구리포천선]구리터널구리터널관리사무소",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "guri",
             "region_label": "구리",
             "resolver": "worker_z3_cache",
@@ -724,12 +676,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:12:30Z",
+            "checked_at": "2026-12-17T22:39:25Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 3.12,
-            "elapsed_ms": 1979,
-            "fallback_source": "SPATIC",
-            "fallback_used": true,
+            "elapsed_ms": 3103,
             "http_status": 200,
             "id": "SPATIC_497",
             "issue_type": "healthy",
@@ -744,8 +694,7 @@
             },
             "name": "[SPATIC] 암사취수장(수원지)",
             "ok": true,
-            "primary_failure": "network_error",
-            "probe_url": "https://topiscctv1.eseoul.go.kr/edge6/…",
+            "probe_url": "https://strm4.spatic.go.kr/live/…",
             "reason": "HLS playlist and recent media segment reachable",
             "region_key": "guri",
             "region_label": "구리",
@@ -755,12 +704,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:12:42Z",
+            "checked_at": "2026-12-17T22:39:32Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 3.914,
-            "elapsed_ms": 1292,
-            "fallback_source": "SPATIC",
-            "fallback_used": true,
+            "elapsed_ms": 1967,
             "http_status": 200,
             "id": "SPATIC_204",
             "issue_type": "healthy",
@@ -775,8 +722,7 @@
             },
             "name": "[SPATIC] 강일IC",
             "ok": true,
-            "primary_failure": "network_error",
-            "probe_url": "https://topiscctv1.eseoul.go.kr/sd2/…",
+            "probe_url": "https://strm2.spatic.go.kr/live/…",
             "reason": "HLS playlist and recent media segment reachable",
             "region_key": "guri",
             "region_label": "구리",
@@ -786,12 +732,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:12:52Z",
+            "checked_at": "2026-12-17T22:39:37Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.71,
-            "elapsed_ms": 1943,
-            "fallback_source": "SPATIC",
-            "fallback_used": true,
+            "elapsed_ms": 1301,
             "http_status": 200,
             "id": "SPATIC_348",
             "issue_type": "healthy",
@@ -806,8 +750,7 @@
             },
             "name": "[SPATIC] 먹골역",
             "ok": true,
-            "primary_failure": "network_error",
-            "probe_url": "https://topiscctv1.eseoul.go.kr/edge13/…",
+            "probe_url": "https://strm4.spatic.go.kr/live/…",
             "reason": "HLS playlist and recent media segment reachable",
             "region_key": "guri",
             "region_label": "구리",
@@ -817,12 +760,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:12:59Z",
+            "checked_at": "2026-12-17T22:39:44Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.867,
-            "elapsed_ms": 1244,
-            "fallback_source": "SPATIC",
-            "fallback_used": true,
+            "elapsed_ms": 1701,
             "http_status": 200,
             "id": "SPATIC_444",
             "issue_type": "healthy",
@@ -837,8 +778,7 @@
             },
             "name": "[SPATIC] 묵동IC(화랑대역)",
             "ok": true,
-            "primary_failure": "network_error",
-            "probe_url": "https://topiscctv1.eseoul.go.kr/edge6/…",
+            "probe_url": "https://strm3.spatic.go.kr/live/…",
             "reason": "HLS playlist and recent media segment reachable",
             "region_key": "guri",
             "region_label": "구리",
@@ -847,23 +787,27 @@
             "status": "active"
           },
           {
-            "category": "network_error",
-            "checked_at": "2026-12-17T18:13:04Z",
-            "content_type": null,
-            "detail": "HTTPSConnectionPool(host='211.57.45.101', port=443): Max retries exceeded with url: /media/3024_video2/chunklist.m3u8 (Caused by ConnectTimeoutError(<HTTPSConnection(host='211.57.4",
+            "category": "ok_hls_segment",
+            "checked_at": "2026-12-17T22:39:50Z",
+            "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 3.678,
-            "elapsed_ms": 2503,
-            "http_status": null,
+            "elapsed_ms": 842,
+            "http_status": 200,
             "id": "L180003",
-            "issue_type": "upstream_outage",
+            "issue_type": "healthy",
             "meta": {
+              "hls_segment": {
+                "bytes": 4096,
+                "content_type": "text/vnd.trolltech.linguist",
+                "depth": 0
+              },
               "resolver": "direct",
               "source": "UTIC"
             },
             "name": "e편한세상1차사거리",
-            "ok": false,
+            "ok": true,
             "probe_url": "https://211.57.45.101/media/…",
-            "reason": "request_error",
+            "reason": "HLS playlist and recent media segment reachable",
             "region_key": "guri",
             "region_label": "구리",
             "resolver": "direct",
@@ -874,10 +818,10 @@
         "severity": "ok",
         "shared_incident": null,
         "status": "OK",
-        "success_rate": 0.9
+        "success_rate": 0.5
       },
       "highway_seoul": {
-        "avg_ok_ms": 1101,
+        "avg_ok_ms": 1339,
         "candidate_ids": [
           "SPATIC_547",
           "SPATIC_52",
@@ -891,20 +835,16 @@
           "SPATIC_212"
         ],
         "checked": 10,
-        "dominant_failure": "network_error",
-        "failed": 1,
-        "failed_ids": [
-          "SPATIC_228"
-        ],
-        "failure_categories": {
-          "network_error": 1
-        },
-        "fallback_rate": 0.9,
-        "fallback_used": 9,
+        "dominant_failure": null,
+        "failed": 0,
+        "failed_ids": [],
+        "failure_categories": {},
+        "fallback_rate": 0.0,
+        "fallback_used": 0,
         "key": "highway_seoul",
         "label": "수도권 고속도로",
         "min_ok": 2,
-        "passed": 9,
+        "passed": 10,
         "passed_ids": [
           "SPATIC_547",
           "SPATIC_52",
@@ -914,6 +854,7 @@
           "SPATIC_241",
           "SPATIC_223",
           "SPATIC_522",
+          "SPATIC_228",
           "SPATIC_212"
         ],
         "recommended_action": "정상 후보가 확보되었습니다.",
@@ -924,24 +865,18 @@
             "prefer_recent_success_candidates"
           ],
           "delete_policy": "never_delete_for_transient_failure",
-          "failed_resolvers": {
-            "direct": 1
-          },
-          "failed_sources": {
-            "SPATIC": 1
-          },
-          "primary_failure": "network_error",
+          "failed_resolvers": {},
+          "failed_sources": {},
+          "primary_failure": null,
           "status": "OK"
         },
         "results": [
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:13:35Z",
+            "checked_at": "2026-12-17T22:40:23Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 3.032,
-            "elapsed_ms": 1778,
-            "fallback_source": "SPATIC",
-            "fallback_used": true,
+            "elapsed_ms": 913,
             "http_status": 200,
             "id": "SPATIC_547",
             "issue_type": "healthy",
@@ -956,8 +891,7 @@
             },
             "name": "[SPATIC] 뱅뱅사거리",
             "ok": true,
-            "primary_failure": "network_error",
-            "probe_url": "https://topiscctv1.eseoul.go.kr/edge13/…",
+            "probe_url": "https://strm4.spatic.go.kr/live/…",
             "reason": "HLS playlist and recent media segment reachable",
             "region_key": "highway_seoul",
             "region_label": "수도권 고속도로",
@@ -967,12 +901,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:13:46Z",
+            "checked_at": "2026-12-17T22:40:28Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 3.22,
-            "elapsed_ms": 979,
-            "fallback_source": "SPATIC",
-            "fallback_used": true,
+            "elapsed_ms": 2410,
             "http_status": 200,
             "id": "SPATIC_52",
             "issue_type": "healthy",
@@ -987,8 +919,7 @@
             },
             "name": "[SPATIC] 국립국악원",
             "ok": true,
-            "primary_failure": "network_error",
-            "probe_url": "https://topiscctv1.eseoul.go.kr/sd1/…",
+            "probe_url": "https://strm1.spatic.go.kr/live/…",
             "reason": "HLS playlist and recent media segment reachable",
             "region_key": "highway_seoul",
             "region_label": "수도권 고속도로",
@@ -998,12 +929,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:13:55Z",
+            "checked_at": "2026-12-17T22:40:38Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.198,
-            "elapsed_ms": 1262,
-            "fallback_source": "SPATIC",
-            "fallback_used": true,
+            "elapsed_ms": 1578,
             "http_status": 200,
             "id": "SPATIC_296",
             "issue_type": "healthy",
@@ -1018,8 +947,7 @@
             },
             "name": "[SPATIC] 역삼역R",
             "ok": true,
-            "primary_failure": "network_error",
-            "probe_url": "https://topiscctv1.eseoul.go.kr/sd1/…",
+            "probe_url": "https://strm3.spatic.go.kr/live/…",
             "reason": "HLS playlist and recent media segment reachable",
             "region_key": "highway_seoul",
             "region_label": "수도권 고속도로",
@@ -1029,12 +957,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:14:02Z",
+            "checked_at": "2026-12-17T22:40:44Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.459,
-            "elapsed_ms": 982,
-            "fallback_source": "SPATIC",
-            "fallback_used": true,
+            "elapsed_ms": 1067,
             "http_status": 200,
             "id": "SPATIC_297",
             "issue_type": "healthy",
@@ -1049,8 +975,7 @@
             },
             "name": "[SPATIC] 센터필드사거리",
             "ok": true,
-            "primary_failure": "network_error",
-            "probe_url": "https://topiscctv1.eseoul.go.kr/sd1/…",
+            "probe_url": "https://strm3.spatic.go.kr/live/…",
             "reason": "HLS playlist and recent media segment reachable",
             "region_key": "highway_seoul",
             "region_label": "수도권 고속도로",
@@ -1060,12 +985,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:14:12Z",
+            "checked_at": "2026-12-17T22:40:49Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.46,
-            "elapsed_ms": 1303,
-            "fallback_source": "SPATIC",
-            "fallback_used": true,
+            "elapsed_ms": 1109,
             "http_status": 200,
             "id": "SPATIC_74",
             "issue_type": "healthy",
@@ -1080,8 +1003,7 @@
             },
             "name": "[SPATIC] 남태령",
             "ok": true,
-            "primary_failure": "network_error",
-            "probe_url": "https://topiscctv1.eseoul.go.kr/sd2/…",
+            "probe_url": "https://strm1.spatic.go.kr/live/…",
             "reason": "HLS playlist and recent media segment reachable",
             "region_key": "highway_seoul",
             "region_label": "수도권 고속도로",
@@ -1091,12 +1013,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:14:20Z",
+            "checked_at": "2026-12-17T22:40:54Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.806,
-            "elapsed_ms": 682,
-            "fallback_source": "SPATIC",
-            "fallback_used": true,
+            "elapsed_ms": 1288,
             "http_status": 200,
             "id": "SPATIC_241",
             "issue_type": "healthy",
@@ -1111,8 +1031,7 @@
             },
             "name": "[SPATIC] 대치사거리",
             "ok": true,
-            "primary_failure": "network_error",
-            "probe_url": "https://topiscctv1.eseoul.go.kr/sd1/…",
+            "probe_url": "https://strm2.spatic.go.kr/live/…",
             "reason": "HLS playlist and recent media segment reachable",
             "region_key": "highway_seoul",
             "region_label": "수도권 고속도로",
@@ -1122,12 +1041,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:14:27Z",
+            "checked_at": "2026-12-17T22:40:59Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 5.537,
-            "elapsed_ms": 969,
-            "fallback_source": "SPATIC",
-            "fallback_used": true,
+            "elapsed_ms": 1458,
             "http_status": 200,
             "id": "SPATIC_223",
             "issue_type": "healthy",
@@ -1142,8 +1059,7 @@
             },
             "name": "[SPATIC] 삼성역",
             "ok": true,
-            "primary_failure": "network_error",
-            "probe_url": "https://topiscctv1.eseoul.go.kr/sd1/…",
+            "probe_url": "https://strm2.spatic.go.kr/live/…",
             "reason": "HLS playlist and recent media segment reachable",
             "region_key": "highway_seoul",
             "region_label": "수도권 고속도로",
@@ -1153,12 +1069,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:14:36Z",
+            "checked_at": "2026-12-17T22:41:05Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 5.54,
-            "elapsed_ms": 994,
-            "fallback_source": "SPATIC",
-            "fallback_used": true,
+            "elapsed_ms": 1483,
             "http_status": 200,
             "id": "SPATIC_522",
             "issue_type": "healthy",
@@ -1173,8 +1087,7 @@
             },
             "name": "[SPATIC] 강남면허시험장",
             "ok": true,
-            "primary_failure": "network_error",
-            "probe_url": "https://topiscctv1.eseoul.go.kr/edge6/…",
+            "probe_url": "https://strm4.spatic.go.kr/live/…",
             "reason": "HLS playlist and recent media segment reachable",
             "region_key": "highway_seoul",
             "region_label": "수도권 고속도로",
@@ -1183,23 +1096,27 @@
             "status": "active"
           },
           {
-            "category": "network_error",
-            "checked_at": "2026-12-17T18:14:39Z",
-            "content_type": null,
-            "detail": "HTTPSConnectionPool(host='strm2.spatic.go.kr', port=443): Max retries exceeded with url: /live/228.stream/playlist.m3u8 (Caused by ConnectTimeoutError(<HTTPSConnection(host='strm2.",
+            "category": "ok_hls_segment",
+            "checked_at": "2026-12-17T22:41:12Z",
+            "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 6.134,
-            "elapsed_ms": 2869,
-            "http_status": null,
+            "elapsed_ms": 906,
+            "http_status": 200,
             "id": "SPATIC_228",
-            "issue_type": "upstream_outage",
+            "issue_type": "healthy",
             "meta": {
+              "hls_segment": {
+                "bytes": 4096,
+                "content_type": "video/MP2T",
+                "depth": 1
+              },
               "resolver": "direct",
               "source": "SPATIC"
             },
             "name": "[SPATIC] 수서역",
-            "ok": false,
+            "ok": true,
             "probe_url": "https://strm2.spatic.go.kr/live/…",
-            "reason": "request_error",
+            "reason": "HLS playlist and recent media segment reachable",
             "region_key": "highway_seoul",
             "region_label": "수도권 고속도로",
             "resolver": "direct",
@@ -1208,12 +1125,10 @@
           },
           {
             "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:14:48Z",
+            "checked_at": "2026-12-17T22:41:18Z",
             "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 6.142,
-            "elapsed_ms": 963,
-            "fallback_source": "SPATIC",
-            "fallback_used": true,
+            "elapsed_ms": 1176,
             "http_status": 200,
             "id": "SPATIC_212",
             "issue_type": "healthy",
@@ -1228,8 +1143,7 @@
             },
             "name": "[SPATIC] 세곡사거리",
             "ok": true,
-            "primary_failure": "network_error",
-            "probe_url": "https://topiscctv1.eseoul.go.kr/sd1/…",
+            "probe_url": "https://strm2.spatic.go.kr/live/…",
             "reason": "HLS playlist and recent media segment reachable",
             "region_key": "highway_seoul",
             "region_label": "수도권 고속도로",
@@ -1241,10 +1155,10 @@
         "severity": "ok",
         "shared_incident": null,
         "status": "OK",
-        "success_rate": 0.9
+        "success_rate": 1.0
       },
       "jeju": {
-        "avg_ok_ms": 1213,
+        "avg_ok_ms": null,
         "candidate_ids": [
           "NOWJEJU_10",
           "NOWJEJU_14",
@@ -1260,212 +1174,69 @@
           "NOWJEJU_16"
         ],
         "checked": 12,
-        "dominant_failure": "hls_playlist_error",
-        "failed": 6,
+        "dominant_failure": "network_error",
+        "failed": 12,
         "failed_ids": [
           "NOWJEJU_10",
           "NOWJEJU_14",
+          "NOWJEJU_5",
+          "NOWJEJU_15",
+          "NOWJEJU_1",
+          "NOWJEJU_2",
           "NOWJEJU_6",
           "NOWJEJU_12",
           "NOWJEJU_11",
-          "NOWJEJU_13"
+          "NOWJEJU_13",
+          "NOWJEJU_4",
+          "NOWJEJU_16"
         ],
         "failure_categories": {
-          "hls_playlist_error": 5,
-          "network_error": 1
+          "network_error": 12
         },
         "fallback_rate": 0.0,
         "fallback_used": 0,
         "key": "jeju",
         "label": "제주",
         "min_ok": 2,
-        "passed": 6,
-        "passed_ids": [
-          "NOWJEJU_5",
-          "NOWJEJU_15",
-          "NOWJEJU_1",
-          "NOWJEJU_2",
-          "NOWJEJU_4",
-          "NOWJEJU_16"
-        ],
-        "recommended_action": "정상 후보가 확보되었습니다.",
+        "passed": 0,
+        "passed_ids": [],
+        "recommended_action": "제주는 로딩 지연과 대체 NOWJEJU 전환이 잦습니다. 기존 교통 CCTV는 긴 로딩 허용 후 실패 시에만 NOWJEJU로 넘기고, 성공 이력 후보를 우선하세요.",
         "recovery_plan": {
           "actions": [
             "catalog_preserve",
             "downrank_failed_candidates",
-            "prefer_recent_success_candidates"
+            "prefer_recent_success_candidates",
+            "run_jeju_canary_recovery"
           ],
           "delete_policy": "never_delete_for_transient_failure",
           "failed_resolvers": {
-            "oracle_proxy": 6
+            "oracle_proxy": 12
           },
           "failed_sources": {
-            "NOWJEJU": 6
+            "NOWJEJU": 12
           },
-          "primary_failure": "hls_playlist_error",
-          "status": "OK"
+          "primary_failure": "network_error",
+          "status": "IMPACT"
         },
         "results": [
           {
-            "category": "hls_playlist_error",
-            "checked_at": "2026-12-17T18:11:06Z",
-            "content_type": "application/vnd.apple.mpegurl",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:37:46Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 0.381,
-            "elapsed_ms": 743,
-            "http_status": 404,
+            "elapsed_ms": 2772,
+            "http_status": null,
             "id": "NOWJEJU_10",
             "issue_type": "upstream_outage",
             "meta": {
-              "hls_segment": {
-                "depth": 0,
-                "http_status": 404
-              },
               "resolver": "oracle_proxy",
               "source": "NOWJEJU"
             },
             "name": "[NOWJEJU] 백록담",
             "ok": false,
             "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
-            "reason": "HLS playlist HTTP 404",
-            "region_key": "jeju",
-            "region_label": "제주",
-            "resolver": "oracle_proxy",
-            "source": "NOWJEJU",
-            "status": "active"
-          },
-          {
-            "category": "hls_playlist_error",
-            "checked_at": "2026-12-17T18:11:08Z",
-            "content_type": "application/vnd.apple.mpegurl",
-            "distance_km": 6.21,
-            "elapsed_ms": 751,
-            "http_status": 404,
-            "id": "NOWJEJU_14",
-            "issue_type": "upstream_outage",
-            "meta": {
-              "hls_segment": {
-                "depth": 0,
-                "http_status": 404
-              },
-              "resolver": "oracle_proxy",
-              "source": "NOWJEJU"
-            },
-            "name": "[NOWJEJU] 1100도로",
-            "ok": false,
-            "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
-            "reason": "HLS playlist HTTP 404",
-            "region_key": "jeju",
-            "region_label": "제주",
-            "resolver": "oracle_proxy",
-            "source": "NOWJEJU",
-            "status": "active"
-          },
-          {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:10Z",
-            "content_type": "application/vnd.apple.mpegurl",
-            "distance_km": 14.095,
-            "elapsed_ms": 4538,
-            "http_status": 200,
-            "id": "NOWJEJU_5",
-            "issue_type": "healthy",
-            "meta": {
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "video/MP2T",
-                "depth": 0
-              },
-              "resolver": "oracle_proxy",
-              "source": "NOWJEJU"
-            },
-            "name": "[NOWJEJU] 법환 해안",
-            "ok": true,
-            "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
-            "reason": "HLS playlist and recent media segment reachable",
-            "region_key": "jeju",
-            "region_label": "제주",
-            "resolver": "oracle_proxy",
-            "source": "NOWJEJU",
-            "status": "active"
-          },
-          {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:15Z",
-            "content_type": "application/vnd.apple.mpegurl",
-            "distance_km": 16.952,
-            "elapsed_ms": 574,
-            "http_status": 200,
-            "id": "NOWJEJU_15",
-            "issue_type": "healthy",
-            "meta": {
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/html; charset=utf-8",
-                "depth": 1
-              },
-              "resolver": "oracle_proxy",
-              "source": "NOWJEJU"
-            },
-            "name": "[NOWJEJU] 제주국제공항",
-            "ok": true,
-            "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
-            "reason": "HLS playlist and recent media segment reachable",
-            "region_key": "jeju",
-            "region_label": "제주",
-            "resolver": "oracle_proxy",
-            "source": "NOWJEJU",
-            "status": "active"
-          },
-          {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:18Z",
-            "content_type": "application/vnd.apple.mpegurl",
-            "distance_km": 17.295,
-            "elapsed_ms": 546,
-            "http_status": 200,
-            "id": "NOWJEJU_1",
-            "issue_type": "healthy",
-            "meta": {
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "video/MP2T",
-                "depth": 0
-              },
-              "resolver": "oracle_proxy",
-              "source": "NOWJEJU"
-            },
-            "name": "[NOWJEJU] 용두암 해안",
-            "ok": true,
-            "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
-            "reason": "HLS playlist and recent media segment reachable",
-            "region_key": "jeju",
-            "region_label": "제주",
-            "resolver": "oracle_proxy",
-            "source": "NOWJEJU",
-            "status": "active"
-          },
-          {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:20Z",
-            "content_type": "application/vnd.apple.mpegurl",
-            "distance_km": 17.456,
-            "elapsed_ms": 541,
-            "http_status": 200,
-            "id": "NOWJEJU_2",
-            "issue_type": "healthy",
-            "meta": {
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "video/MP2T",
-                "depth": 0
-              },
-              "resolver": "oracle_proxy",
-              "source": "NOWJEJU"
-            },
-            "name": "[NOWJEJU] 탑동 해안",
-            "ok": true,
-            "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "jeju",
             "region_label": "제주",
             "resolver": "oracle_proxy",
@@ -1474,11 +1245,131 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-12-17T18:11:21Z",
+            "checked_at": "2026-12-17T22:37:49Z",
             "content_type": null,
-            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=6.0)",
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
+            "distance_km": 6.21,
+            "elapsed_ms": 2788,
+            "http_status": null,
+            "id": "NOWJEJU_14",
+            "issue_type": "upstream_outage",
+            "meta": {
+              "resolver": "oracle_proxy",
+              "source": "NOWJEJU"
+            },
+            "name": "[NOWJEJU] 1100도로",
+            "ok": false,
+            "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
+            "reason": "request_error",
+            "region_key": "jeju",
+            "region_label": "제주",
+            "resolver": "oracle_proxy",
+            "source": "NOWJEJU",
+            "status": "active"
+          },
+          {
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:37:55Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
+            "distance_km": 14.095,
+            "elapsed_ms": 2819,
+            "http_status": null,
+            "id": "NOWJEJU_5",
+            "issue_type": "upstream_outage",
+            "meta": {
+              "resolver": "oracle_proxy",
+              "source": "NOWJEJU"
+            },
+            "name": "[NOWJEJU] 법환 해안",
+            "ok": false,
+            "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
+            "reason": "request_error",
+            "region_key": "jeju",
+            "region_label": "제주",
+            "resolver": "oracle_proxy",
+            "source": "NOWJEJU",
+            "status": "active"
+          },
+          {
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:37:58Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
+            "distance_km": 16.952,
+            "elapsed_ms": 3086,
+            "http_status": null,
+            "id": "NOWJEJU_15",
+            "issue_type": "upstream_outage",
+            "meta": {
+              "resolver": "oracle_proxy",
+              "source": "NOWJEJU"
+            },
+            "name": "[NOWJEJU] 제주국제공항",
+            "ok": false,
+            "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
+            "reason": "request_error",
+            "region_key": "jeju",
+            "region_label": "제주",
+            "resolver": "oracle_proxy",
+            "source": "NOWJEJU",
+            "status": "active"
+          },
+          {
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:01Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
+            "distance_km": 17.295,
+            "elapsed_ms": 2694,
+            "http_status": null,
+            "id": "NOWJEJU_1",
+            "issue_type": "upstream_outage",
+            "meta": {
+              "resolver": "oracle_proxy",
+              "source": "NOWJEJU"
+            },
+            "name": "[NOWJEJU] 용두암 해안",
+            "ok": false,
+            "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
+            "reason": "request_error",
+            "region_key": "jeju",
+            "region_label": "제주",
+            "resolver": "oracle_proxy",
+            "source": "NOWJEJU",
+            "status": "active"
+          },
+          {
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:03Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
+            "distance_km": 17.456,
+            "elapsed_ms": 2699,
+            "http_status": null,
+            "id": "NOWJEJU_2",
+            "issue_type": "upstream_outage",
+            "meta": {
+              "resolver": "oracle_proxy",
+              "source": "NOWJEJU"
+            },
+            "name": "[NOWJEJU] 탑동 해안",
+            "ok": false,
+            "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
+            "reason": "request_error",
+            "region_key": "jeju",
+            "region_label": "제주",
+            "resolver": "oracle_proxy",
+            "source": "NOWJEJU",
+            "status": "active"
+          },
+          {
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:06Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 17.754,
-            "elapsed_ms": 6386,
+            "elapsed_ms": 2699,
             "http_status": null,
             "id": "NOWJEJU_6",
             "issue_type": "upstream_outage",
@@ -1497,26 +1388,23 @@
             "status": "active"
           },
           {
-            "category": "hls_playlist_error",
-            "checked_at": "2026-12-17T18:11:28Z",
-            "content_type": "application/vnd.apple.mpegurl",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:09Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 1.744,
-            "elapsed_ms": 609,
-            "http_status": 404,
+            "elapsed_ms": 2700,
+            "http_status": null,
             "id": "NOWJEJU_12",
             "issue_type": "upstream_outage",
             "meta": {
-              "hls_segment": {
-                "depth": 0,
-                "http_status": 404
-              },
               "resolver": "oracle_proxy",
               "source": "NOWJEJU"
             },
             "name": "[NOWJEJU] 윗세오름",
             "ok": false,
             "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
-            "reason": "HLS playlist HTTP 404",
+            "reason": "request_error",
             "region_key": "jeju",
             "region_label": "제주",
             "resolver": "oracle_proxy",
@@ -1524,26 +1412,23 @@
             "status": "active"
           },
           {
-            "category": "hls_playlist_error",
-            "checked_at": "2026-12-17T18:11:29Z",
-            "content_type": "application/vnd.apple.mpegurl",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:11Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 3.082,
-            "elapsed_ms": 588,
-            "http_status": 404,
+            "elapsed_ms": 2899,
+            "http_status": null,
             "id": "NOWJEJU_11",
             "issue_type": "upstream_outage",
             "meta": {
-              "hls_segment": {
-                "depth": 0,
-                "http_status": 404
-              },
               "resolver": "oracle_proxy",
               "source": "NOWJEJU"
             },
             "name": "[NOWJEJU] 왕관릉",
             "ok": false,
             "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
-            "reason": "HLS playlist HTTP 404",
+            "reason": "request_error",
             "region_key": "jeju",
             "region_label": "제주",
             "resolver": "oracle_proxy",
@@ -1551,26 +1436,23 @@
             "status": "active"
           },
           {
-            "category": "hls_playlist_error",
-            "checked_at": "2026-12-17T18:11:30Z",
-            "content_type": "application/vnd.apple.mpegurl",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:14Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 4.555,
-            "elapsed_ms": 636,
-            "http_status": 404,
+            "elapsed_ms": 2701,
+            "http_status": null,
             "id": "NOWJEJU_13",
             "issue_type": "upstream_outage",
             "meta": {
-              "hls_segment": {
-                "depth": 0,
-                "http_status": 404
-              },
               "resolver": "oracle_proxy",
               "source": "NOWJEJU"
             },
             "name": "[NOWJEJU] 어승생악",
             "ok": false,
             "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
-            "reason": "HLS playlist HTTP 404",
+            "reason": "request_error",
             "region_key": "jeju",
             "region_label": "제주",
             "resolver": "oracle_proxy",
@@ -1578,27 +1460,23 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:31Z",
-            "content_type": "application/vnd.apple.mpegurl",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:17Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 14.019,
-            "elapsed_ms": 536,
-            "http_status": 200,
+            "elapsed_ms": 2699,
+            "http_status": null,
             "id": "NOWJEJU_4",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "video/MP2T",
-                "depth": 0
-              },
               "resolver": "oracle_proxy",
               "source": "NOWJEJU"
             },
             "name": "[NOWJEJU] 법환포구",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "jeju",
             "region_label": "제주",
             "resolver": "oracle_proxy",
@@ -1606,27 +1484,23 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:33Z",
-            "content_type": "application/vnd.apple.mpegurl",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:38:20Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 39.817,
-            "elapsed_ms": 542,
-            "http_status": 200,
+            "elapsed_ms": 2898,
+            "http_status": null,
             "id": "NOWJEJU_16",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/html; charset=utf-8",
-                "depth": 1
-              },
               "resolver": "oracle_proxy",
               "source": "NOWJEJU"
             },
             "name": "[NOWJEJU] 성산일출봉",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://158.179.194.163.sslip.io/proxy/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "jeju",
             "region_label": "제주",
             "resolver": "oracle_proxy",
@@ -1634,13 +1508,19 @@
             "status": "active"
           }
         ],
-        "severity": "ok",
-        "shared_incident": null,
-        "status": "OK",
-        "success_rate": 0.5
+        "severity": "danger",
+        "shared_incident": {
+          "affected_candidates": 12,
+          "code": "SHARED_RESOLVER_OUTAGE",
+          "message": "NOWJEJU oracle_proxy 공통 해석 경로가 모든 후보에서 실패했습니다.",
+          "resolver": "oracle_proxy",
+          "source": "NOWJEJU"
+        },
+        "status": "IMPACT",
+        "success_rate": 0.0
       },
       "jindo": {
-        "avg_ok_ms": 3083,
+        "avg_ok_ms": null,
         "candidate_ids": [
           "E900972",
           "E900973",
@@ -1655,20 +1535,8 @@
         ],
         "checked": 10,
         "dominant_failure": "network_error",
-        "failed": 1,
+        "failed": 10,
         "failed_ids": [
-          "E900966"
-        ],
-        "failure_categories": {
-          "network_error": 1
-        },
-        "fallback_rate": 0.0,
-        "fallback_used": 0,
-        "key": "jindo",
-        "label": "진도",
-        "min_ok": 1,
-        "passed": 9,
-        "passed_ids": [
           "E900972",
           "E900973",
           "E900974",
@@ -1677,260 +1545,58 @@
           "E900969",
           "E900968",
           "E900953",
+          "E900966",
           "E900954"
         ],
-        "recommended_action": "정상 후보가 확보되었습니다.",
+        "failure_categories": {
+          "network_error": 10
+        },
+        "fallback_rate": 0.0,
+        "fallback_used": 0,
+        "key": "jindo",
+        "label": "진도",
+        "min_ok": 1,
+        "passed": 0,
+        "passed_ids": [],
+        "recommended_action": "진도 후보의 공급처와 해석 경로를 분리 점검하세요. 자동 수집 결과만으로 서명 HLS 주소를 승격하지 말고, 실제 미디어 세그먼트 검증을 통과한 대체 후보만 사용하세요.",
         "recovery_plan": {
           "actions": [
             "catalog_preserve",
             "downrank_failed_candidates",
-            "prefer_recent_success_candidates"
+            "prefer_recent_success_candidates",
+            "run_jindo_canary_recovery"
           ],
           "delete_policy": "never_delete_for_transient_failure",
           "failed_resolvers": {
-            "worker_z3_cache": 1
+            "worker_z3_cache": 10
           },
           "failed_sources": {
-            "UTIC": 1
+            "UTIC": 10
           },
           "primary_failure": "network_error",
-          "status": "OK"
+          "status": "IMPACT"
         },
         "results": [
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:10:06Z",
-            "content_type": "text/plain",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:36:46Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=6.0)",
             "distance_km": 8.964,
-            "elapsed_ms": 8085,
-            "http_status": 200,
+            "elapsed_ms": 14079,
+            "http_status": null,
             "id": "E900972",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "73608",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/vnd.trolltech.linguist",
-                "depth": 1
-              },
               "resolver": "z3_cache",
               "source": "UTIC",
-              "z3_cache_age_hours": 1.785532386388889
+              "z3_cache_age_hours": 0.18764506694444444
             },
             "name": "[국도18호선]진도터널입구",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
-            "region_key": "jindo",
-            "region_label": "진도",
-            "resolver": "worker_z3_cache",
-            "source": "UTIC",
-            "status": "active"
-          },
-          {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:10:18Z",
-            "content_type": "text/plain",
-            "distance_km": 2.986,
-            "elapsed_ms": 3222,
-            "http_status": 200,
-            "id": "E900973",
-            "issue_type": "healthy",
-            "meta": {
-              "cctvip": "73605",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/vnd.trolltech.linguist",
-                "depth": 1
-              },
-              "resolver": "z3_cache",
-              "source": "UTIC",
-              "z3_cache_age_hours": 1.788644528611111
-            },
-            "name": "[국도18호선]진도터미널인근",
-            "ok": true,
-            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
-            "region_key": "jindo",
-            "region_label": "진도",
-            "resolver": "worker_z3_cache",
-            "source": "UTIC",
-            "status": "active"
-          },
-          {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:10:23Z",
-            "content_type": "text/plain",
-            "distance_km": 3.619,
-            "elapsed_ms": 3531,
-            "http_status": 200,
-            "id": "E900974",
-            "issue_type": "healthy",
-            "meta": {
-              "cctvip": "73606",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/vnd.trolltech.linguist",
-                "depth": 1
-              },
-              "resolver": "z3_cache",
-              "source": "UTIC",
-              "z3_cache_age_hours": 1.7902650122222223
-            },
-            "name": "[국도18호선]진도향토문화회관",
-            "ok": true,
-            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
-            "region_key": "jindo",
-            "region_label": "진도",
-            "resolver": "worker_z3_cache",
-            "source": "UTIC",
-            "status": "active"
-          },
-          {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:10:30Z",
-            "content_type": "text/plain",
-            "distance_km": 4.444,
-            "elapsed_ms": 2723,
-            "http_status": 200,
-            "id": "E900970",
-            "issue_type": "healthy",
-            "meta": {
-              "cctvip": "73582",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/vnd.trolltech.linguist",
-                "depth": 1
-              },
-              "resolver": "z3_cache",
-              "source": "UTIC",
-              "z3_cache_age_hours": 1.7921477108333335
-            },
-            "name": "[국도18호선]진도고교앞교차로",
-            "ok": true,
-            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
-            "region_key": "jindo",
-            "region_label": "진도",
-            "resolver": "worker_z3_cache",
-            "source": "UTIC",
-            "status": "active"
-          },
-          {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:10:38Z",
-            "content_type": "text/plain",
-            "distance_km": 2.79,
-            "elapsed_ms": 3138,
-            "http_status": 200,
-            "id": "E900975",
-            "issue_type": "healthy",
-            "meta": {
-              "cctvip": "73604",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/vnd.trolltech.linguist",
-                "depth": 1
-              },
-              "resolver": "z3_cache",
-              "source": "UTIC",
-              "z3_cache_age_hours": 1.7942574180555557
-            },
-            "name": "[국도18호선]포산삼거리",
-            "ok": true,
-            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
-            "region_key": "jindo",
-            "region_label": "진도",
-            "resolver": "worker_z3_cache",
-            "source": "UTIC",
-            "status": "active"
-          },
-          {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:10:44Z",
-            "content_type": "text/plain",
-            "distance_km": 5.369,
-            "elapsed_ms": 2986,
-            "http_status": 200,
-            "id": "E900969",
-            "issue_type": "healthy",
-            "meta": {
-              "cctvip": "73583",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/vnd.trolltech.linguist",
-                "depth": 1
-              },
-              "resolver": "z3_cache",
-              "source": "UTIC",
-              "z3_cache_age_hours": 1.7958644241666666
-            },
-            "name": "[국도18호선]정거럼재삼거리인근",
-            "ok": true,
-            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
-            "region_key": "jindo",
-            "region_label": "진도",
-            "resolver": "worker_z3_cache",
-            "source": "UTIC",
-            "status": "active"
-          },
-          {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:10:49Z",
-            "content_type": "text/plain",
-            "distance_km": 6.086,
-            "elapsed_ms": 2252,
-            "http_status": 200,
-            "id": "E900968",
-            "issue_type": "healthy",
-            "meta": {
-              "cctvip": "73607",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/vnd.trolltech.linguist",
-                "depth": 1
-              },
-              "resolver": "z3_cache",
-              "source": "UTIC",
-              "z3_cache_age_hours": 1.7973219344444444
-            },
-            "name": "[국도18호선]월가리마을회관인근",
-            "ok": true,
-            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
-            "region_key": "jindo",
-            "region_label": "진도",
-            "resolver": "worker_z3_cache",
-            "source": "UTIC",
-            "status": "active"
-          },
-          {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:10:54Z",
-            "content_type": "text/plain",
-            "distance_km": 7.744,
-            "elapsed_ms": 914,
-            "http_status": 200,
-            "id": "E900953",
-            "issue_type": "healthy",
-            "meta": {
-              "cctvip": "73584",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/vnd.trolltech.linguist",
-                "depth": 1
-              },
-              "resolver": "z3_cache",
-              "source": "UTIC",
-              "z3_cache_age_hours": 1.7986856525
-            },
-            "name": "[국도18호선]군내교차로인근",
-            "ok": true,
-            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "jindo",
             "region_label": "진도",
             "resolver": "worker_z3_cache",
@@ -1939,11 +1605,193 @@
           },
           {
             "category": "network_error",
-            "checked_at": "2026-12-17T18:10:57Z",
+            "checked_at": "2026-12-17T22:37:00Z",
             "content_type": null,
-            "detail": "HTTPSConnectionPool(host='158.179.194.163.ssli', port=443): Max retries exceeded with url: / (Caused by NameResolutionError(\"HTTPSConnection(host='158.179.194.163.ssli', port=443):",
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
+            "distance_km": 2.986,
+            "elapsed_ms": 3107,
+            "http_status": null,
+            "id": "E900973",
+            "issue_type": "upstream_outage",
+            "meta": {
+              "cctvip": "73605",
+              "resolver": "z3_cache",
+              "source": "UTIC",
+              "z3_cache_age_hours": 0.19155562027777778
+            },
+            "name": "[국도18호선]진도터미널인근",
+            "ok": false,
+            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
+            "reason": "request_error",
+            "region_key": "jindo",
+            "region_label": "진도",
+            "resolver": "worker_z3_cache",
+            "source": "UTIC",
+            "status": "active"
+          },
+          {
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:37:03Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=6.0)",
+            "distance_km": 3.619,
+            "elapsed_ms": 7683,
+            "http_status": null,
+            "id": "E900974",
+            "issue_type": "upstream_outage",
+            "meta": {
+              "cctvip": "73606",
+              "resolver": "z3_cache",
+              "source": "UTIC",
+              "z3_cache_age_hours": 0.19241873361111111
+            },
+            "name": "[국도18호선]진도향토문화회관",
+            "ok": false,
+            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
+            "reason": "request_error",
+            "region_key": "jindo",
+            "region_label": "진도",
+            "resolver": "worker_z3_cache",
+            "source": "UTIC",
+            "status": "active"
+          },
+          {
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:37:11Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
+            "distance_km": 4.444,
+            "elapsed_ms": 3099,
+            "http_status": null,
+            "id": "E900970",
+            "issue_type": "upstream_outage",
+            "meta": {
+              "cctvip": "73582",
+              "resolver": "z3_cache",
+              "source": "UTIC",
+              "z3_cache_age_hours": 0.19455317777777778
+            },
+            "name": "[국도18호선]진도고교앞교차로",
+            "ok": false,
+            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
+            "reason": "request_error",
+            "region_key": "jindo",
+            "region_label": "진도",
+            "resolver": "worker_z3_cache",
+            "source": "UTIC",
+            "status": "active"
+          },
+          {
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:37:14Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
+            "distance_km": 2.79,
+            "elapsed_ms": 10998,
+            "http_status": null,
+            "id": "E900975",
+            "issue_type": "upstream_outage",
+            "meta": {
+              "cctvip": "73604",
+              "resolver": "z3_cache",
+              "source": "UTIC",
+              "z3_cache_age_hours": 0.1954142575
+            },
+            "name": "[국도18호선]포산삼거리",
+            "ok": false,
+            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
+            "reason": "request_error",
+            "region_key": "jindo",
+            "region_label": "진도",
+            "resolver": "worker_z3_cache",
+            "source": "UTIC",
+            "status": "active"
+          },
+          {
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:37:25Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
+            "distance_km": 5.369,
+            "elapsed_ms": 3399,
+            "http_status": null,
+            "id": "E900969",
+            "issue_type": "upstream_outage",
+            "meta": {
+              "cctvip": "73583",
+              "resolver": "z3_cache",
+              "source": "UTIC",
+              "z3_cache_age_hours": 0.19846942833333334
+            },
+            "name": "[국도18호선]정거럼재삼거리인근",
+            "ok": false,
+            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
+            "reason": "request_error",
+            "region_key": "jindo",
+            "region_label": "진도",
+            "resolver": "worker_z3_cache",
+            "source": "UTIC",
+            "status": "active"
+          },
+          {
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:37:28Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
+            "distance_km": 6.086,
+            "elapsed_ms": 3004,
+            "http_status": null,
+            "id": "E900968",
+            "issue_type": "upstream_outage",
+            "meta": {
+              "cctvip": "73607",
+              "resolver": "z3_cache",
+              "source": "UTIC",
+              "z3_cache_age_hours": 0.19941382416666667
+            },
+            "name": "[국도18호선]월가리마을회관인근",
+            "ok": false,
+            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
+            "reason": "request_error",
+            "region_key": "jindo",
+            "region_label": "진도",
+            "resolver": "worker_z3_cache",
+            "source": "UTIC",
+            "status": "active"
+          },
+          {
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:37:31Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
+            "distance_km": 7.744,
+            "elapsed_ms": 3195,
+            "http_status": null,
+            "id": "E900953",
+            "issue_type": "upstream_outage",
+            "meta": {
+              "cctvip": "73584",
+              "resolver": "z3_cache",
+              "source": "UTIC",
+              "z3_cache_age_hours": 0.20024841388888887
+            },
+            "name": "[국도18호선]군내교차로인근",
+            "ok": false,
+            "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
+            "reason": "request_error",
+            "region_key": "jindo",
+            "region_label": "진도",
+            "resolver": "worker_z3_cache",
+            "source": "UTIC",
+            "status": "active"
+          },
+          {
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:37:35Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=2.5)",
             "distance_km": 10.955,
-            "elapsed_ms": 5343,
+            "elapsed_ms": 3099,
             "http_status": null,
             "id": "E900966",
             "issue_type": "upstream_outage",
@@ -1951,7 +1799,7 @@
               "cctvip": "78814",
               "resolver": "z3_cache",
               "source": "UTIC",
-              "z3_cache_age_hours": 1.7996622558333333
+              "z3_cache_age_hours": 0.2011360875
             },
             "name": "[국도18호선]안농마을인근",
             "ok": false,
@@ -1964,29 +1812,25 @@
             "status": "active"
           },
           {
-            "category": "ok_hls_segment",
-            "checked_at": "2026-12-17T18:11:03Z",
-            "content_type": "text/plain",
+            "category": "network_error",
+            "checked_at": "2026-12-17T22:37:38Z",
+            "content_type": null,
+            "detail": "HTTPSConnectionPool(host='158.179.194.163.sslip.io', port=443): Read timed out. (read timeout=6.0)",
             "distance_km": 11.293,
-            "elapsed_ms": 896,
-            "http_status": 200,
+            "elapsed_ms": 8616,
+            "http_status": null,
             "id": "E900954",
-            "issue_type": "healthy",
+            "issue_type": "upstream_outage",
             "meta": {
               "cctvip": "73609",
-              "hls_segment": {
-                "bytes": 4096,
-                "content_type": "text/vnd.trolltech.linguist",
-                "depth": 1
-              },
               "resolver": "z3_cache",
               "source": "UTIC",
-              "z3_cache_age_hours": 1.8011465213888889
+              "z3_cache_age_hours": 0.20199717083333332
             },
             "name": "[국도18호선]금성마을인근",
-            "ok": true,
+            "ok": false,
             "probe_url": "https://cctv-proxy.pyw213.workers.dev/z3/…",
-            "reason": "HLS playlist and recent media segment reachable",
+            "reason": "request_error",
             "region_key": "jindo",
             "region_label": "진도",
             "resolver": "worker_z3_cache",
@@ -1994,13 +1838,19 @@
             "status": "active"
           }
         ],
-        "severity": "ok",
-        "shared_incident": null,
-        "status": "OK",
-        "success_rate": 0.9
+        "severity": "danger",
+        "shared_incident": {
+          "affected_candidates": 10,
+          "code": "SHARED_RESOLVER_OUTAGE",
+          "message": "UTIC worker_z3_cache 공통 해석 경로가 모든 후보에서 실패했습니다.",
+          "resolver": "worker_z3_cache",
+          "source": "UTIC"
+        },
+        "status": "IMPACT",
+        "success_rate": 0.0
       },
       "namyangju": {
-        "avg_ok_ms": null,
+        "avg_ok_ms": 1029,
         "candidate_ids": [
           "L180076",
           "L180075",
@@ -2014,9 +1864,17 @@
           "L180146"
         ],
         "checked": 10,
-        "dominant_failure": "network_error",
-        "failed": 10,
-        "failed_ids": [
+        "dominant_failure": null,
+        "failed": 0,
+        "failed_ids": [],
+        "failure_categories": {},
+        "fallback_rate": 0.0,
+        "fallback_used": 0,
+        "key": "namyangju",
+        "label": "남양주",
+        "min_ok": 2,
+        "passed": 10,
+        "passed_ids": [
           "L180076",
           "L180075",
           "L180196",
@@ -2028,17 +1886,7 @@
           "L180200",
           "L180146"
         ],
-        "failure_categories": {
-          "network_error": 10
-        },
-        "fallback_rate": 0.0,
-        "fallback_used": 0,
-        "key": "namyangju",
-        "label": "남양주",
-        "min_ok": 2,
-        "passed": 0,
-        "passed_ids": [],
-        "recommended_action": "수도권 시내 후보가 외곽도로에 밀리지 않도록 실사용 성공 이력과 시내 가중치를 함께 적용하세요.",
+        "recommended_action": "정상 후보가 확보되었습니다.",
         "recovery_plan": {
           "actions": [
             "catalog_preserve",
@@ -2046,34 +1894,34 @@
             "prefer_recent_success_candidates"
           ],
           "delete_policy": "never_delete_for_transient_failure",
-          "failed_resolvers": {
-            "direct": 10
-          },
-          "failed_sources": {
-            "UTIC": 10
-          },
-          "primary_failure": "network_error",
-          "status": "IMPACT"
+          "failed_resolvers": {},
+          "failed_sources": {},
+          "primary_failure": null,
+          "status": "OK"
         },
         "results": [
           {
-            "category": "network_error",
-            "checked_at": "2026-12-17T18:13:06Z",
-            "content_type": null,
-            "detail": "HTTPSConnectionPool(host='211.57.45.101', port=443): Max retries exceeded with url: /media/L180009/chunklist.m3u8 (Caused by ConnectTimeoutError(<HTTPSConnection(host='211.57.45.10",
+            "category": "ok_hls_segment",
+            "checked_at": "2026-12-17T22:39:54Z",
+            "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 11.952,
-            "elapsed_ms": 2503,
-            "http_status": null,
+            "elapsed_ms": 844,
+            "http_status": 200,
             "id": "L180076",
-            "issue_type": "upstream_outage",
+            "issue_type": "healthy",
             "meta": {
+              "hls_segment": {
+                "bytes": 4096,
+                "content_type": "text/vnd.trolltech.linguist",
+                "depth": 0
+              },
               "resolver": "direct",
               "source": "UTIC"
             },
             "name": "마석윗3",
-            "ok": false,
+            "ok": true,
             "probe_url": "https://211.57.45.101/media/…",
-            "reason": "request_error",
+            "reason": "HLS playlist and recent media segment reachable",
             "region_key": "namyangju",
             "region_label": "남양주",
             "resolver": "direct",
@@ -2081,23 +1929,27 @@
             "status": "active"
           },
           {
-            "category": "network_error",
-            "checked_at": "2026-12-17T18:13:09Z",
-            "content_type": null,
-            "detail": "HTTPSConnectionPool(host='211.57.45.101', port=443): Max retries exceeded with url: /media/L180111/chunklist.m3u8 (Caused by ConnectTimeoutError(<HTTPSConnection(host='211.57.45.10",
+            "category": "ok_hls_segment",
+            "checked_at": "2026-12-17T22:39:57Z",
+            "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 12.565,
-            "elapsed_ms": 2503,
-            "http_status": null,
+            "elapsed_ms": 1836,
+            "http_status": 200,
             "id": "L180075",
-            "issue_type": "upstream_outage",
+            "issue_type": "healthy",
             "meta": {
+              "hls_segment": {
+                "bytes": 4096,
+                "content_type": "text/vnd.trolltech.linguist",
+                "depth": 0
+              },
               "resolver": "direct",
               "source": "UTIC"
             },
             "name": "마석사거리(웹)",
-            "ok": false,
+            "ok": true,
             "probe_url": "https://211.57.45.101/media/…",
-            "reason": "request_error",
+            "reason": "HLS playlist and recent media segment reachable",
             "region_key": "namyangju",
             "region_label": "남양주",
             "resolver": "direct",
@@ -2105,23 +1957,27 @@
             "status": "active"
           },
           {
-            "category": "network_error",
-            "checked_at": "2026-12-17T18:13:11Z",
-            "content_type": null,
-            "detail": "HTTPSConnectionPool(host='211.57.45.101', port=443): Max retries exceeded with url: /media/L180065/chunklist.m3u8 (Caused by ConnectTimeoutError(<HTTPSConnection(host='211.57.45.10",
+            "category": "ok_hls_segment",
+            "checked_at": "2026-12-17T22:40:00Z",
+            "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 9.173,
-            "elapsed_ms": 2503,
-            "http_status": null,
+            "elapsed_ms": 853,
+            "http_status": 200,
             "id": "L180196",
-            "issue_type": "upstream_outage",
+            "issue_type": "healthy",
             "meta": {
+              "hls_segment": {
+                "bytes": 4096,
+                "content_type": "text/vnd.trolltech.linguist",
+                "depth": 0
+              },
               "resolver": "direct",
               "source": "UTIC"
             },
             "name": "창현A앞4 (2)",
-            "ok": false,
+            "ok": true,
             "probe_url": "https://211.57.45.101/media/…",
-            "reason": "request_error",
+            "reason": "HLS playlist and recent media segment reachable",
             "region_key": "namyangju",
             "region_label": "남양주",
             "resolver": "direct",
@@ -2129,23 +1985,27 @@
             "status": "active"
           },
           {
-            "category": "network_error",
-            "checked_at": "2026-12-17T18:13:14Z",
-            "content_type": null,
-            "detail": "HTTPSConnectionPool(host='211.57.45.101', port=443): Max retries exceeded with url: /media/L180007/chunklist.m3u8 (Caused by ConnectTimeoutError(<HTTPSConnection(host='211.57.45.10",
+            "category": "ok_hls_segment",
+            "checked_at": "2026-12-17T22:40:03Z",
+            "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 9.173,
-            "elapsed_ms": 2503,
-            "http_status": null,
+            "elapsed_ms": 1103,
+            "http_status": 200,
             "id": "L180195",
-            "issue_type": "upstream_outage",
+            "issue_type": "healthy",
             "meta": {
+              "hls_segment": {
+                "bytes": 4096,
+                "content_type": "text/vnd.trolltech.linguist",
+                "depth": 0
+              },
               "resolver": "direct",
               "source": "UTIC"
             },
             "name": "창현A앞4 (1)",
-            "ok": false,
+            "ok": true,
             "probe_url": "https://211.57.45.101/media/…",
-            "reason": "request_error",
+            "reason": "HLS playlist and recent media segment reachable",
             "region_key": "namyangju",
             "region_label": "남양주",
             "resolver": "direct",
@@ -2153,23 +2013,27 @@
             "status": "active"
           },
           {
-            "category": "network_error",
-            "checked_at": "2026-12-17T18:13:16Z",
-            "content_type": null,
-            "detail": "HTTPSConnectionPool(host='211.57.45.101', port=443): Max retries exceeded with url: /media/L180292/chunklist.m3u8 (Caused by ConnectTimeoutError(<HTTPSConnection(host='211.57.45.10",
+            "category": "ok_hls_segment",
+            "checked_at": "2026-12-17T22:40:06Z",
+            "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 2.275,
-            "elapsed_ms": 2503,
-            "http_status": null,
+            "elapsed_ms": 842,
+            "http_status": 200,
             "id": "L180232",
-            "issue_type": "upstream_outage",
+            "issue_type": "healthy",
             "meta": {
+              "hls_segment": {
+                "bytes": 4096,
+                "content_type": "text/vnd.trolltech.linguist",
+                "depth": 0
+              },
               "resolver": "direct",
               "source": "UTIC"
             },
             "name": "호평IC삼거리",
-            "ok": false,
+            "ok": true,
             "probe_url": "https://211.57.45.101/media/…",
-            "reason": "request_error",
+            "reason": "HLS playlist and recent media segment reachable",
             "region_key": "namyangju",
             "region_label": "남양주",
             "resolver": "direct",
@@ -2177,23 +2041,27 @@
             "status": "active"
           },
           {
-            "category": "network_error",
-            "checked_at": "2026-12-17T18:13:19Z",
-            "content_type": null,
-            "detail": "HTTPSConnectionPool(host='211.57.45.101', port=443): Max retries exceeded with url: /media/L180013/chunklist.m3u8 (Caused by ConnectTimeoutError(<HTTPSConnection(host='211.57.45.10",
+            "category": "ok_hls_segment",
+            "checked_at": "2026-12-17T22:40:09Z",
+            "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 0.989,
-            "elapsed_ms": 2503,
-            "http_status": null,
+            "elapsed_ms": 829,
+            "http_status": 200,
             "id": "L180205",
-            "issue_type": "upstream_outage",
+            "issue_type": "healthy",
             "meta": {
+              "hls_segment": {
+                "bytes": 4096,
+                "content_type": "text/vnd.trolltech.linguist",
+                "depth": 0
+              },
               "resolver": "direct",
               "source": "UTIC"
             },
             "name": "퇴계원사거리",
-            "ok": false,
+            "ok": true,
             "probe_url": "https://211.57.45.101/media/…",
-            "reason": "request_error",
+            "reason": "HLS playlist and recent media segment reachable",
             "region_key": "namyangju",
             "region_label": "남양주",
             "resolver": "direct",
@@ -2201,23 +2069,27 @@
             "status": "active"
           },
           {
-            "category": "network_error",
-            "checked_at": "2026-12-17T18:13:21Z",
-            "content_type": null,
-            "detail": "HTTPSConnectionPool(host='211.57.45.101', port=443): Max retries exceeded with url: /media/L180114/chunklist.m3u8 (Caused by ConnectTimeoutError(<HTTPSConnection(host='211.57.45.10",
+            "category": "ok_hls_segment",
+            "checked_at": "2026-12-17T22:40:11Z",
+            "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 3.385,
-            "elapsed_ms": 2503,
-            "http_status": null,
+            "elapsed_ms": 818,
+            "http_status": 200,
             "id": "L180238",
-            "issue_type": "upstream_outage",
+            "issue_type": "healthy",
             "meta": {
+              "hls_segment": {
+                "bytes": 4096,
+                "content_type": "text/vnd.trolltech.linguist",
+                "depth": 0
+              },
               "resolver": "direct",
               "source": "UTIC"
             },
             "name": "화도신도브래뉴(웹)",
-            "ok": false,
+            "ok": true,
             "probe_url": "https://211.57.45.101/media/…",
-            "reason": "request_error",
+            "reason": "HLS playlist and recent media segment reachable",
             "region_key": "namyangju",
             "region_label": "남양주",
             "resolver": "direct",
@@ -2225,23 +2097,27 @@
             "status": "active"
           },
           {
-            "category": "network_error",
-            "checked_at": "2026-12-17T18:13:24Z",
-            "content_type": null,
-            "detail": "HTTPSConnectionPool(host='211.57.45.101', port=443): Max retries exceeded with url: /media/L180145/chunklist.m3u8 (Caused by ConnectTimeoutError(<HTTPSConnection(host='211.57.45.10",
+            "category": "ok_hls_segment",
+            "checked_at": "2026-12-17T22:40:14Z",
+            "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 3.849,
-            "elapsed_ms": 2503,
-            "http_status": null,
+            "elapsed_ms": 841,
+            "http_status": 200,
             "id": "L180243",
-            "issue_type": "upstream_outage",
+            "issue_type": "healthy",
             "meta": {
+              "hls_segment": {
+                "bytes": 4096,
+                "content_type": "text/vnd.trolltech.linguist",
+                "depth": 0
+              },
               "resolver": "direct",
               "source": "UTIC"
             },
             "name": "화도청구아파트(웹)",
-            "ok": false,
+            "ok": true,
             "probe_url": "https://211.57.45.101/media/…",
-            "reason": "request_error",
+            "reason": "HLS playlist and recent media segment reachable",
             "region_key": "namyangju",
             "region_label": "남양주",
             "resolver": "direct",
@@ -2249,23 +2125,27 @@
             "status": "active"
           },
           {
-            "category": "network_error",
-            "checked_at": "2026-12-17T18:13:26Z",
-            "content_type": null,
-            "detail": "HTTPSConnectionPool(host='211.57.45.101', port=443): Max retries exceeded with url: /media/L180142/chunklist.m3u8 (Caused by ConnectTimeoutError(<HTTPSConnection(host='211.57.45.10",
+            "category": "ok_hls_segment",
+            "checked_at": "2026-12-17T22:40:17Z",
+            "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 4.289,
-            "elapsed_ms": 2503,
-            "http_status": null,
+            "elapsed_ms": 843,
+            "http_status": 200,
             "id": "L180200",
-            "issue_type": "upstream_outage",
+            "issue_type": "healthy",
             "meta": {
+              "hls_segment": {
+                "bytes": 4096,
+                "content_type": "text/vnd.trolltech.linguist",
+                "depth": 0
+              },
               "resolver": "direct",
               "source": "UTIC"
             },
             "name": "차산1교삼거리(웹)",
-            "ok": false,
+            "ok": true,
             "probe_url": "https://211.57.45.101/media/…",
-            "reason": "request_error",
+            "reason": "HLS playlist and recent media segment reachable",
             "region_key": "namyangju",
             "region_label": "남양주",
             "resolver": "direct",
@@ -2273,23 +2153,27 @@
             "status": "active"
           },
           {
-            "category": "network_error",
-            "checked_at": "2026-12-17T18:13:29Z",
-            "content_type": null,
-            "detail": "HTTPSConnectionPool(host='211.57.45.101', port=443): Max retries exceeded with url: /media/L180030/chunklist.m3u8 (Caused by ConnectTimeoutError(<HTTPSConnection(host='211.57.45.10",
+            "category": "ok_hls_segment",
+            "checked_at": "2026-12-17T22:40:20Z",
+            "content_type": "application/vnd.apple.mpegurl",
             "distance_km": 5.56,
-            "elapsed_ms": 2503,
-            "http_status": null,
+            "elapsed_ms": 1477,
+            "http_status": 200,
             "id": "L180146",
-            "issue_type": "upstream_outage",
+            "issue_type": "healthy",
             "meta": {
+              "hls_segment": {
+                "bytes": 4096,
+                "content_type": "text/vnd.trolltech.linguist",
+                "depth": 0
+              },
               "resolver": "direct",
               "source": "UTIC"
             },
             "name": "어냄이삼거리",
-            "ok": false,
+            "ok": true,
             "probe_url": "https://211.57.45.101/media/…",
-            "reason": "request_error",
+            "reason": "HLS playlist and recent media segment reachable",
             "region_key": "namyangju",
             "region_label": "남양주",
             "resolver": "direct",
@@ -2297,23 +2181,17 @@
             "status": "active"
           }
         ],
-        "severity": "danger",
-        "shared_incident": {
-          "affected_candidates": 10,
-          "code": "SHARED_RESOLVER_OUTAGE",
-          "message": "UTIC direct 공통 해석 경로가 모든 후보에서 실패했습니다.",
-          "resolver": "direct",
-          "source": "UTIC"
-        },
-        "status": "IMPACT",
-        "success_rate": 0.0
+        "severity": "ok",
+        "shared_incident": null,
+        "status": "OK",
+        "success_rate": 1.0
       }
     },
     "regions_total": 7,
     "severity": "danger",
     "status": "SERVICE_IMPACT"
   },
-  "generated_at": "2026-12-17T18:14:54Z",
+  "generated_at": "2026-12-17T22:41:29Z",
   "policy": {
     "catalog_preservation": "카메라는 삭제하지 않고 품질/카나리/실사용 데이터로 후순위 처리합니다.",
     "green_confidence": "녹색은 카메라 단위 실사용 성공 또는 카나리/품질 데이터가 충분할 때만 강하게 표시합니다.",
@@ -2333,12 +2211,12 @@
   "service_status": "SERVICE_IMPACT",
   "severity": "danger",
   "time": {
-    "generated_at": "2026-12-17T18:14:54Z",
-    "normalized_at": "2026-12-17T18:14:54Z",
+    "generated_at": "2026-12-17T22:41:29Z",
+    "normalized_at": "2026-12-17T22:41:30Z",
     "schema": "cctv-quality-time-v1",
-    "served_at": "2026-12-17T18:14:54Z",
+    "served_at": "2026-12-17T22:41:30Z",
     "source": "github-canary",
-    "source_age_minutes_at_normalization": 0.01,
-    "source_updated_at": "2026-12-17T18:14:54Z"
+    "source_age_minutes_at_normalization": 0.02,
+    "source_updated_at": "2026-12-17T22:41:29Z"
   }
 }
