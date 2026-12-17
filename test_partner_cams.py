@@ -21,9 +21,16 @@ class PartnerManifestTest(unittest.TestCase):
 
     def test_shipped_items_reach_world_tour_data(self):
         import json
-        ids = {i['id'] for i in json.load(open('data/world_tour_cams.json', encoding='utf-8'))['items']}
+        items = json.load(open('data/world_tour_cams.json', encoding='utf-8'))['items']
+        ids = {i['id'] for i in items}
         for e in P.load_manifest()['items']:
-            self.assertIn(f"partner-{e['id']}", ids)
+            if P.effective_embed_type(e) == 'link':
+                self.assertNotIn(f"partner-{e['id']}", ids)  # 직접 재생 불가 항목은 목록에 없다
+            else:
+                self.assertIn(f"partner-{e['id']}", ids)
+        for i in items:
+            if i.get('sourceType') == 'partner':
+                self.assertFalse(i.get('sourceOnly'))
 
     def test_permission_note_required(self):
         self.assertTrue(P.validate_entry(entry(permission={'status': 'public_link_only', 'note': ' '})))
@@ -68,14 +75,17 @@ class PartnerManifestTest(unittest.TestCase):
 
     def test_collector_skips_bad_entries_but_keeps_rest(self):
         import json, os, tempfile
-        manifest = {'items': [entry(), entry(id='bad', permission={'status': 'granted', 'note': ''})]}
+        playable = entry(id='ok', embed_type='hls', play_url='https://example.com/a.m3u8',
+                         permission={'status': 'public_stream', 'note': 'n', 'attribution': 'a', 'verified_at': '2026-12-17'})
+        manifest = {'items': [playable, entry(), entry(id='bad', permission={'status': 'granted', 'note': ''})]}
         with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
             json.dump(manifest, f, ensure_ascii=False)
         try:
             out = P.PartnerCollector(f.name).collect(today='2026-12-14', month=12)
         finally:
             os.unlink(f.name)
-        self.assertEqual([i['id'] for i in out], ['partner-demo-ski'])
+        # link 항목(demo-ski)과 오류 항목(bad)은 빠지고 직접 재생 가능한 것만 남는다
+        self.assertEqual([i['id'] for i in out], ['partner-ok'])
 
     def test_duplicate_ids_rejected(self):
         self.assertTrue(P.validate_manifest({'items': [entry(), entry()]}))
