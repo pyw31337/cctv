@@ -114,6 +114,12 @@ def policy_from_verdict(verdict: dict, attempts: int) -> dict:
     }
 
 
+def is_hidden_from_users(item: dict) -> bool:
+    """앱(canPlayWorldTourInApp)이 숨기는 항목인가. 'unchecked' 는 검사 전일 뿐이라 숨기지 않으므로 해당하지 않는다."""
+    status = str(item.get('playbackStatus') or '').lower()
+    return bool(item.get('sourceOnly')) or status in {'unavailable', 'embed_disabled', 'source-only'}
+
+
 def assess_failures(items: list[dict], history: dict, now: dt.datetime, max_workers: int,
                     fetch=fc.default_fetch) -> dict[str, dict]:
     """재생 안 되는 항목의 증거를 모아 일시/영구를 판정한다. 재생되는 항목은 실패 표시를 지운다(자동 복구).
@@ -121,10 +127,10 @@ def assess_failures(items: list[dict], history: dict, now: dt.datetime, max_work
     반환: {id: verdict}. 항목에는 failureKind/failureCause/hiddenSince/nextReviewAt 가 붙는다.
     썸네일 해시 이력은 history['cameras'][id]['thumb'] 에 쌓인다(주기 수집 = 멈춘 화면 감지).
     """
-    failing = [item for item in items if not in_app_playable(item) and str(item.get('id') or '')]
+    failing = [item for item in items if is_hidden_from_users(item) and str(item.get('id') or '')]
     for item in items:
-        if in_app_playable(item):
-            fc.clear_failure(item)
+        if not is_hidden_from_users(item):
+            fc.clear_failure(item)  # 재생되거나 검사 전(unchecked)이면 실패 표시를 지운다(자동 복구)
     if not failing:
         return {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:

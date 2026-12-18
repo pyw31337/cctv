@@ -130,6 +130,18 @@ class AssessAndRecoverTest(unittest.TestCase):
         for key in fc.FAILURE_FIELDS:
             self.assertNotIn(key, item)
 
+    def test_unchecked_visible_items_are_not_marked_hidden(self):
+        # 앱이 그대로 보여 주는 'unchecked' 항목은 숨긴 것이 아니므로 실패 표시도, 퇴출도 없다
+        item = yt(sourceOnly=False, playbackStatus='unchecked', embedUrl='https://www.youtube.com/embed/AAAAAAAAAAA')
+        verdicts = audit.assess_failures([item], {'cameras': {}}, NOW, 2, fake_fetch({'oembed': 200}))
+        self.assertEqual(verdicts, {})
+        self.assertNotIn('failureKind', item)
+        # 이전 실행에서 잘못 붙은 표시도 지운다
+        item.update({'failureKind': 'temporary', 'failureCause': 'stream_offline', 'hiddenSince': NOW.isoformat()})
+        audit.assess_failures([item], {'cameras': {}}, NOW, 2, fake_fetch({'oembed': 200}))
+        for key in fc.FAILURE_FIELDS:
+            self.assertNotIn(key, item)
+
     def test_permanent_embedding_disabled_verdict(self):
         item = yt()
         verdicts = audit.assess_failures([item], {'cameras': {}}, NOW, 2, fake_fetch({'oembed': 401}))
