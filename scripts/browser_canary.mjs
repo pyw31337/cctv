@@ -246,7 +246,7 @@ async function main() {
         && item.duplicate_stream_keys.length === 0
         && item.duplicate_camera_ids.length === 0
         && item.mapping_errors.length === 0).length,
-      service_impact_critical_failed: results.filter(item => item.key === 'namyangju' && !item.ok).length,
+      service_impact_critical_failed: results.filter(item => ['guri', 'namyangju'].includes(item.key) && !item.ok).length,
       hard_failed: results.filter(item => item.duplicate_stream_keys.length > 0
         || item.duplicate_camera_ids.length > 0
         || item.mapping_errors.length > 0).length,
@@ -254,9 +254,9 @@ async function main() {
   };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, `${JSON.stringify(payload, null, 2)}\n`);
-  // Upstream camera outages are service-impact telemetry, not a CI failure.
-  // Fail only on structural identity violations; those can regress the catalog.
-  if (payload.summary.hard_failed > 0) process.exitCode = 1;
+  if (payload.summary.hard_failed > 0 || payload.summary.service_impact_failed > 0) {
+    process.exitCode = 1;
+  }
 }
 
 main().catch(error => {
