@@ -2278,7 +2278,7 @@ function switchMode(mode) {
     updateContextActionButton();
 
     // Map Initialization (Lazy)
-    const hasKakaoMaps = Boolean(window.kakao?.maps);
+    const hasKakaoMaps = Boolean(window.kakao?.maps?.Map);
     if (mode === 'map' && !hasKakaoMaps) {
         // The Kakao SDK is loaded async (it used to block first paint). Wait for
         // it instead of giving up, then initialise the map once it is ready.
@@ -9126,12 +9126,13 @@ function cleanupDomesticVideoGrid() {
 // === Map ===
 /** Resolve once the async-loaded Kakao Maps SDK is usable. */
 function waitForKakaoSdk(timeoutMs = 12000) {
-    if (window.kakao?.maps) return Promise.resolve(true);
+    const usable = () => Boolean(window.kakao?.maps?.Map);
+    if (usable()) return Promise.resolve(true);
     if (window.__cctvKakaoWait) return window.__cctvKakaoWait;
     window.__cctvKakaoWait = new Promise(resolve => {
         const started = Date.now();
         const poll = () => {
-            if (window.kakao?.maps) return resolve(true);
+            if (usable()) return resolve(true);
             if (Date.now() - started > timeoutMs) return resolve(false);
             setTimeout(poll, 120);
         };

@@ -22,6 +22,8 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://unpkg.com" crossorigin>
     <link rel="dns-prefetch" href="//dapi.kakao.com">
+    <link rel="dns-prefetch" href="//t1.kakaocdn.net">
+    <link rel="preconnect" href="https://t1.kakaocdn.net" crossorigin>
     <link rel="dns-prefetch" href="//tile.openstreetmap.org">
     <link rel="dns-prefetch" href="//cctvsec.ktict.co.kr">
     <link rel="dns-prefetch" href="//gits.gg.go.kr">
@@ -48,11 +50,37 @@
     </style>
 
     <!-- Kakao Maps -->
-    <!-- Kakao maps SDK must load synchronously: its loader uses document.write,
-         which is ignored when the script is async (map then fails with
-         "kakao.maps.LatLng is not a constructor"). -->
-    <script type="text/javascript"
-        src="//dapi.kakao.com/v2/maps/sdk.js?appkey=0236cfffa7cfef34abacd91a6d7c73c0&libraries=services,clusterer"></script>
+    <!-- sdk.js 는 기본(autoload=true)에서 document.write 로 본체(kakao.js)를 넣는다.
+         그래서 async 로 붙이면 지도가 "kakao.maps.LatLng is not a constructor" 로 깨지고,
+         동기로 붙이면 카카오가 느리거나 503 일 때 문서 파싱이 멈춰 페이지 전체가 뜨지 않는다
+         (2026-12-17 LDS smoke: cctv 60초 타임아웃).
+         autoload=false + kakao.maps.load() 는 document.write 를 쓰지 않으므로
+         비동기로 붙여도 지도가 정상 생성된다. app.js 의 waitForKakaoSdk() 가 완료를 기다린다. -->
+    <script type="text/javascript">
+      (function () {
+        var KAKAO_SDK = 'https://dapi.kakao.com/v2/maps/sdk.js?appkey=0236cfffa7cfef34abacd91a6d7c73c0&libraries=services,clusterer&autoload=false';
+        var ready = function () { return !!(window.kakao && window.kakao.maps && window.kakao.maps.Map); };
+        var settle;
+        window.__cctvKakaoReady = new Promise(function (resolve) { settle = resolve; });
+        var done = false;
+        function finish(ok) { if (done) return; done = true; settle(ok); }
+        function start() {
+          if (ready()) return finish(true);
+          if (!(window.kakao && window.kakao.maps && typeof window.kakao.maps.load === 'function')) return finish(false);
+          try {
+            window.kakao.maps.load(function () { finish(ready()); });
+          } catch (e) { finish(false); }
+        }
+        if (ready()) { finish(true); return; }
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = KAKAO_SDK;
+        s.onload = start;
+        s.onerror = function () { finish(false); };
+        (document.head || document.documentElement).appendChild(s);
+        setTimeout(function () { finish(ready()); }, 20000);
+      })();
+    </script>
 
 <!-- brand:brand-2026-12-07 -->
 <link rel="icon" href="./favicon.ico?v=20261217-0ca8db64" sizes="any">
