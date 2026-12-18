@@ -9156,8 +9156,10 @@ function cleanupDomesticVideoGrid() {
 }
 
 // === Map ===
-/** Resolve once the async-loaded Kakao Maps SDK is usable. */
-function waitForKakaoSdk(timeoutMs = 12000) {
+/** Resolve once the async-loaded Kakao Maps SDK is usable.
+ *  로더(__cctvKakaoReady)가 실패를 확정하면 그때 멈추고, 성공하면 폴링이 120ms 안에 집는다.
+ *  카카오가 느린 GitHub 러너에서도 로더 자체의 20초 상한까지는 기다린다(2026-12-18 LDS smoke). */
+function waitForKakaoSdk(timeoutMs = 25000) {
     const usable = () => Boolean(window.kakao?.maps?.Map);
     if (usable()) return Promise.resolve(true);
     if (window.__cctvKakaoWait) return window.__cctvKakaoWait;
@@ -9169,6 +9171,10 @@ function waitForKakaoSdk(timeoutMs = 12000) {
             setTimeout(poll, 120);
         };
         poll();
+        const loader = window.__cctvKakaoReady;
+        if (loader && typeof loader.then === 'function') {
+            loader.then(ok => { if (!ok) { window.__cctvKakaoWait = null; resolve(false); } }).catch(() => {});
+        }
     });
     return window.__cctvKakaoWait;
 }
