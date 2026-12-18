@@ -251,6 +251,10 @@ def z3_cache_age_hours(cache: dict) -> float | None:
 
 
 def resolve_probe_url(cam: dict, z3_cache: dict) -> tuple[str, str, dict]:
+    override = cam.get("_probe_url_override")
+    if isinstance(override, str) and override.startswith(("http://", "https://")):
+        resolver = str(cam.get("_probe_resolver") or "alternate")
+        return override, resolver, {"source": source_of(cam), "resolver": resolver}
     url = camera_url(cam)
     source = source_of(cam)
     meta: dict[str, Any] = {"source": source, "resolver": "direct"}
@@ -486,7 +490,13 @@ def probe_camera(cam: dict, z3_cache: dict) -> dict:
                 hls_probe_url = normalize_z3_stream_url(resolved_url)
             else:
                 ok, category, reason = False, "resolver_invalid", "resolver did not return a stream URL"
-        if ok and (category == "ok_hls" or hls_probe_url != probe_url):
+        if ok and hls_probe_url != probe_url and ".mp4" in urlparse(hls_probe_url).path.lower():
+            media_resp, media_body = read_probe_prefix(hls_probe_url, HLS_SEGMENT_SAMPLE_BYTES)
+            ok = media_resp.status_code < 400 and len(media_body) >= HLS_SEGMENT_MIN_BYTES
+            category = "ok_video_segment" if ok else "media_error"
+            reason = "resolver media reachable" if ok else f"media HTTP {media_resp.status_code}"
+            meta["media_segment"] = {"bytes": len(media_body), "http_status": media_resp.status_code}
+        elif ok and (category == "ok_hls" or hls_probe_url != probe_url):
             ok, category, reason, hls_meta = verify_hls_segment(hls_probe_url)
             meta["hls_segment"] = hls_meta
         result.update({
@@ -526,6 +536,29 @@ def probe_camera(cam: dict, z3_cache: dict) -> dict:
     return result
 
 
+def alternate_probe_candidate(cam: dict, z3_cache: dict) -> tuple[dict, str] | None:
+    probe_url, resolver, meta = resolve_probe_url(cam, z3_cache)
+    if resolver.startswith("oracle_") and probe_url.startswith(ORACLE_BASE + "/"):
+        alternate_url = WORKER_BASE + probe_url[len(ORACLE_BASE):]
+        alternate_resolver = "worker_" + resolver[len("oracle_"):]
+    elif resolver == "worker_z3_cache":
+        cctvip = meta.get("cctvip")
+        if not cctvip:
+            return None
+        alternate_url = f"{ORACLE_BASE}/utic?kind=Z3&cctvid={quote(str(cam.get('id') or ''))}&cctvip={quote(str(cctvip))}"
+        alternate_resolver = "oracle_z3"
+    elif resolver.startswith("worker_") and probe_url.startswith(WORKER_BASE + "/"):
+        alternate_url = ORACLE_BASE + probe_url[len(WORKER_BASE):]
+        alternate_resolver = "oracle_" + resolver[len("worker_"):]
+    else:
+        return None
+    candidate = dict(cam)
+    candidate["_probe_url_override"] = alternate_url
+    candidate["_probe_resolver"] = alternate_resolver
+    candidate["backup_urls"] = []
+    return candidate, alternate_resolver
+
+
 def probe_camera_with_deadline(cam: dict, z3_cache: dict) -> dict:
     """Prevent one stalled regional upstream from blocking all canaries."""
     def timeout_handler(_signum, _frame):
@@ -536,6 +569,15 @@ def probe_camera_with_deadline(cam: dict, z3_cache: dict) -> dict:
     try:
         result = probe_camera(cam, z3_cache)
         if not result.get("ok"):
+            alternate = alternate_probe_candidate(cam, z3_cache)
+            if alternate:
+                candidate, alternate_resolver = alternate
+                alternate_result = probe_camera(candidate, z3_cache)
+                if alternate_result.get("ok"):
+                    alternate_result["fallback_used"] = True
+                    alternate_result["fallback_source"] = result.get("resolver")
+                    alternate_result["primary_failure"] = result.get("category")
+                    return alternate_result
             backups = cam.get("backup_urls") if isinstance(cam.get("backup_urls"), list) else []
             for backup in backups[:3]:
                 backup_url = backup.get("url") if isinstance(backup, dict) else backup

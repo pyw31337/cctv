@@ -7784,7 +7784,21 @@ function createVideoElement(cctv, sourceIndex = 0) {
         // legacy Fly relay could deliver an initial playlist then fail during
         // segment loading, causing visible camera hopping in the 4-up grid.
         const gitsUrl = `${PUBLIC_PROXY_BASE}/gits?id=${encodeURIComponent(gitsId)}&_t=${Date.now()}`;
-        const failGits = () => {
+        let gitsWorkerTried = false;
+        const failGits = async () => {
+            if (!gitsWorkerTried && video.parentElement) {
+                gitsWorkerTried = true;
+                try {
+                    const workerResp = await fetch(`${WORKER_PROXY_BASE}/gits?id=${encodeURIComponent(gitsId)}&_t=${Date.now()}`, { cache: 'no-store' });
+                    const workerUrl = workerResp.ok ? (await workerResp.text()).trim() : '';
+                    if (workerUrl.startsWith('http') && video.parentElement) {
+                        if (video.hls) { video.hls.destroy(); video.hls = null; }
+                        video.src = workerUrl;
+                        video.play().catch(() => {});
+                        return;
+                    }
+                } catch (_) {}
+            }
             if (video.parentElement) triggerFailover(video.parentElement);
         };
 
@@ -7954,8 +7968,14 @@ function createVideoElement(cctv, sourceIndex = 0) {
                         ? window.setTimeout(() => uticController.abort(), Z3_RESOLVER_TIMEOUT_MS)
                         : null;
                     try {
-                        const resp = await fetch(workerUrl, { redirect: 'follow', signal: uticController?.signal });
-                        if (!resp.ok) throw new Error('utic ' + resp.status);
+                        let resp;
+                        try {
+                            resp = await fetch(workerUrl, { redirect: 'follow', signal: uticController?.signal });
+                            if (!resp.ok) throw new Error('utic ' + resp.status);
+                        } catch (workerError) {
+                            resp = await fetch(`${PUBLIC_PROXY_BASE}/utic?${uticSearch}&_t=${Date.now()}`, { redirect: 'follow' });
+                            if (!resp.ok) throw workerError;
+                        }
                         const body = (await resp.text()).trim();
                         streamUrl = body.startsWith('http') ? body : resp.url;
                         if (!streamUrl || !streamUrl.startsWith('http')) throw new Error('bad url');
