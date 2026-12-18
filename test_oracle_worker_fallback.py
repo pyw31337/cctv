@@ -28,6 +28,12 @@ class OracleWorkerFallbackTests(unittest.TestCase):
         app = (Path(__file__).parent / "js" / "app.js").read_text(encoding="utf-8")
         self.assertIn("gitsWorkerTried", app)
         self.assertIn("${WORKER_PROXY_BASE}/gits?id=", app)
+        self.assertIn(
+            "if (window.Hls && Hls.isSupported()) {\n"
+            "                            startGitsHls(fallbackUrl);",
+            app,
+        )
+        self.assertIn("hls.loadSource(streamUrl)", app)
         self.assertIn("${PUBLIC_PROXY_BASE}/utic?${uticSearch}", app)
 
 

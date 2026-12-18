@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 CANARY = (ROOT / "scripts" / "browser_canary.mjs").read_text(encoding="utf-8")
 INDEX_HTML = (ROOT / "index.html").read_text(encoding="utf-8")
 APP_JS = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
+CANARY_GATE = (ROOT / "scripts" / "browser_canary_gate.py").read_text(encoding="utf-8")
 
 
 class BrowserCanaryHighwaySelectorTests(unittest.TestCase):
@@ -40,6 +41,13 @@ class BrowserCanaryHighwaySelectorTests(unittest.TestCase):
         # 경부선 결과로 보고하게 된다. 복귀 배너 + 패널 교체를 기다린다.
         self.assertIn("waitForFunction(({ before, route }) =>", CANARY)
         self.assertIn("precip-restore-banner", CANARY)
+
+
+    def test_service_impact_playback_failures_are_enforced(self):
+        self.assertIn("payload.summary.service_impact_failed > 0", CANARY)
+        self.assertIn("['guri', 'namyangju'].includes(item.key)", CANARY)
+        self.assertIn("service_impact_failed", CANARY_GATE)
+        self.assertIn("browser playback canary service-impact failure", CANARY_GATE)
 
 
 if __name__ == "__main__":

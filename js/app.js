@@ -7785,32 +7785,16 @@ function createVideoElement(cctv, sourceIndex = 0) {
         // segment loading, causing visible camera hopping in the 4-up grid.
         const gitsUrl = `${PUBLIC_PROXY_BASE}/gits?id=${encodeURIComponent(gitsId)}&_t=${Date.now()}`;
         let gitsWorkerTried = false;
-        const failGits = async () => {
-            if (!gitsWorkerTried && video.parentElement) {
-                gitsWorkerTried = true;
-                try {
-                    const workerResp = await fetch(`${WORKER_PROXY_BASE}/gits?id=${encodeURIComponent(gitsId)}&_t=${Date.now()}`, { cache: 'no-store' });
-                    const workerUrl = workerResp.ok ? (await workerResp.text()).trim() : '';
-                    if (workerUrl.startsWith('http') && video.parentElement) {
-                        if (video.hls) { video.hls.destroy(); video.hls = null; }
-                        video.src = workerUrl;
-                        video.play().catch(() => {});
-                        return;
-                    }
-                } catch (_) {}
+        const startGitsHls = (streamUrl) => {
+            if (video.hls) {
+                video.hls.destroy();
+                video.hls = null;
             }
-            if (video.parentElement) triggerFailover(video.parentElement);
-        };
-
-        video.onended = failGits;
-        if (window.Hls && Hls.isSupported()) {
             const hls = new Hls({
                 enableWorker: true,
                 lowLatencyMode: true,
                 capLevelToPlayerSize: true,
                 manifestLoadingTimeOut: 12000,
-                // Fix 4: 차가운 프록시는 1회 재시도가 너무 가혹하다. 2회로
-                // 완화한다 — 12초 워치독 + 18초 세션 시한이 상한을 잡는다.
                 manifestLoadingMaxRetry: 2,
                 levelLoadingMaxRetry: 2,
                 fragLoadingMaxRetry: 2,
@@ -7825,15 +7809,43 @@ function createVideoElement(cctv, sourceIndex = 0) {
                 video.play().catch(() => {});
             });
             hls.on(Hls.Events.ERROR, function (event, data) {
-                if (data && (data.fatal || data.type === Hls.ErrorTypes.MEDIA_ERROR)) {
+                if (data && (data.fatal || data.type === Hls.ErrorTypes.MEDIA_ERROR) && video.hls === hls) {
+                    video.hls = null;
                     hls.destroy();
                     failGits();
                 }
             });
+            video.hls = hls;
             hls.attachMedia(video);
             bindHlsLiveCheck(hls, video);
-            hls.loadSource(gitsUrl);
-            video.hls = hls;
+            hls.loadSource(streamUrl);
+        };
+        const failGits = async () => {
+            if (!gitsWorkerTried && video.parentElement) {
+                gitsWorkerTried = true;
+                try {
+                    const workerResp = await fetch(`${WORKER_PROXY_BASE}/gits?id=${encodeURIComponent(gitsId)}&_t=${Date.now()}`, { cache: 'no-store' });
+                    if (!workerResp.ok) throw new Error(`worker GITS resolver HTTP ${workerResp.status}`);
+                    const fallbackUrl = (await workerResp.text()).trim();
+                    if (!/^https?:\/\//i.test(fallbackUrl)) throw new Error('worker GITS resolver returned no stream URL');
+                    if (video.parentElement) {
+                        if (window.Hls && Hls.isSupported()) {
+                            startGitsHls(fallbackUrl);
+                        } else {
+                            video.src = fallbackUrl;
+                        }
+                        return;
+                    }
+                } catch (error) {
+                    console.warn('[GITS] Worker fallback failed:', error);
+                }
+            }
+            if (video.parentElement) triggerFailover(video.parentElement);
+        };
+
+        video.onended = failGits;
+        if (window.Hls && Hls.isSupported()) {
+            startGitsHls(gitsUrl);
         } else {
             video.src = gitsUrl;
             video.onerror = failGits;
