@@ -43,11 +43,15 @@ class BrowserCanaryHighwaySelectorTests(unittest.TestCase):
         self.assertIn("precip-restore-banner", CANARY)
 
 
-    def test_service_impact_playback_failures_are_enforced(self):
-        self.assertIn("payload.summary.service_impact_failed > 0", CANARY)
-        self.assertIn("['guri', 'namyangju'].includes(item.key)", CANARY)
-        self.assertIn("service_impact_failed", CANARY_GATE)
-        self.assertIn("browser playback canary service-impact failure", CANARY_GATE)
+    def test_only_structural_and_core_region_failures_are_enforced(self):
+        # 구조적 회귀와 핵심 지역(수도권·고속도로) 실패만 CI 실패로 본다.
+        # 외부 원천/프록시 장애(독도·제주·대전·진도)는 경고로만 기록한다.
+        self.assertIn("CORE_REGION_KEYS = ['guri', 'namyangju', 'highway_gyeongbu']", CANARY)
+        self.assertIn("payload.summary.hard_failed > 0 || coreFailed.length > 0", CANARY)
+        self.assertNotIn("payload.summary.service_impact_failed > 0", CANARY)
+        self.assertIn("CORE_REGION_KEYS", CANARY_GATE)
+        self.assertIn("core-region playback failure", CANARY_GATE)
+        self.assertIn("external service-impact warnings", CANARY_GATE)
 
 
 if __name__ == "__main__":

@@ -25,6 +25,12 @@ const REGIONS = [
   { key: 'dokdo', name: '독도', lat: 37.23936, lng: 131.8686 },
 ];
 
+// 정상 가동이 보장돼야 하는 핵심 지역(수도권·고속도로). 이 지역의 재생 실패는
+// 실제 회귀로 보고 워크플로를 실패시킨다. 독도·제주·대전·진도처럼 외부 원천
+// 스트림이나 외부 프록시에 의존하는 지역의 장애는 경고(service-impact)로만
+// 기록하고 통과시킨다.
+const CORE_REGION_KEYS = ['guri', 'namyangju', 'highway_gyeongbu'];
+
 function targetUrl(region) {
   const url = new URL(APP_BASE);
   url.searchParams.set('lat', String(region.lat));
@@ -225,36 +231,41 @@ async function main() {
       } finally {
         await page.close().catch(() => {});
       }
-      console.log(`[browser-canary] ${region.key} ok=${result.ok} first=${result.first_frame_ms ?? '-'}ms panels=${result.ready_panel_count}/${result.panel_count} videos=${result.playing_count}/${result.video_count}`);
+      console.log(`[browser-canary] ${region.key}${CORE_REGION_KEYS.includes(region.key) ? ' (core)' : ''} ok=${result.ok} first=${result.first_frame_ms ?? '-'}ms panels=${result.ready_panel_count}/${result.panel_count} videos=${result.playing_count}/${result.video_count}`);
       results.push(result);
     }
   } finally {
     await browser.close();
   }
 
+  const isStructuralFailure = item => item.duplicate_stream_keys.length > 0
+    || item.duplicate_actual_stream_keys.length > 0
+    || item.duplicate_camera_ids.length > 0
+    || item.mapping_errors.length > 0;
+  const coreFailed = results.filter(item => CORE_REGION_KEYS.includes(item.key) && !item.ok);
   const payload = {
     generated_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
     app_base: APP_BASE,
     timeout_ms: TIMEOUT_MS,
     mode: 'scheduled_real_browser_playback',
+    core_region_keys: CORE_REGION_KEYS,
     results,
     summary: {
       checked: results.length,
       passed: results.filter(item => item.ok).length,
       failed: results.filter(item => !item.ok).length,
-      service_impact_failed: results.filter(item => !item.ok
-        && item.duplicate_stream_keys.length === 0
-        && item.duplicate_camera_ids.length === 0
-        && item.mapping_errors.length === 0).length,
-      service_impact_critical_failed: results.filter(item => ['guri', 'namyangju'].includes(item.key) && !item.ok).length,
-      hard_failed: results.filter(item => item.duplicate_stream_keys.length > 0
-        || item.duplicate_camera_ids.length > 0
-        || item.mapping_errors.length > 0).length,
+      service_impact_failed: results.filter(item => !item.ok && !isStructuralFailure(item)).length,
+      // 핵심 지역 실패 수(기존 필드명 유지). 게이트는 이 값과 hard_failed만 실패로 본다.
+      service_impact_critical_failed: coreFailed.length,
+      core_failed: coreFailed.length,
+      hard_failed: results.filter(isStructuralFailure).length,
     },
   };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, `${JSON.stringify(payload, null, 2)}\n`);
-  if (payload.summary.hard_failed > 0 || payload.summary.service_impact_failed > 0) {
+  // 구조적 회귀와 핵심 지역 재생 실패만 CI 실패로 판정한다. 외부 스트림·프록시
+  // 장애(service-impact)는 리포트에 경고로 남기고 통과시킨다.
+  if (payload.summary.hard_failed > 0 || coreFailed.length > 0) {
     process.exitCode = 1;
   }
 }
