@@ -7708,3 +7708,80 @@ body[data-mode="world"] .search-box input { padding-right: 52px; }
   font-size: 11px; font-weight: 600; line-height: 1.5;
   color: #fff; background: rgba(71, 85, 105, 0.88);
 }
+
+/* ==========================================================================
+   LDS §16 · §24 — 상단 로고·워드마크 바와 마이페이지 진입 (2026-12-19)
+   하단 검색바(#header)는 그대로 두고, 화면 맨 위에 얇은 브랜드 바를 둔다.
+   로고는 배경 없는 파비콘 오브제(22px) + '렛츠 뷰' 워드마크, 우측 끝은 마이페이지 링크다.
+   ========================================================================== */
+.brandbar {
+    flex: none;
+    position: relative;
+    z-index: 1001;
+    width: 100%;
+    background: var(--bg-primary);
+    border-bottom: 1px solid var(--border-color);
+    padding-top: env(safe-area-inset-top, 0px);
+    box-sizing: border-box;
+}
+.brandbar-in {
+    display: flex;
+    align-items: center;
+    gap: var(--lds-sp-2, 8px);
+    width: 100%;
+    max-width: 1320px;
+    min-height: 48px;
+    margin: 0 auto;
+    padding: 0 var(--lds-sp-4, 16px);
+    box-sizing: border-box;
+}
+.brand-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lds-sp-2, 8px);
+    flex: none;
+    height: 40px;
+    color: var(--text-primary);
+    text-decoration: none;
+    white-space: nowrap;
+}
+.brand-link:focus-visible, .brandbar-me:focus-visible {
+    outline: 2px solid #86efac;
+    outline-offset: 2px;
+    border-radius: 8px;
+}
+.brand-sym { width: 22px; height: 22px; object-fit: contain; flex: none; display: block; }
+.brand-word { font-size: var(--lds-fs-lg, 17px); font-weight: 800; letter-spacing: -.03em; }
+.brandbar-spacer { flex: 1 1 auto; }
+.brandbar .lauth-slot { gap: 2px; }
+.brandbar .lauth-btn, .brandbar .lauth-bell { color: var(--text-primary); height: 40px; }
+.brandbar-me {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--lds-sp-1, 4px);
+    flex: none;
+    min-height: var(--lds-hit, 44px);
+    padding: 0 var(--lds-sp-2, 8px);
+    border-radius: var(--lds-r-full, 999px);
+    color: var(--text-secondary);
+    font-size: var(--lds-fs-sm, 13px);
+    font-weight: 700;
+    letter-spacing: -.01em;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.brandbar-me svg { flex: none; }
+.brandbar-me:hover, .brandbar-me:focus-visible { color: var(--text-primary); background: rgba(148, 163, 184, 0.12); }
+@media (max-width: 359px) {
+    .brandbar-in { padding: 0 var(--lds-sp-3, 12px); }
+    .brandbar-me span { display: none; }
+    .brandbar-me { width: 44px; padding: 0; }
+}
+
+/* LDS §29-11 · §31-4 — 작은 버튼(보이는 크기 유지)의 터치 히트 영역을 44px로 넓힌다 (2026-12-19) */
+.panel-pin-btn, .btn-share-search, .highway-route-card-action, .wp-mode, .wp-card-fav, .search-clear { position: relative; }
+.panel-pin-btn::after, .btn-share-search::after, .highway-route-card-action::after, .wp-mode::after, .wp-card-fav::after { content: ""; position: absolute; inset: -6px; border-radius: inherit; }
+.search-clear::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
+.highway-filter-chip { position: relative; }
+.highway-filter-chip::after { content: ""; position: absolute; inset: -7px 0; }

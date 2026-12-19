@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko" data-lets-app="cctv">
+<html lang="ko" data-lets-app="cctv" data-lets-nosearch>
 
 <head>
     <meta charset="UTF-8">
@@ -30,6 +30,8 @@
     <link rel="dns-prefetch" href="//cctv.its.go.kr">
     <link rel="stylesheet" href="https://pyw31337.github.io/lets/sdk/lds-tokens.css?v=20261218-08bdfd65">
     <link rel="stylesheet" href="https://pyw31337.github.io/lets/sdk/lds-base.css?v=20261218-08bdfd65">
+    <link rel="stylesheet" href="https://pyw31337.github.io/lets/sdk/lets-auth.css?v=20261219a">
+    <script defer src="https://pyw31337.github.io/lets/sdk/lets-auth.js?v=20261219a"></script>
     <link rel="stylesheet" href="css/style.css?v=20261218-08bdfd65">
     <link rel="stylesheet" href="css/lds-controls.css?v=20261218-08bdfd65">
     <style>
@@ -43,7 +45,8 @@
     .info-mark::after { content: ""; position: absolute; inset: -12px; border-radius: 50%; }
     .info-tip { position: absolute; z-index: 1100; width: max-content; max-width: min(280px, calc(100vw - 32px)); padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px); border-radius: var(--lds-r-md, 10px); border: 1px solid rgba(148,163,184,.4); background: rgba(15,23,42,.97); color: #e2e8f0; font-size: var(--lds-fs-caption, 12px); line-height: 1.6; box-shadow: 0 12px 32px rgba(2,6,23,.45); white-space: normal; text-align: left; }
     .info-tip[hidden] { display: none; }
-    .search-row .info-tip { bottom: calc(100% + 8px); right: 0; }
+    /* 320px: 툴팁이 검색줄(가까운순 버튼·검색창)을 덮지 않도록 하단 바 전체 위에 띄운다. */
+    .search-row .info-tip { position: fixed; left: var(--lds-sp-3, 12px); right: var(--lds-sp-3, 12px); top: auto; bottom: calc(var(--bottom-bar-space) + env(safe-area-inset-bottom, 0px) + 10px); width: auto; max-width: none; z-index: 3000; }
     .page-meta-row { display: flex; align-items: center; gap: var(--lds-sp-2, 8px); margin-top: var(--lds-sp-2, 8px); }
     .page-meta-row .page-meta { margin-top: 0; }
     .page-meta-row .info-tip { top: calc(100% + 8px); left: 0; }
@@ -110,6 +113,21 @@
     
     <body>
 <h1 style="position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">렛츠 뷰 · 전국 실시간 CCTV</h1>
+    <!-- LDS §16 — 상단 로고(배경 없는 파비콘 오브제 + 워드마크)와 마이페이지 진입(§24-1-8) -->
+    <header class="brandbar" id="brandbar">
+        <div class="brandbar-in">
+            <a class="brand-link" href="./" aria-label="렛츠 뷰 홈">
+                <img class="brand-sym" src="favicon-64.png" alt="" width="22" height="22" decoding="async">
+                <span class="brand-word">렛츠 뷰</span>
+            </a>
+            <span class="brandbar-spacer"></span>
+            <div class="lauth" data-lets-account></div>
+            <a class="brandbar-me" href="me.html" aria-label="마이페이지" title="마이페이지">
+                <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+                <span>마이페이지</span>
+            </a>
+        </div>
+    </header>
     <!-- Header: 하단 검색바 + 5개 탭(주변·지도·고속도로·세계·저장). 검색바는 장소 기반 탭(주변·지도)과 세계 탭에서만 보인다. -->
     <header id="header">
         <div class="bottom-bar">
@@ -466,6 +484,16 @@
         // (i) 마크 뒤 툴팁에 둔다. hover / click / touch 모두로 열리고,
         // 바깥 클릭·Esc로 닫힌다. 숨김 지연 150ms(경계 떨림으로 깜빡이지 않게).
         (function () {
+            /* LDS §27 — 화면의 시각은 한국 표준시(24시간제) + 실제 요일로 표기한다 */
+            var KST_DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+            function fmtKst(iso) {
+                var t = Date.parse(iso);
+                if (!isFinite(t)) return String(iso || '');
+                var d = new Date(t + 9 * 3600 * 1000);
+                var p = function (n) { return (n < 10 ? '0' : '') + n; };
+                return d.getUTCFullYear() + '.' + p(d.getUTCMonth() + 1) + '.' + p(d.getUTCDate())
+                    + ' (' + KST_DAYS[d.getUTCDay()] + ') ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
+            }
             var HIDE_MS = 150;
             function wireInfoMark(markId, tipId) {
                 var mark = document.getElementById(markId);
@@ -523,7 +551,7 @@
                         var raw = (d && d.generated_at) || null;
                         if (!raw) throw new Error('no generated_at');
                         var at = new Date(raw);
-                        var label = String(raw).slice(0, 10) + ' ' + String(raw).slice(11, 16) + ' (UTC)';
+                        var label = fmtKst(raw);
                         var stale = !isNaN(at.getTime()) && (Date.now() - at.getTime() > STALE_MS);
                         listTip.textContent = 'CCTV 목록 기준: ' + label +
                             (stale ? ' · 오래된 목록입니다. 일부 CCTV가 현재와 다를 수 있습니다.'
