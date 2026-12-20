@@ -1,4 +1,12 @@
 // Lazy-loaded World Tour module
+/* LDS §32 (v5.9.0) — 공용 마이크로인터랙션 SDK(sdk/lds-motion.js) 로더 대기 */
+const whenMotion = (fn, tries = 100) => {
+    (function tick(left) {
+        if (window.LDSMotion) { try { fn(window.LDSMotion); } catch (e) { /* 무시 */ } return; }
+        if (left <= 0) return;
+        setTimeout(() => tick(left - 1), 50);
+    })(tries);
+};
 export function createWorldTourApi(ctx) {
     const {
         state,
@@ -91,6 +99,7 @@ function renderWorldTourFavoriteButton(cam, variant = 'card') {
             type="button"
             class="world-tour-favorite-btn world-tour-favorite-btn-${escapeWorldTourHtml(variant)} ${isActive ? 'active' : ''}"
             data-world-tour-favorite="${escapeWorldTourHtml(cam.id)}"
+            data-lds-heart="true"
             aria-pressed="${isActive}"
             aria-label="${escapeWorldTourHtml(`${cam.title} ${title}`)}"
             title="${escapeWorldTourHtml(title)}"
@@ -690,6 +699,7 @@ function renderWorldTourVideoHero(selected) {
                     data-world-tour-snapshot-refresh="${refreshMs}"
                     loading="eager"
                     decoding="async"
+                    data-lds-blur
                 />
                 <div class="world-tour-snapshot-overlay">
                     <span class="world-tour-snapshot-badge">${escapeWorldTourHtml(sourceLabel)} 정지 스냅샷</span>
@@ -699,7 +709,7 @@ function renderWorldTourVideoHero(selected) {
     } else {
         mediaHtml = `
             <div class="world-tour-video world-tour-external-preview">
-                ${selected.thumbnailUrl ? `<img src="${escapeWorldTourHtml(selected.thumbnailUrl)}" alt="${escapeWorldTourHtml(selected.title)} preview" loading="lazy">` : ''}
+                ${selected.thumbnailUrl ? `<img src="${escapeWorldTourHtml(selected.thumbnailUrl)}" alt="${escapeWorldTourHtml(selected.title)} preview" loading="lazy" data-lds-blur>` : ''}
                 <div class="world-tour-external-copy">
                     <span>${escapeWorldTourHtml(sourceLabel)} 공식 플레이어</span>
                     <strong>이 영상은 원본 사이트에서 안정적으로 재생됩니다.</strong>
@@ -1499,6 +1509,8 @@ function bindWorldTourListPanel(root, cams, selected) {
         if (favoriteButton) {
             event.preventDefault();
             event.stopPropagation();
+            /* LDS §32-1 하트 터뜨리기 — 새로 담을 때만 1회 */
+            if (favoriteButton.getAttribute('aria-pressed') !== 'true') whenMotion(m => m.heartBurst(favoriteButton, { size: 96 }));
             toggleWorldTourFavorite(favoriteButton.dataset.worldTourFavorite);
             rerenderWithList();
             return;
@@ -1836,12 +1848,13 @@ function renderWorldPageCard(cam, selectedId) {
             aria-label="${escapeWorldTourHtml(`${cam.title} ${playable ? '영상 보기' : '원본 사이트 열기'}`)}">
             <div class="wp-card-media">
                 ${thumb
-                    ? `<img class="wp-card-thumb" src="${escapeWorldTourHtml(thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+                    ? `<img class="wp-card-thumb" src="${escapeWorldTourHtml(thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-lds-blur>`
                     : `<span class="wp-card-fallback" aria-hidden="true">${escapeWorldTourHtml(regionLabel)}</span>`}
                 <span class="wp-card-live">${playable ? 'LIVE' : '원본'}</span>
                 ${cam.inSeason === false ? '<span class="wp-card-offseason">비시즌</span>' : ''}
                 <button type="button" class="wp-card-fav${favorite ? ' is-on' : ''}"
                     data-world-tour-favorite="${id}"
+                    data-lds-heart="true"
                     aria-pressed="${favorite}"
                     aria-label="${escapeWorldTourHtml(cam.title)} 즐겨찾기 ${favorite ? '해제' : '추가'}"
                     title="${favorite ? '즐겨찾기 해제' : '즐겨찾기 추가'}">${WORLD_TOUR_STAR_SVG}</button>
@@ -1869,7 +1882,7 @@ function renderWorldPageSelected(selected) {
             <div class="wp-selected-title-row">
                 <h2 class="wp-selected-title">${escapeWorldTourHtml(selected.title)}</h2>
                 <button type="button" class="wp-card-fav wp-selected-fav${favorite ? ' is-on' : ''}"
-                    data-world-tour-favorite="${id}" aria-pressed="${favorite}"
+                    data-world-tour-favorite="${id}" data-lds-heart="true" aria-pressed="${favorite}"
                     aria-label="즐겨찾기 ${favorite ? '해제' : '추가'}" title="즐겨찾기">${WORLD_TOUR_STAR_SVG}</button>
             </div>
             <p class="wp-selected-sub">${escapeWorldTourHtml(selected.subtitle || `${selected.city || ''} · ${getWorldTourCountryLabel(selected.country)}`)}</p>
@@ -2082,6 +2095,7 @@ function bindWorldPage(host, cams, selected, visibleCams) {
         button.addEventListener('click', event => {
             event.preventDefault();
             event.stopPropagation();
+            if (button.getAttribute('aria-pressed') !== 'true') whenMotion(m => m.heartBurst(button, { size: 96 }));
             toggleWorldTourFavorite(button.dataset.worldTourFavorite);
             rerender({ keepSelected: true });
         });

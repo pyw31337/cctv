@@ -1508,8 +1508,9 @@ select {
 .dim-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.8);
-    /* 2x darker */
+    background: var(--lds-scrim, rgba(0, 0, 0, .5));
+    -webkit-backdrop-filter: blur(var(--lds-scrim-blur, 2px));
+    backdrop-filter: blur(var(--lds-scrim-blur, 2px));
     opacity: 0;
     visibility: hidden;
     transition: opacity var(--transition), visibility var(--transition);

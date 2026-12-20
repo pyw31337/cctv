@@ -3,6 +3,23 @@
  * Clean Rewrite: State-Driven, Event Delegation
  */
 
+/* LDS §32 (v5.9.0) — 공용 마이크로인터랙션 SDK(sdk/lds-motion.js) 로더 대기.
+   lets-auth.js 가 비동기로 싣기 때문에 첫 상호작용 시점에 아직 없을 수 있어 50ms 간격으로 재시도한다. */
+function whenMotion(fn, tries = 100) {
+    (function tick(left) {
+        if (window.LDSMotion) { try { fn(window.LDSMotion); } catch (e) { /* 화면을 막지 않는다 */ } return; }
+        if (left <= 0) return;
+        setTimeout(() => tick(left - 1), 50);
+    })(tries);
+}
+/* LDS §32-2 그 자리에서 펩치기 — 영상 레이어를 열기 직전에 눌린 카드/항목을 기억한다 */
+let _ldsLastClickTarget = null;
+document.addEventListener('click', (e) => {
+    _ldsLastClickTarget = e.target && e.target.closest
+        ? e.target.closest('.video-panel, .search-result-item, .cctv-favorite-item, .wp-card, .world-tour-card, #highway-route-list button, #world-list button, .saved-section-body .search-result-item')
+        : null;
+}, true);
+
 // === Z3 Cache (its.go.kr snapshot via Oracle first, static GitHub fallback) ===
 let z3CacheData = null;
 let _lastKnownBandwidth = null;
@@ -731,6 +748,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderQualityControls();
     hydrateWorldTourFavorites();
     hydrateCctvFavorites();
+
+    // LDS §32-7 당기면 늘어나기 — 맨 위에서 당기면 새로고침. 지도 탭에서는 카카오맵 끌기를 가로채지 않는다.
+    whenMotion(m => {
+        const de = document.documentElement;
+        if (de.__ldsPullBound) return;
+        de.setAttribute('data-lds-pull', '64');
+        m.bindPull(de, { content: document.getElementById('main') || document.body, threshold: 64, onRefresh: () => location.reload() });
+    });
+    const kakaoMapEl = document.getElementById('kakao-map');
+    if (kakaoMapEl) {
+        ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'pointerdown', 'pointermove', 'pointerup'].forEach(evt => {
+            kakaoMapEl.addEventListener(evt, e => e.stopPropagation(), { passive: true });
+        });
+    }
     // initCompareModeButton(); // 전국 주요 도시 라이브 entry point removed per request
 
     // Initial State
@@ -1797,7 +1828,7 @@ function renderSavedPage() {
     const total = bookmarks.length + favoriteCctvs.length + favoriteWorldCams.length;
     const section = (title, count, body) => `
         <section class="saved-section">
-            <h2 class="saved-section-title">${title}${count ? `<span class="search-section-count">${count}</span>` : ''}</h2>
+            <h2 class="saved-section-title">${title}${count ? `<span class="search-section-count" data-lds-roll>${count}</span>` : ''}</h2>
             <div class="saved-section-body">${body}</div>
         </section>`;
     let html = '';
@@ -1828,8 +1859,9 @@ function renderSavedPage() {
     });
     const meta = $('#saved-page-meta');
     if (meta) {
-        meta.textContent = total > 0
-            ? `즐겨찾기 ${total}개 · 최근 검색 ${history.length}개`
+        /* LDS §32-5 숫자 굴리기 — 즐겨찾기·최근 검색 수 */
+        meta.innerHTML = total > 0
+            ? `즐겨찾기 <b data-lds-roll>${total}</b>개 · 최근 검색 <b data-lds-roll>${history.length}</b>개`
             : '';
     }
 }
@@ -2038,7 +2070,11 @@ function setupEventListeners() {
             setSortMode(sortSelect.value);
         });
     });
-    $('#highway-token-retry')?.addEventListener('click', () => refreshHighwayTokenCache());
+    $('#highway-token-retry')?.addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        whenMotion(m => m.setButtonLoading(btn, true));
+        Promise.resolve(refreshHighwayTokenCache()).finally(() => whenMotion(m => m.setButtonLoading(btn, false)));
+    });
     $$('[data-quality-sort]').forEach(button => {
         button.addEventListener('click', () => setSortMode(button.dataset.qualitySort));
     });
@@ -2179,6 +2215,8 @@ function setupEventListeners() {
                     openSearchPointVideoView(itemData);
                 }
             } else if (actionBtn.dataset.action === 'bookmark') {
+                const wasBookmarked = getBookmarks().some(b => b.name === itemData.name);
+                if (!wasBookmarked) whenMotion(m => m.heartBurst(actionBtn, { size: 88 }));
                 toggleBookmark(itemData);
             } else if (actionBtn.dataset.action === 'delete') {
                 deleteHistoryItem(itemData.name);
@@ -2541,7 +2579,7 @@ function renderSearchItem(item, isBookmarked, options = {}) {
             </div>
             <div class="search-result-actions">
                 ${(isWorld || hasPoint) ? `<button class="btn-share-search" data-action="share-video" title="${isWorld ? '글로벌 영상 링크 복사' : '4분할 영상 링크 복사'}" aria-label="${isWorld ? '글로벌 영상 링크 복사' : '4분할 영상 링크 복사'}">${SEARCH_VIDEO_SHARE_SVG}</button>` : ''}
-                <button class="btn-bookmark ${bookmarkClass}" data-action="bookmark" title="${isBookmarked ? '즐겨찾기 해제' : '즐겨찾기 추가'}" aria-pressed="${isBookmarked}" aria-label="${isBookmarked ? '즐겨찾기 해제' : '즐겨찾기 추가'}">
+                <button class="btn-bookmark ${bookmarkClass}" data-action="bookmark" data-lds-heart="true" title="${isBookmarked ? '즐겨찾기 해제' : '즐겨찾기 추가'}" aria-pressed="${isBookmarked}" aria-label="${isBookmarked ? '즐겨찾기 해제' : '즐겨찾기 추가'}">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="${isBookmarked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
                         <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
                     </svg>
@@ -2557,7 +2595,13 @@ function renderSearchItem(item, isBookmarked, options = {}) {
 function showSearchProgress() {
     const resultsEl = $('#search-results');
     if (!resultsEl) return;
-    resultsEl.innerHTML = '<div class="search-empty">검색 중…</div>';
+    /* LDS §32-6 뼈대 먼저 보이기 — 검색 중 목록 자리에 스켈레톤 뼈대 */
+    resultsEl.innerHTML = '<div class="lds-skeleton-group" style="padding:12px 14px" aria-hidden="true">'
+        + '<span class="lds-skeleton lds-skeleton--title"></span>'
+        + '<span class="lds-skeleton lds-skeleton--text"></span>'
+        + '<span class="lds-skeleton lds-skeleton--text" style="width:70%"></span>'
+        + '<span class="lds-skeleton lds-skeleton--text" style="width:52%"></span></div>'
+        + '<div class="search-empty">검색 중…</div>';
     resultsEl.classList.add('active');
     document.querySelector('#dim-overlay')?.classList.add('active');
 }
@@ -2593,7 +2637,12 @@ async function handleSearchInput(e) {
 
 async function handleSearchSubmit() {
     const query = $('#search-input').value.trim();
-    if (!query) return;
+    if (!query) {
+        /* LDS §32-4 흔들어 알리기 — 빈 검색 제출 */
+        const searchInput = $('#search-input');
+        if (searchInput) whenMotion(m => m.shake(searchInput));
+        return;
+    }
 
     const requestToken = ++searchRequestToken;
 
@@ -5641,7 +5690,7 @@ async function shareCurrentView(cctv) {
         } catch (_) { /* meta updates are best-effort */ }
     }
 
-    await copyShareUrl(shareUrl);
+    return copyShareUrl(shareUrl);
 }
 
 function openIssueReporter(cctv) {
@@ -10638,7 +10687,7 @@ function renderCctvFavoriteButton(cctv) {
     const active = isCctvFavorite(cctv);
     const title = active ? '즐겨찾기 해제' : '즐겨찾기 추가';
     return `
-        <button id="video-layer-favorite" class="layer-action-btn favorite-toggle ${active ? 'active' : ''}" title="${title}" aria-pressed="${active}" aria-label="${title}">
+        <button id="video-layer-favorite" class="layer-action-btn favorite-toggle ${active ? 'active' : ''}" data-lds-heart="true" title="${title}" aria-pressed="${active}" aria-label="${title}">
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="${active ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
             </svg>
@@ -10846,7 +10895,7 @@ function showVideoLayerUrlLoading(cctv) {
     const titleEl = $('#video-layer-title');
     if (titleEl) titleEl.textContent = cctv.name || 'CCTV';
     showStreamLoadingIndicator(frame, '영상 주소를 받아오는 중', '주소가 도착하면 자동으로 재생합니다.');
-    layer.classList.add('active');
+    revealVideoLayer(layer, _ldsLastClickTarget);
     syncUrlState();
     setTimeout(() => {
         if (state.activeCctvId !== cctv.id) return;
@@ -11037,6 +11086,8 @@ function openVideoLayer(cctv, options = {}) {
         favoriteBtn.setAttribute('aria-label', t);
         const svg = favoriteBtn.querySelector('svg');
         if (svg) svg.setAttribute('fill', nowActive ? 'currentColor' : 'none');
+        /* LDS §32-1 하트 터뜨리기 — 즐겨찾기를 새로 담을 때만 1회 */
+        if (nowActive) whenMotion(m => m.heartBurst(favoriteBtn, { size: 96 }));
     };
 
     let shareBtn = $('#video-layer-share');
@@ -11048,7 +11099,17 @@ function openVideoLayer(cctv, options = {}) {
         shareBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51 15.42 17.49"/><path d="M15.41 6.51 8.59 10.49"/></svg>`;
         actionContainer.insertBefore(shareBtn, $('#video-layer-close'));
     }
-    shareBtn.onclick = () => shareCurrentView(displayCctv);
+    shareBtn.onclick = () => {
+        /* LDS §32-8 버튼 안 로딩 → §32-9 체크로 끝내기 */
+        whenMotion(m => m.setButtonLoading(shareBtn, true));
+        Promise.resolve(shareCurrentView(displayCctv)).then(ok => {
+            whenMotion(m => {
+                m.setButtonLoading(shareBtn, false);
+                if (ok) m.setButtonDone(shareBtn, { resetAfter: 1600 });
+                else m.shake(shareBtn);
+            });
+        }).catch(() => whenMotion(m => { m.setButtonLoading(shareBtn, false); m.shake(shareBtn); }));
+    };
 
     let reportBtn = $('#video-layer-report');
     if (!reportBtn) {
@@ -11086,9 +11147,20 @@ function openVideoLayer(cctv, options = {}) {
         });
     }
 
-    layer.classList.add('active');
+    /* LDS §32-2 그 자리에서 펼치기 — 누른 카드/항목 자리에서 영상 레이어가 펼쳐진다 */
+    revealVideoLayer(layer, options.from || _ldsLastClickTarget);
     syncUrlState();
     setTimeout(updateUticLayout, 350); // Initial check
+}
+
+function revealVideoLayer(layer, from) {
+    if (!layer) return;
+    const show = () => layer.classList.add('active');
+    if (from && from.isConnected) {
+        whenMotion(m => m.expandInPlace(from, show, { target: layer.querySelector('.video-layer-content') || layer }));
+    } else {
+        show();
+    }
 }
 
 function closeVideoLayer() {
