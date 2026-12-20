@@ -62,6 +62,21 @@ class HandleLiveTest(unittest.TestCase):
             raise RuntimeError('quota')
         self.assertIsNone(b.resolve_youtube_handle_live('@x', 'K', boom))
 
+    def test_outcomes_are_counted(self):
+        stats = {}
+        b.resolve_youtube_handle_live('@a', 'K', self._fetch([{'id': 'UC' + 'a' * 22}], [{'id': {'videoId': 'AAAAAAAAAAA'}}]), stats=stats)
+        b.resolve_youtube_handle_live('@b', 'K', self._fetch([], []), stats=stats)
+        b.resolve_youtube_handle_live('@c', 'K', self._fetch([{'id': 'UC1'}], []), stats=stats)
+
+        def quota(url):
+            raise RuntimeError('HTTP Error 403: quotaExceeded')
+
+        def other(url):
+            raise RuntimeError('timed out')
+        b.resolve_youtube_handle_live('@d', 'K', quota, stats=stats)
+        b.resolve_youtube_handle_live('@e', 'K', other, stats=stats)
+        self.assertEqual(stats, {'resolved': 1, 'no_channel': 1, 'not_live': 1, 'quota': 1, 'error': 1})
+
     def test_channel_known_but_offline_is_temporary(self):
         item = {'id': 'webcamhopper-map-1', 'sourceUrl': 'https://www.webcamhopper.com/map/1.html', 'youtubeChannelHandle': '@cabofrio-rj'}
         verdict = fc.classify(item, {'source_page': 200}, None, NOW)

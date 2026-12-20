@@ -1309,11 +1309,17 @@ def youtube_live_handles(text):
     return handles
 
 
-def resolve_youtube_handle_live(handle, api_key, fetch_json=None):
+def resolve_youtube_handle_live(handle, api_key, fetch_json=None, stats=None):
     """공식 Data API 로 핸들 → 채널 ID → 지금 방송 중인 videoId. 하나라도 못 찾으면 None(안전한 실패).
 
     페이지 스크래핑은 동의 화면·추천 채널이 섞여 채널 ID 를 신뢰할 수 없어서 쓰지 않는다.
+    stats(dict)가 주어지면 결과를 resolved / no_channel / not_live / quota / error 로 집계한다
+    (쿼터 소진과 '지금 방송 아님'을 로그에서 구분하기 위함).
     """
+    def note(kind):
+        if stats is not None:
+            stats[kind] = stats.get(kind, 0) + 1
+
     if not handle or not api_key:
         return None
     fetch_json = fetch_json or (lambda url: fetch_json_with_headers(url, timeout=18))
@@ -1323,13 +1329,20 @@ def resolve_youtube_handle_live(handle, api_key, fetch_json=None):
             f'{quote(handle)}&key={quote(api_key)}')
         channel_id = ((channels.get('items') or [{}])[0] or {}).get('id') if isinstance(channels, dict) else None
         if not channel_id:
+            note('no_channel')
             return None
         live = fetch_json(
             'https://www.googleapis.com/youtube/v3/search?part=id&type=video&eventType=live&maxResults=1'
             f'&channelId={quote(channel_id)}&key={quote(api_key)}')
         video_id = (((live.get('items') or [{}])[0] or {}).get('id') or {}).get('videoId') if isinstance(live, dict) else None
-        return video_id if video_id and re.fullmatch(r'[A-Za-z0-9_-]{11}', video_id) else None
-    except Exception:
+        if video_id and re.fullmatch(r'[A-Za-z0-9_-]{11}', video_id):
+            note('resolved')
+            return video_id
+        note('not_live')
+        return None
+    except Exception as error:
+        text = str(error).lower()
+        note('quota' if ('403' in text or 'quota' in text) else 'error')
         return None
 
 
@@ -3392,6 +3405,8 @@ def collect_webcamhopper(limit=WORLD_TOUR_WEBCAMHOPPER_LIMIT):
     items = []
     api_key = (os.getenv('YOUTUBE_DATA_API_KEY') or os.getenv('YOUTUBE_API_KEY') or '').strip()
     handle_budget = YOUTUBE_HANDLE_LIVE_LIMIT
+    handle_stats = {}
+    handles_seen = 0
     for url in links[:limit * 4]:
         try:
             page = fetch_text(url, timeout=14)
@@ -3427,10 +3442,11 @@ def collect_webcamhopper(limit=WORLD_TOUR_WEBCAMHOPPER_LIMIT):
             video_id = extract_youtube_id(page)
             handles = [] if video_id else youtube_live_handles(page)
             if handles:
+                handles_seen += 1
                 item['youtubeChannelHandle'] = handles[0]  # 판정기가 '채널은 있는데 지금 방송 없음'(일시적)을 가려내는 근거
                 if api_key and handle_budget > 0:
                     handle_budget -= 1
-                    video_id = resolve_youtube_handle_live(handles[0], api_key)
+                    video_id = resolve_youtube_handle_live(handles[0], api_key, stats=handle_stats)
             if video_id:
                 item['videoId'] = video_id
                 item['status'] = 'is_live'
@@ -3438,6 +3454,8 @@ def collect_webcamhopper(limit=WORLD_TOUR_WEBCAMHOPPER_LIMIT):
             items.append(item)
         if len(items) >= limit:
             break
+    print(f'webcamhopper handle-live: handles={handles_seen} api_key={"yes" if api_key else "no"} '
+          f'budget_left={handle_budget} results={handle_stats or {}}', flush=True)
     return items
 
 
