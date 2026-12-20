@@ -1277,6 +1277,62 @@ def resolve_youtube_channel_live(channel_url):
     return None
 
 
+SKYLINE_LISTING_TITLE = re.compile(r'^\s*(?:【LIVE】\s*)?Live\s+Cams?\s+in\b', re.I)
+SKYLINE_PLAYER_MARKER = re.compile(r'playerj|livee?\.m3u8|\.m3u8', re.I)
+
+
+def is_skyline_camera_page(text):
+    """카메라 상세 페이지인가. '볼차노 웹캠 85개' 같은 목록 페이지는 플레이어가 없고 제목이 'Live Cams in …' 이다."""
+    title = text_from_tag(text or '', 'title') or ''
+    if SKYLINE_LISTING_TITLE.search(title) or re.search(r'webcams?\s+streaming\s+now', title, re.I):
+        return False
+    return bool(SKYLINE_PLAYER_MARKER.search(text or ''))
+
+
+def is_non_camera_item(item):
+    """예전 수집기가 카메라로 잘못 받아 둔 목록 페이지(스카이라인 'Live Cams in …')."""
+    return str((item or {}).get('sourceType') or '').lower() == 'skyline' and bool(
+        SKYLINE_LISTING_TITLE.search(str((item or {}).get('title') or '')))
+
+
+YOUTUBE_HANDLE_LIVE_LIMIT = int(os.getenv('WORLD_TOUR_HANDLE_LIVE_LIMIT', '6'))
+YOUTUBE_HANDLE_LIVE_EXCLUDE = {'@webcamhopper'}
+
+
+def youtube_live_handles(text):
+    """페이지가 '/@핸들/live' 로 명시 링크한 YouTube 채널 핸들(사이트 자체 채널 제외, 중복 제거)."""
+    handles = []
+    for match in re.finditer(r'youtube\.com/(@[A-Za-z0-9_.%-]{2,60})/live\b', text or '', re.I):
+        handle = match.group(1)
+        if handle.lower() not in YOUTUBE_HANDLE_LIVE_EXCLUDE and handle not in handles:
+            handles.append(handle)
+    return handles
+
+
+def resolve_youtube_handle_live(handle, api_key, fetch_json=None):
+    """공식 Data API 로 핸들 → 채널 ID → 지금 방송 중인 videoId. 하나라도 못 찾으면 None(안전한 실패).
+
+    페이지 스크래핑은 동의 화면·추천 채널이 섞여 채널 ID 를 신뢰할 수 없어서 쓰지 않는다.
+    """
+    if not handle or not api_key:
+        return None
+    fetch_json = fetch_json or (lambda url: fetch_json_with_headers(url, timeout=18))
+    try:
+        channels = fetch_json(
+            'https://www.googleapis.com/youtube/v3/channels?part=id&forHandle='
+            f'{quote(handle)}&key={quote(api_key)}')
+        channel_id = ((channels.get('items') or [{}])[0] or {}).get('id') if isinstance(channels, dict) else None
+        if not channel_id:
+            return None
+        live = fetch_json(
+            'https://www.googleapis.com/youtube/v3/search?part=id&type=video&eventType=live&maxResults=1'
+            f'&channelId={quote(channel_id)}&key={quote(api_key)}')
+        video_id = (((live.get('items') or [{}])[0] or {}).get('id') or {}).get('videoId') if isinstance(live, dict) else None
+        return video_id if video_id and re.fullmatch(r'[A-Za-z0-9_-]{11}', video_id) else None
+    except Exception:
+        return None
+
+
 def extract_youtube_id(text):
     ids = []
     patterns = [
@@ -2413,6 +2469,8 @@ def collect_skyline(limit=WORLD_TOUR_SKYLINE_LIMIT):
             text = fetch_text(url, timeout=14)
         except Exception:
             return None
+        if not is_skyline_camera_page(text):
+            return None  # 목록 페이지(예: 볼차노 웹캠 85개)는 카메라가 아니다
         path_parts = [part for part in urlparse(url).path.strip('/').split('/') if part]
         if len(path_parts) < 5:
             return None
@@ -3332,6 +3390,8 @@ def collect_webcamhopper(limit=WORLD_TOUR_WEBCAMHOPPER_LIMIT):
                 links.append(url)
 
     items = []
+    api_key = (os.getenv('YOUTUBE_DATA_API_KEY') or os.getenv('YOUTUBE_API_KEY') or '').strip()
+    handle_budget = YOUTUBE_HANDLE_LIVE_LIMIT
     for url in links[:limit * 4]:
         try:
             page = fetch_text(url, timeout=14)
@@ -3365,6 +3425,12 @@ def collect_webcamhopper(limit=WORLD_TOUR_WEBCAMHOPPER_LIMIT):
         )
         if item:
             video_id = extract_youtube_id(page)
+            handles = [] if video_id else youtube_live_handles(page)
+            if handles:
+                item['youtubeChannelHandle'] = handles[0]  # 판정기가 '채널은 있는데 지금 방송 없음'(일시적)을 가려내는 근거
+                if api_key and handle_budget > 0:
+                    handle_budget -= 1
+                    video_id = resolve_youtube_handle_live(handles[0], api_key)
             if video_id:
                 item['videoId'] = video_id
                 item['status'] = 'is_live'
@@ -5223,6 +5289,7 @@ def main():
     # 국내 재난 CCTV(옹진군청 재난 CCTV)는 '세계 관광 라이브'가 아니다.
     # 예전 데이터(base)에서 다시 섞여 들어오지 않도록 여기서 걸러 낸다.
     items = [item for item in items if not is_domestic_disaster_item(item)]
+    items = [item for item in items if not is_non_camera_item(item)]
     from collectors.partner import enforce_policy as enforce_partner_policy
     fixed_partner = enforce_partner_policy(items)
     if fixed_partner:
