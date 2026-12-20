@@ -171,6 +171,10 @@ def classify(item: dict[str, Any], evidence: dict[str, Any], thumb_state: dict[s
         return verdict(TEMPORARY, cause)
     if evidence.get('thumb_status') == 200 and frozen_days(thumb_state, now) >= FROZEN_DAYS:
         return verdict(UNKNOWN, 'frozen_thumbnail')
+    if item.get('youtubeChannelHandle') and oembed is None:
+        # 사이트가 YouTube 라이브 채널을 명시했는데 지금 방송 중인 영상이 없음: 방송이 다시 시작되면 복구된다.
+        cause = 'long_offline' if hidden_days >= LONG_OFFLINE_DAYS else 'stream_offline'
+        return verdict(TEMPORARY, cause)
     if page == 200 and stream is None:
         return verdict(UNKNOWN, 'no_stream_detected')  # 페이지는 있는데 재생 주소를 못 찾음(수집기 점검 대상)
     return verdict(UNKNOWN, 'unclassified')

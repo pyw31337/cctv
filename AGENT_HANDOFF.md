@@ -124,6 +124,8 @@
 - 썸네일은 '파일이 열린다'가 아니라 **해시가 바뀌는지**를 `data/world_tour_playability_history.json` 의 `thumb` 에 주기 수집해, 7일 이상 같으면 '멈춘 화면'으로 본다.
 - 일시적 실패는 목록에 숨긴 채(`failureKind`/`failureCause`/`hiddenSince`/`nextReviewAt`) 남겨 매 감사마다 재검사하고, 다시 재생되면 표시를 지워 **자동 복구**한다. 영구 판정은 5회 연속 실패 후, 원인 불명은 14일, 일시적은 60일 넘게 계속될 때만 `retired` 로 옮기며 `retired` 도 증거 기반으로 재검토·복구한다.
 
+- 수집기 보강(2026-12-20): 스카이라인은 플레이어 없는 목록 페이지('Live Cams in …')를 카메라로 받지 않고(`is_skyline_camera_page`), 예전에 들어온 목록 항목은 병합 단계에서 제거(`is_non_camera_item`). webcamhopper 는 페이지가 `/@핸들/live` 로 명시 링크한 YouTube 채널을 공식 Data API(`forHandle` → `search eventType=live`)로 풀어 라이브 videoId 를 얻는다(`resolve_youtube_handle_live`, 키 없으면 건너뜀, 실행당 `WORLD_TOUR_HANDLE_LIVE_LIMIT`=6개, 약 600 쿼터). 방송이 없으면 `youtubeChannelHandle` 만 남겨 판정기가 일시적으로 분류하고 매일 재시도한다. 스카이라인 Referer 우회(`enrich_world_tour_cams_v3.py`)는 확장하지 않는다.
+
 ### 🔮 향후 고려 가능한 확장 아이디어
 - 지자체 신규 CCTV 오픈 시 다이렉트 HLS 매핑 확대.
 - 야간 모드 및 다크 테마 사용자 정의 팔레트 확장.
