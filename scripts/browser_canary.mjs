@@ -58,6 +58,37 @@ async function main() {
     for (const region of REGIONS) {
       const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
       const started = Date.now();
+      const pageErrors = [];
+      const consoleErrors = [];
+      const networkErrors = [];
+      const isOwnAsset = url => {
+        try {
+          const host = new URL(url).hostname.toLowerCase();
+          return host === 'pyw31337.github.io' || host === 'github.com' || host === 'raw.githubusercontent.com';
+        } catch (_) { return false; }
+      };
+      page.on('pageerror', error => {
+        if (pageErrors.length < 10) pageErrors.push(String(error?.message || error).slice(0, 200));
+      });
+      page.on('console', message => {
+        const text = String(message.text() || '');
+        if ((message.type() === 'error' || /startup-timeout|unhealthy|Stream failed|Failover|ERR_CONNECTION|net::ERR/i.test(text))
+          && consoleErrors.length < 15) {
+          consoleErrors.push(text.slice(0, 200));
+        }
+      });
+      page.on('response', response => {
+        if (response.status() < 400 || networkErrors.length >= 15) return;
+        if (isOwnAsset(response.url())) return;
+        networkErrors.push(`${response.status()} ${response.url().slice(0, 160)}`);
+      });
+      page.on('requestfailed', request => {
+        const failure = request.failure()?.errorText || 'requestfailed';
+        // hls.js 스스로 버리는 요청은 ERR_ABORTED로 끝난다 — 장애 증거가 아니다.
+        if (/ERR_ABORTED/i.test(failure) || networkErrors.length >= 15) return;
+        if (isOwnAsset(request.url())) return;
+        networkErrors.push(`${failure} ${request.url().slice(0, 160)}`);
+      });
       const result = {
         key: region.key,
         label: region.name,
@@ -74,6 +105,13 @@ async function main() {
         duplicate_camera_ids: [],
         panel_details: [],
         mapping_errors: [],
+        page_errors: [],
+        console_errors: [],
+        network_errors: [],
+        external_evidence: [],
+        external_cause: false,
+        structural_failure: false,
+        failure_cause: null,
         error_text: null,
       };
       try {
@@ -231,18 +269,41 @@ async function main() {
       } finally {
         await page.close().catch(() => {});
       }
-      console.log(`[browser-canary] ${region.key}${CORE_REGION_KEYS.includes(region.key) ? ' (core)' : ''} ok=${result.ok} first=${result.first_frame_ms ?? '-'}ms panels=${result.ready_panel_count}/${result.panel_count} videos=${result.playing_count}/${result.video_count}`);
+      // 원인 분류: 구조적 회귀(식별 중복·매핑 오류·JS 에러·패널 미렌더링)와
+      // 외부 스트림/프록시 장애(4xx·5xx, 연결 거부, startup-timeout/failover 로그)를
+      // 구분한다. 외부 득거가 없고 페이지 JS 에러도 없는데 재생이 실패하면
+      // 원인 불명(unexplained)으로 남겨 게이트가 핵심 지역 실패로 판정한다.
+      const streamConsolePattern = /startup-timeout|unhealthy|Stream failed|Failover|ERR_CONNECTION|net::ERR|Failed to load resource/i;
+      result.page_errors = pageErrors;
+      result.console_errors = consoleErrors;
+      result.network_errors = networkErrors;
+      result.external_evidence = [
+        ...networkErrors,
+        ...consoleErrors.filter(text => streamConsolePattern.test(text)),
+      ].slice(0, 10);
+      result.external_cause = result.external_evidence.length > 0;
+      result.structural_failure = result.duplicate_stream_keys.length > 0
+        || result.duplicate_actual_stream_keys.length > 0
+        || result.duplicate_camera_ids.length > 0
+        || result.mapping_errors.length > 0
+        || result.page_errors.length > 0
+        || result.panel_count < 4;
+      if (result.structural_failure) result.ok = false;
+      result.failure_cause = result.ok
+        ? 'ok'
+        : (result.structural_failure ? 'structural' : (result.external_cause ? 'external' : 'unexplained'));
+      console.log(`[browser-canary] ${region.key}${CORE_REGION_KEYS.includes(region.key) ? ' (core)' : ''} ok=${result.ok} cause=${result.failure_cause} first=${result.first_frame_ms ?? '-'}ms panels=${result.ready_panel_count}/${result.panel_count} videos=${result.playing_count}/${result.video_count} external_evidence=${result.external_evidence.length}`);
       results.push(result);
     }
   } finally {
     await browser.close();
   }
 
-  const isStructuralFailure = item => item.duplicate_stream_keys.length > 0
-    || item.duplicate_actual_stream_keys.length > 0
-    || item.duplicate_camera_ids.length > 0
-    || item.mapping_errors.length > 0;
+  const isStructuralFailure = item => item.structural_failure === true;
+  const isExternalCause = item => !item.ok && !isStructuralFailure(item) && item.external_cause === true;
   const coreFailed = results.filter(item => CORE_REGION_KEYS.includes(item.key) && !item.ok);
+  // 핵심 지역 재생 실패 중 구조적 회귀도, 외부 원인 증거도 없는 경우만 CI 실패.
+  const coreUnexplained = coreFailed.filter(item => !isStructuralFailure(item) && !isExternalCause(item));
   const payload = {
     generated_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
     app_base: APP_BASE,
@@ -255,17 +316,19 @@ async function main() {
       passed: results.filter(item => item.ok).length,
       failed: results.filter(item => !item.ok).length,
       service_impact_failed: results.filter(item => !item.ok && !isStructuralFailure(item)).length,
-      // 핵심 지역 실패 수(기존 필드명 유지). 게이트는 이 값과 hard_failed만 실패로 본다.
-      service_impact_critical_failed: coreFailed.length,
+      // 핵심 지역 재생 실패 수(기존 필드명 유지).
+      service_impact_critical_failed: results.filter(item => CORE_REGION_KEYS.includes(item.key) && !item.ok && !isStructuralFailure(item)).length,
       core_failed: coreFailed.length,
+      core_unexplained_failed: coreUnexplained.length,
+      external_caused_failed: results.filter(isExternalCause).length,
       hard_failed: results.filter(isStructuralFailure).length,
     },
   };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, `${JSON.stringify(payload, null, 2)}\n`);
-  // 구조적 회귀와 핵심 지역 재생 실패만 CI 실패로 판정한다. 외부 스트림·프록시
-  // 장애(service-impact)는 리포트에 경고로 남기고 통과시킨다.
-  if (payload.summary.hard_failed > 0 || coreFailed.length > 0) {
+  // 구조적 회귀와 '외부 원인 증거가 없는' 핵심 지역 실패만 CI 실패로 판정한다.
+  // 외부 스트림·프록시 장애(service-impact)는 리포트에 경고로 남기고 통과시킨다.
+  if (payload.summary.hard_failed > 0 || coreUnexplained.length > 0) {
     process.exitCode = 1;
   }
 }

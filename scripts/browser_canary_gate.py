@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Fail the browser canary on structural regressions or core-region playback failures.
+"""Fail the browser canary on structural regressions or unexplained core-region failures.
 
-- 구조적 회귀(카메라/스트림 중복, 카메라 식별 매핑 오류)는 실패로 판정한다.
+- 구조적 회귀(카메라/스트림 중복, 카메라 식별 매핑 오류, 페이지 JS 에러, 패널 미렌더링)는
+  어느 지역이든 실패로 판정한다.
 - 핵심 지역(수도권·고속도로: guri, namyangju, highway_gyeongbu)의 재생 실패는
-  실패로 판정한다.
-- 독도·제주·대전·진도처럼 외부 원천 스트림이나 외부 프록시에 의존하는 지역의
-  장애(HTTP 403/404/500, connection refused, 타임아웃 등)는 경고로만 기록하고
-  워크플로를 통과시킨다.
+  그 실행에서 외부 스트림/프록시 장애(HTTP 4xx/5xx, 연결 거부, startup-timeout 등)가
+  네트워크/콘솔 증거로 확인될 때만 경고로 낮춘다. 증거가 없으면 실패로 판정한다.
+- 독도·제주·대전·진도처럼 외부 원천 스트림이나 외부 프록시에 의존하는 비핵심 지역의
+  장애는 경고로만 기록하고 워크플로를 통과시킨다.
 """
 
 import json
@@ -18,12 +19,21 @@ CORE_REGION_KEYS = ("guri", "namyangju", "highway_gyeongbu")
 
 
 def _is_structural(result):
+    panel_count = result.get("panel_count")
+    if isinstance(panel_count, (int, float)) and panel_count < 4:
+        return True
     return bool(
-        result.get("duplicate_stream_keys")
+        result.get("structural_failure")
+        or result.get("duplicate_stream_keys")
         or result.get("duplicate_actual_stream_keys")
         or result.get("duplicate_camera_ids")
         or result.get("mapping_errors")
+        or result.get("page_errors")
     )
+
+
+def _has_external_evidence(result):
+    return bool(result.get("external_cause") or result.get("external_evidence"))
 
 
 def _region_detail(result):
@@ -66,24 +76,26 @@ def evaluate_report(report):
 
     structural_results = [item for item in results if _is_structural(item)]
     if hard_failed > 0 or structural_results:
+        js_errors = sum(len(item.get("page_errors") or []) for item in results)
         return (
             "browser playback canary structural regression detected: "
             f"structural={max(hard_failed, len(structural_results))}, "
-            f"service-impact={service_failed}, passed={passed}"
+            f"js-errors={js_errors}, service-impact={service_failed}, passed={passed}"
         ), []
 
     core_results = [item for item in results if item.get("key") in CORE_REGION_KEYS]
     core_failed = [item for item in core_results if not item.get("ok")]
-    if core_failed:
-        details = "; ".join(_region_detail(item) for item in core_failed)
+    core_unexplained = [item for item in core_failed if not _has_external_evidence(item)]
+    if core_unexplained:
+        details = "; ".join(_region_detail(item) for item in core_unexplained)
         return (
-            "browser playback canary core-region playback failure: "
-            f"core-failed={len(core_failed)}/{len(core_results)}, "
+            "browser playback canary core-region playback failure without external outage evidence: "
+            f"core-failed={len(core_unexplained)}/{len(core_results)}, "
             f"service-impact={service_failed}, failed={failed}, passed={passed}; "
             f"regions: {details}"
         ), []
 
-    # 여기까지 왔으면 실패는 모두 비핵심(외부 원천/프록시) 지역의 서비스 영향이다.
+    # 남은 실패는 모두 외부 스트림/프록시 장애 증거가 있는 서비스 영향(핵심 지역 포함)이다.
     warnings = [
         _region_detail(item)
         for item in results
@@ -111,7 +123,8 @@ def main(argv=None):
     summary = report["summary"]
     print(
         f"browser playback canary passed {summary['passed']} region(s); "
-        f"core regions healthy; external service-impact warnings={len(warnings)}"
+        f"core regions healthy or external-outage verified; "
+        f"external service-impact warnings={len(warnings)}"
     )
 
 
