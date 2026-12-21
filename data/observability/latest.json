@@ -1,22 +1,22 @@
 {
   "schema": "lets_observability_v1",
-  "run_id": "cctv-20261220T172134Z",
-  "observed_at": "2026-12-20T17:21:34.416205+00:00",
+  "run_id": "cctv-20261221T061040Z",
+  "observed_at": "2026-12-21T06:10:40.587008+00:00",
   "service_id": "cctv",
   "source": "persisted_cctv_catalog+analysis",
   "stages": {
     "collect": {
       "status": "success",
-      "ok": 20879,
+      "ok": 20886,
       "artifact": true
     },
     "analyze": {
       "status": "success",
-      "ok": 20879,
+      "ok": 20886,
       "metrics": 4,
       "quality_issue_count": 5,
       "detail": "카탈로그·재생 가능성·카나리·품질 요약 분석",
-      "last_success_at": "2026-12-20T17:21:34.416205+00:00"
+      "last_success_at": "2026-12-21T06:10:40.587008+00:00"
     },
     "quality": {
       "status": "success",
@@ -28,22 +28,22 @@
     }
   },
   "counts": {
-    "records": 20879,
-    "active": 15498,
-    "with_coords": 20879,
+    "records": 20886,
+    "active": 14012,
+    "with_coords": 20886,
     "duplicate_ids": 0,
-    "recently_verified_in_app": 15345,
-    "verified_retention_rate": 0.7349,
+    "recently_verified_in_app": 15469,
+    "verified_retention_rate": 0.7409,
     "canary_checked": 65,
-    "canary_failed": 14,
+    "canary_failed": 13,
     "quality_issues": 5
   },
   "artifacts": {
-    "catalog": "fb884e43d2e66b15b4b5dfb0c21f7e4375edaca1ff376bf6714e5264960be767"
+    "catalog": "db56a3f1f43310802c39052b7be3d1768ca4e635388f8151ffb6a591c65f3940"
   },
   "analysis": {
     "schema": "lets_cctv_analysis_v1",
-    "generated_at": "2026-12-20T17:21:34.522832+00:00",
+    "generated_at": "2026-12-21T06:10:40.742312+00:00",
     "metrics_count": 4,
     "quality": {
       "issue_count": 5,
@@ -52,35 +52,35 @@
           "severity": "low",
           "key": "dup-urls",
           "title": "같은 재생주소를 쓰는 카메라",
-          "detail": "9건 — 한 스트림이 여러 이름으로 중복 등록됐을 수 있어요.",
-          "count": 9
+          "detail": "119건 — 한 스트림이 여러 이름으로 중복 등록됐을 수 있어요.",
+          "count": 119
         },
         {
           "severity": "high",
           "key": "bad-url",
           "title": "재생주소가 비었거나 형식이 잘못된 카메라",
-          "detail": "784건 — 재생할 수 없는 목록이에요.",
-          "count": 784
+          "detail": "451건 — 재생할 수 없는 목록이에요.",
+          "count": 451
         },
         {
           "severity": "low",
           "key": "placeholder-url",
           "title": "주소에 빈 값(null·%25)이 섞인 카메라",
-          "detail": "427건 — 원천 데이터의 인코딩 오류로 보여요.",
-          "count": 427
+          "detail": "294건 — 원천 데이터의 인코딩 오류로 보여요.",
+          "count": 294
         },
         {
           "severity": "high",
           "key": "canary",
           "title": "핵심 카나리 재생이 실패하고 있어요",
-          "detail": "카나리 상태 SERVICE_IMPACT(danger) · 검사 65대 중 실패 14대",
+          "detail": "카나리 상태 SERVICE_IMPACT(danger) · 검사 65대 중 실패 13대",
           "count": null
         },
         {
           "severity": "medium",
           "key": "region-fail",
           "title": "절반 이상 실패한 지역이 있어요",
-          "detail": "dokdo 100%, jeju 50%",
+          "detail": "dokdo 100%, jeju 67%",
           "count": null
         }
       ]
@@ -88,18 +88,18 @@
     "sections": {
       "catalog": {
         "source": "cctv_data.json",
-        "records": 20879,
-        "active": 15498,
-        "unique_ids": 20879,
+        "records": 20886,
+        "active": 14012,
+        "unique_ids": 20886,
         "duplicate_ids": 0,
-        "duplicate_urls": 9,
-        "with_coords": 20879,
+        "duplicate_urls": 119,
+        "with_coords": 20886,
         "with_address": 553,
-        "with_backup_urls": 1708,
+        "with_backup_urls": 3690,
         "by_source": [
           {
             "key": "UTIC",
-            "count": 15160
+            "count": 15167
           },
           {
             "key": "GITS",
@@ -173,7 +173,7 @@
         "by_region": [
           {
             "key": "미상",
-            "count": 20342
+            "count": 20349
           },
           {
             "key": "서울",
@@ -198,24 +198,24 @@
         ],
         "playback_kinds": {
           "youtube": 19,
-          "direct_stream": 2124,
-          "other_http": 3524,
-          "utic_proxy": 14428,
-          "empty": 784
+          "direct_stream": 2159,
+          "other_http": 3300,
+          "empty": 451,
+          "utic_proxy": 14957
         },
-        "url_placeholder_like": 427
+        "url_placeholder_like": 294
       },
       "playability": {
-        "generated_at": "2026-12-20T13:50:11Z",
+        "generated_at": "2026-12-21T05:41:32Z",
         "domestic_total": 20879,
-        "recently_verified_in_app": 15345,
-        "verified_retention_rate": 0.7349,
+        "recently_verified_in_app": 15469,
+        "verified_retention_rate": 0.7409,
         "native_or_proxy_candidate": 2453,
-        "strict_removed_if_verified_only": 5534,
+        "strict_removed_if_verified_only": 5410,
         "verified_by_source_top": [
           {
             "key": "UTIC",
-            "count": 10986
+            "count": 11097
           },
           {
             "key": "GITS",
@@ -223,11 +223,11 @@
           },
           {
             "key": "SPATIC",
-            "count": 393
+            "count": 407
           },
           {
             "key": "BUSAN_ITS",
-            "count": 299
+            "count": 296
           },
           {
             "key": "ULSAN",
@@ -235,27 +235,27 @@
           },
           {
             "key": "DAEGU",
-            "count": 148
+            "count": 151
           }
         ],
         "world_total": 397,
-        "world_strict_in_app_playable": 363,
-        "world_strict_retention_rate": 0.9144,
+        "world_strict_in_app_playable": 365,
+        "world_strict_retention_rate": 0.9194,
         "delta_since_previous": {
-          "domestic.recently_verified_in_app": 0,
-          "domestic.strict_removed_if_verified_only": 0,
+          "domestic.recently_verified_in_app": 124,
+          "domestic.strict_removed_if_verified_only": -124,
           "domestic.total": 0,
-          "world.strict_in_app_playable": -1,
-          "world.strict_removed_if_in_app_only": 1,
+          "world.strict_in_app_playable": 0,
+          "world.strict_removed_if_in_app_only": 0,
           "world.total": 0
         }
       },
       "canary": {
-        "generated_at": "2026-12-20T13:01:46Z",
+        "generated_at": "2026-12-21T00:53:37Z",
         "overall_status": "SERVICE_IMPACT",
         "severity": "danger",
         "cameras_checked": 65,
-        "cameras_failed": 14,
+        "cameras_failed": 13,
         "regions": [
           {
             "region": "dokdo",
@@ -267,8 +267,8 @@
           {
             "region": "jeju",
             "checked": 12,
-            "failed": 6,
-            "failure_rate": 0.5,
+            "failed": 8,
+            "failure_rate": 0.6667,
             "dominant_failure": "hls_playlist_error"
           },
           {
@@ -276,13 +276,6 @@
             "checked": 12,
             "failed": 4,
             "failure_rate": 0.3333,
-            "dominant_failure": "network_error"
-          },
-          {
-            "region": "jindo",
-            "checked": 10,
-            "failed": 3,
-            "failure_rate": 0.3,
             "dominant_failure": "network_error"
           },
           {
@@ -300,6 +293,13 @@
             "dominant_failure": null
           },
           {
+            "region": "jindo",
+            "checked": 10,
+            "failed": 0,
+            "failure_rate": 0.0,
+            "dominant_failure": null
+          },
+          {
             "region": "namyangju",
             "checked": 10,
             "failed": 0,
@@ -309,12 +309,12 @@
         ]
       },
       "quality_summary": {
-        "generated_at": "2026-12-19T22:25:17Z",
+        "generated_at": "2026-12-20T22:41:44Z",
         "service_status": "SERVICE_IMPACT",
         "quality_basis": "core_canary_fallback",
         "inventory_total": 20879,
         "checked_ratio": 1.0724,
-        "recent_24h": 8051,
+        "recent_24h": 4640,
         "status_region_count": 31
       }
     }
