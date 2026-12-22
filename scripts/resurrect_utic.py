@@ -26,7 +26,7 @@ import urllib.request
 import urllib.error
 import ssl
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from cctv_runtime import atomic_write_json, first_env, sanitize_utic_payload, worker_proxy_base
+from cctv_runtime import atomic_write_json, first_env, public_proxy_base, sanitize_utic_payload, worker_proxy_base
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CCTV_DATA = os.path.join(ROOT, "cctv_data.json")
@@ -35,6 +35,12 @@ AUDIT_LOG = os.path.join(ROOT, "data", "utic_audit_history.json")
 UTIC_INFO_URL = "https://www.utic.go.kr/map/getCctvInfoById.do"
 UTIC_KEY = first_env("UTIC_API_KEY", "UTIC_KEY")
 WORKER = f"{worker_proxy_base()}/utic"
+# The app plays UTIC through Oracle, so Oracle is the verdict. The Worker lacks
+# newer extractors and returns 404 for cameras Oracle serves.
+ORACLE = f"{public_proxy_base()}/utic"
+# Hosts Oracle cannot reach but browsers can: /utic redirects straight to them,
+# and the overseas CI runner cannot fetch them, so the redirect itself is the evidence.
+DIRECT_REDIRECT_HOSTS = tuple(h for h in os.environ.get("UTIC_DIRECT_HOSTS", "its.sc.go.kr").split(",") if h.strip())
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (cctv-resurrect/1.0; +https://pyw31337.github.io/cctv/) Chrome/120",
@@ -114,21 +120,49 @@ def construct_url(cctv_id, info):
     return f"https://www.utic.go.kr/jsp/map/openDataCctvStream.jsp?{qs}"
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=ctx))
+
+
+def verify_resolver(resolver_base, qs, opener=None):
+    """Call a /utic resolver; True when it yields a playable stream."""
+    opener = opener or _NO_REDIRECT_OPENER
+    target = f"{resolver_base}?{qs}"
+    try:
+        r = opener.open(urllib.request.Request(target, headers=HEADERS), timeout=TIMEOUT)
+        body = r.read(500).decode(errors="replace").strip()
+        return body.startswith("http") or body.startswith("#EXTM3U")
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (301, 302, 303, 307, 308):
+            return False
+        location = exc.headers.get("Location", "")
+        host = urllib.parse.urlparse(location).hostname or ""
+        if any(host == d.strip() for d in DIRECT_REDIRECT_HOSTS):
+            return True
+        if location.startswith("/"):
+            location = resolver_base.rsplit("/utic", 1)[0] + location
+        try:
+            r = urllib.request.urlopen(urllib.request.Request(location, headers=HEADERS), timeout=TIMEOUT, context=ctx)
+            return r.read(500).decode(errors="replace").strip().startswith("#EXTM3U")
+        except Exception:
+            return False
+    except Exception:
+        return False
+
+
 def verify_worker(url):
-    """cctv-proxy /utic 호출, 정상 응답이면 True."""
+    """Oracle (the playback path) first, then the Worker; True if either serves it."""
     try:
         qs = urllib.parse.urlparse(url).query
     except Exception:
         return False
     if not qs:
         return False
-    target = f"{WORKER}?{qs}"
-    try:
-        r = urllib.request.urlopen(urllib.request.Request(target, headers=HEADERS), timeout=TIMEOUT, context=ctx)
-        body = r.read(500).decode(errors="replace").strip()
-        return body.startswith("http") or body.startswith("#EXTM3U")
-    except Exception:
-        return False
+    return verify_resolver(ORACLE, qs) or verify_resolver(WORKER, qs)
 
 
 def verify_direct_stream(url):

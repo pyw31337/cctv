@@ -2580,9 +2580,11 @@ def proxy_roundshot():
 # === Jeju Proxy Logic ===
 # === Jeju relay: Jeju ITS blocks cloud IPs, so a home machine fetches for us ===
 # The home relay is reached through a reverse SSH tunnel on 127.0.0.1. When
-# JEJU_RELAY_URL is unset nothing changes.
+# JEJU_RELAY_URL is unset nothing changes. The relay resolves short ids (W191)
+# with the site's live camera list, so the local id map is only a fallback.
 JEJU_RELAY_URL = (os.environ.get('JEJU_RELAY_URL') or '').rstrip('/')
 JEJU_SID_PATTERN = re.compile(r'^[0-9a-fA-F-]{36}$')
+JEJU_SHORT_ID_PATTERN = re.compile(r'^[A-Za-z]\d{1,5}$')
 
 
 def _jeju_relay_pass_through(path, params):
@@ -2607,9 +2609,15 @@ def _jeju_relay_pass_through(path, params):
 @app.route('/jeju-relay/pl')
 def jeju_relay_playlist():
     sid = request.args.get('sid', '')
-    if not JEJU_RELAY_URL or not JEJU_SID_PATTERN.match(sid):
+    short = request.args.get('id', '')
+    params = {}
+    if JEJU_SID_PATTERN.match(sid):
+        params['sid'] = sid
+    if JEJU_SHORT_ID_PATTERN.match(short):
+        params['id'] = short
+    if not JEJU_RELAY_URL or not params:
         return 'Bad request', 400
-    return _jeju_relay_pass_through('/pl', {'sid': sid})
+    return _jeju_relay_pass_through('/pl', params)
 
 
 @app.route('/jeju-relay/r')
@@ -2618,6 +2626,13 @@ def jeju_relay_resource():
     if not JEJU_RELAY_URL or not token:
         return 'Bad request', 400
     return _jeju_relay_pass_through('/r', {'u': token})
+
+
+@app.route('/jeju-relay/list')
+def jeju_relay_camera_list():
+    if not JEJU_RELAY_URL:
+        return 'Bad request', 400
+    return _jeju_relay_pass_through('/list', {})
 
 
 @app.route('/jeju')
@@ -2634,8 +2649,14 @@ def proxy_jeju():
     if mapped_id:
         logger.info(f"Jeju: Mapped {short_id} -> {target_id}")
 
-    if JEJU_RELAY_URL and JEJU_SID_PATTERN.match(target_id):
-        return flask.redirect('/jeju-relay/pl?sid=' + quote(target_id))
+    if JEJU_RELAY_URL:
+        relay_query = {}
+        if JEJU_SHORT_ID_PATTERN.match(short_id):
+            relay_query['id'] = short_id
+        if JEJU_SID_PATTERN.match(target_id):
+            relay_query['sid'] = target_id
+        if relay_query:
+            return flask.redirect('/jeju-relay/pl?' + urlencode(relay_query))
 
     cached_response = redirect_cached_jeju_stream(target_id)
     if not cached_response and mapped_id:

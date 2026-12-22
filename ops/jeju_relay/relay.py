@@ -6,8 +6,12 @@ is allowed. This tiny HTTP service runs at home, listens on 127.0.0.1 only and
 is reached from Oracle through a reverse SSH tunnel. It only talks to
 *.jejuits.go.kr and exposes two endpoints:
 
-  /pl?sid=<stream uuid>   token request + HLS playlist (segment URLs rewritten
-                          to relative "r?u=<token>" so the caller can proxy them)
+  /pl?id=<short id>&sid=<stream uuid>
+                          token request + HLS playlist (segment URLs rewritten to
+                          relative "r?u=<token>" so the caller can proxy them).
+                          The short id (e.g. W191) is resolved with the site's
+                          current camera list; sid is only a fallback.
+  /list                   current camera list [{id, name}] (no stream ids)
   /r?u=<urlsafe-b64 url>  one playlist/segment/key from an allowed Jeju host
   /health
 
@@ -44,6 +48,18 @@ SESSION_MAX_AGE = 20 * 60
 TOKEN_TTL = 45
 MAX_BODY = 25 * 1024 * 1024
 URI_ATTR_RE = re.compile(r'URI="([^"]+)"')
+CAMERA_RE = re.compile(r"CctvOpenPop\(\s*'([^']+)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*\)")
+SHORT_ID_RE = re.compile(r"^[A-Za-z]\d{1,5}$")
+LIST_TTL = 30 * 60
+
+
+def parse_camera_list(html):
+    """{short id: (name, stream uuid)} from the CCTV map page."""
+    cameras = {}
+    for short, name, sid in CAMERA_RE.findall(html):
+        if SID_RE.match(sid):
+            cameras[short] = (name, sid)
+    return cameras
 
 
 def b64e(value):
@@ -91,6 +107,18 @@ class JejuSession:
         self.opened_at = 0.0
         self.opener = None
         self.tokens = {}
+        self.cameras = {}
+        self.cameras_at = 0.0
+
+    def camera_list(self):
+        if self.cameras and time.time() - self.cameras_at < LIST_TTL:
+            return self.cameras
+        opener = self._ensure()
+        html = opener.open(ur.Request(PAGE, headers={"User-Agent": UA}), timeout=20).read().decode("utf-8", "ignore")
+        cameras = parse_camera_list(html)
+        if cameras:
+            self.cameras, self.cameras_at = cameras, time.time()
+        return self.cameras
 
     def _open_session(self):
         jar = http.cookiejar.CookieJar()
@@ -162,13 +190,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, b"ok")
             if parsed.path == "/pl":
                 sid = (query.get("sid") or [""])[0]
+                short = (query.get("id") or [""])[0]
+                if short:
+                    if not SHORT_ID_RE.match(short):
+                        return self._send(400, b"bad id")
+                    live = SESSION.camera_list().get(short)
+                    if live:
+                        sid = live[1]
                 if not SID_RE.match(sid):
-                    return self._send(400, b"bad sid")
+                    return self._send(404 if short else 400, b"unknown camera")
                 url = SESSION.token_url(sid)
                 status, ctype, body = fetch(url)
                 if status != 200:
                     return self._send(502, b"upstream status")
                 return self._playlist(url, body)
+            if parsed.path == "/list":
+                import json
+                data = [{"id": k, "name": v[0]} for k, v in sorted(SESSION.camera_list().items())]
+                return self._send(200, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
             if parsed.path == "/r":
                 url = b64d((query.get("u") or [""])[0])
                 if not is_allowed_url(url):
