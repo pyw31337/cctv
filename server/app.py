@@ -1123,7 +1123,8 @@ if _RESOLVE_MODULES_OK:
                 m3u8_url = hls_resp.text.strip()
                 if m3u8_url.startswith('http'):
                     return m3u8_url
-        match_video = re.search(r'var\s+videoUrl\s*=\s*["\'](http[^"\']+)["\']', html)
+        match_video = (re.search(r'var\s+videoUrl\s*=\s*["\'](http[^"\']+)["\']', html)
+                       or re.search(r'<video[^>]+src=["\'](https?://gitsview\.gg\.go\.kr/[^"\']+)["\']', html))
         if match_video:
             return match_video.group(1).replace('http://', 'https://')
         raise _ResolveFailure('no_url', message='GITS에서 영상 주소를 찾지 못했습니다.')
@@ -2125,6 +2126,14 @@ PROXY_BODY_ATTEMPTS = 3
 PROXY_BODY_RETRY_BUDGET_SECONDS = 10
 
 
+def is_restarting_playlist(resp, url):
+    """cctvsec answers 404 for about a second while a stream restarts."""
+    parsed = urlparse(url)
+    return (resp.status_code == 404
+            and (parsed.hostname or '').lower() == 'cctvsec.ktict.co.kr'
+            and parsed.path.endswith('.m3u8'))
+
+
 def fetch_upstream_buffered(url, headers):
     """fetch_upstream plus the whole body. Some CCTV origins (cctvsec.ktict.co.kr)
     drop the connection mid-body at random; repeating the request succeeds."""
@@ -2132,6 +2141,9 @@ def fetch_upstream_buffered(url, headers):
     for attempt in range(1, PROXY_BODY_ATTEMPTS + 1):
         resp = fetch_upstream(url, headers)
         try:
+            if attempt < PROXY_BODY_ATTEMPTS and is_restarting_playlist(resp, url):
+                time.sleep(0.5 * attempt)
+                continue
             body = read_upstream_body(resp)
             # Same state requests leaves after .content, so callers can re-read it.
             resp._content, resp._content_consumed = body, True
@@ -2218,7 +2230,11 @@ def proxy_stream():
             body = read_upstream_body(resp)
         finally:
             resp.close()
-        return Response(body, resp.status_code, resp_headers)
+        response = Response(body, resp.status_code, resp_headers)
+        if resp.status_code == 200 and content_type.startswith('video/mp4'):
+            # iOS Safari only plays MP4 from servers that answer Range with 206.
+            response.make_conditional(request.environ, accept_ranges=True, complete_length=len(body))
+        return response
     except Exception as e:
         logger.error("Proxy error for %s: %s", redact_url_for_log(target_url), redact_text_for_log(e))
         return "Proxy unavailable", 502, {'X-Proxy-Error': type(e).__name__}
@@ -2929,7 +2945,8 @@ def proxy_gits():
                     return flask.redirect(f"/proxy?url={quote(m3u8_url, safe='')}")
 
         # Fallback: videoUrl (direct stream, no token resolution needed)
-        match_video = re.search(r'var\s+videoUrl\s*=\s*["\'](http[^"\']+)["\']', html)
+        match_video = (re.search(r'var\s+videoUrl\s*=\s*["\'](http[^"\']+)["\']', html)
+                       or re.search(r'<video[^>]+src=["\'](https?://gitsview\.gg\.go\.kr/[^"\']+)["\']', html))
         if match_video:
             video_url = match_video.group(1).replace("http://", "https://")
             logger.info(f"GiTS {cctvip} (videoUrl fallback) -> {video_url[:70]}...")

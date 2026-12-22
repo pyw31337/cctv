@@ -175,14 +175,73 @@ class ServerResilienceTests(unittest.TestCase):
         self.assertEqual(response.headers['X-Proxy-Error'], 'ChunkedEncodingError')
         self.assertEqual(len(hits), server_app.PROXY_BODY_ATTEMPTS)
 
-    def test_oracle_patch_matches_repository_proxy(self):
-        from ops import patch_proxy_body_retry as oracle_patch
+    def test_oracle_patches_reproduce_repository_proxy(self):
+        from ops import patch_gits_mp4_and_404 as second, patch_proxy_body_retry as first
         current = Path(server_app.__file__).read_text(encoding='utf-8')
-        self.assertIn(oracle_patch.HELPER, current)
-        before = (current.replace(oracle_patch.HELPER, '')
-                  .replace(oracle_patch.NEW, oracle_patch.OLD)
-                  .replace(oracle_patch.NEW_ERROR, oracle_patch.OLD_ERROR))
-        self.assertEqual(oracle_patch.patch(before), current)
+        middle = current
+        for _name, old, new, _count in reversed(second.EDITS):
+            self.assertIn(new, middle)
+            middle = middle.replace(new, old)
+        self.assertIn(first.HELPER, middle)
+        before = (middle.replace(first.HELPER, '')
+                  .replace(first.NEW, first.OLD)
+                  .replace(first.NEW_ERROR, first.OLD_ERROR))
+        self.assertEqual(second.patch(first.patch(before)), (current, None))
+        self.assertIsNone(second.patch(before)[0])
+
+    def _upstream(self, status, body=b'', content_type='application/vnd.apple.mpegurl'):
+        upstream = requests.Response()
+        upstream.status_code = status
+        upstream.headers['Content-Type'] = content_type
+        upstream.raw = io.BytesIO(body)
+        upstream.raw.headers = {'Content-Type': content_type}
+        return upstream
+
+    def _proxy(self, url, upstreams, headers=None):
+        with patch.object(server_app, 'is_safe_proxy_target', return_value=True), \
+                patch.object(server_app.time, 'sleep'), \
+                patch.object(server_app, 'fetch_upstream', side_effect=upstreams) as fetch:
+            response = server_app.app.test_client().get('/proxy', query_string={'url': url}, headers=headers)
+        return response, fetch.call_count
+
+    def test_proxy_waits_out_restarting_cctvsec_playlist(self):
+        url = 'https://cctvsec.ktict.co.kr:8082/mgmt025/a/playlist.m3u8?wmsAuthSign=x'
+        response, calls = self._proxy(url, [self._upstream(404), self._upstream(200, b'#EXTM3U\n')])
+        self.assertEqual((response.status_code, calls), (200, 2))
+
+        response, calls = self._proxy(url, [self._upstream(404) for _ in range(3)])
+        self.assertEqual((response.status_code, calls), (404, 3))
+
+    def test_proxy_does_not_retry_other_404s(self):
+        for url in ('https://cctvsec.ktict.co.kr:8082/a/seg.ts', 'https://cam.example/playlist.m3u8'):
+            response, calls = self._proxy(url, [self._upstream(404)])
+            self.assertEqual((response.status_code, calls), (404, 1))
+
+    def test_proxy_serves_mp4_ranges(self):
+        url = 'https://gitsview.gg.go.kr/6603/token'
+        clip = bytes(range(100))
+        response, _ = self._proxy(url, [self._upstream(200, clip, 'video/mp4')], {'Range': 'bytes=10-19'})
+        self.assertEqual(response.status_code, 206)
+        self.assertEqual(response.data, clip[10:20])
+        self.assertEqual(response.headers['Content-Range'], 'bytes 10-19/100')
+
+        response, _ = self._proxy(url, [self._upstream(200, clip, 'video/mp4')])
+        self.assertEqual((response.status_code, response.data), (200, clip))
+
+    def test_gits_resolves_mp4_only_popup(self):
+        popup = requests.Response()
+        popup.status_code = 200
+        popup.encoding = 'utf-8'
+        popup._content = b'<video src="https://gitsview.gg.go.kr/6603/tok+en/x" autoplay controls></video>'
+        with patch.object(server_app.requests, 'get', return_value=popup):
+            response = server_app.app.test_client().get('/gits?id=6603')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers['Location'],
+                         '/proxy?url=https%3A%2F%2Fgitsview.gg.go.kr%2F6603%2Ftok%2Ben%2Fx')
+
+        popup._content = b'<h3></h3>'
+        with patch.object(server_app.requests, 'get', return_value=popup):
+            self.assertEqual(server_app.app.test_client().get('/gits?id=95574').status_code, 404)
 
     def test_redirect_hop_drops_utic_key_outside_utic(self):
         headers = {'Referer': f'{server_app.UTIC_GUIDE_REFERER}?key=SECRETKEY', 'User-Agent': 'x'}
