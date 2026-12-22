@@ -2624,7 +2624,27 @@ def extract_utic_stream_url(html):
         match = re.search(pat, body)
         if match:
             return match.group(1)
-    return None
+    return extract_utic_concat_stream_url(body)
+
+
+# 여수 템플릿: cctvch 값에 따라 두 서버 중 하나의 주소를 'cctvId'와 이어 붙여 만든다.
+UTIC_CONCAT_PATTERN = re.compile(
+    r"var\s+cctvch\s*=\s*Number\(\"(\d+)\"\)\s*;\s*"
+    r"var\s+cctvId\s*=\s*\"([^\"]+)\"\s*;\s*"
+    r"if\s*\(\s*cctvch\s*<=\s*(\d+)\s*\)\s*\{\s*"
+    r"videoSrc\s*=\s*'([^']+)'\s*\+\s*cctvId\s*\+\s*'([^']+)'\s*;\s*\}\s*else\s*\{\s*"
+    r"videoSrc\s*=\s*'([^']+)'\s*\+\s*cctvId\s*\+\s*'([^']+)'\s*;"
+)
+
+
+def extract_utic_concat_stream_url(body):
+    """`videoSrc = '접두' + cctvId + '접미'` 를 cctvch 조건에 맞게 직접 조립한다. 못 맞추면 None."""
+    match = UTIC_CONCAT_PATTERN.search(body or '')
+    if not match:
+        return None
+    cctvch, cctv_id, limit, pre1, suf1, pre2, suf2 = match.groups()
+    url = (pre1 + cctv_id + suf1) if int(cctvch) <= int(limit) else (pre2 + cctv_id + suf2)
+    return url if '.m3u8' in url and re.fullmatch(r'https?://[^\s\'"<>]+', url) else None
 
 
 # === UTIC/NTIC Proxy Logic ===

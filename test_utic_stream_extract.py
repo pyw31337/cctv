@@ -32,6 +32,36 @@ class ExtractUticStreamUrl(unittest.TestCase):
         html = "<!-- var videoSrc = 'http://old.example/dead.m3u8'; -->\nvar videoSrc = 'https://new.example/live.m3u8';"
         self.assertEqual(extract(html), 'https://new.example/live.m3u8')
 
+    def test_yeosu_concat_low_channel(self):
+        html = """var cctvch = Number("62");
+        var cctvId = "camera66";
+        if (cctvch <= 98) {
+          videoSrc = 'https://itsstream.yeosu.go.kr:443/live/' + cctvId + '.stream/playlist.m3u8';
+        } else {
+          videoSrc = 'https://its.yeosu.go.kr/stream/' + cctvId + '.stream/playlist.m3u8';
+        }"""
+        self.assertEqual(extract(html), 'https://itsstream.yeosu.go.kr:443/live/camera66.stream/playlist.m3u8')
+
+    def test_yeosu_concat_high_channel(self):
+        html = """var cctvch = Number("120");
+        var cctvId = "camera9";
+        if (cctvch <= 98) {
+          videoSrc = 'https://itsstream.yeosu.go.kr:443/live/' + cctvId + '.stream/playlist.m3u8';
+        } else {
+          videoSrc = 'https://its.yeosu.go.kr/stream/' + cctvId + '.stream/playlist.m3u8';
+        }"""
+        self.assertEqual(extract(html), 'https://its.yeosu.go.kr/stream/camera9.stream/playlist.m3u8')
+
+    def test_concat_rejects_non_m3u8_or_non_http(self):
+        html = """var cctvch = Number("1");
+        var cctvId = "x";
+        if (cctvch <= 98) {
+          videoSrc = 'rtmp://h/live/' + cctvId + '.flv';
+        } else {
+          videoSrc = 'https://h/' + cctvId + '.m3u8';
+        }"""
+        self.assertIsNone(extract(html))
+
     def test_no_stream_returns_none(self):
         self.assertIsNone(extract('<html>alert("등록된 ip 대역대가 아닙니다.")</html>'))
         self.assertIsNone(extract(''))
