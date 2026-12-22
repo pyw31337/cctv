@@ -27,6 +27,7 @@ from cctv_runtime import (
     apply_golden_overrides,
     apply_namyangju_golden_mappings,
 )
+from daejeon_streams import apply_stream_names
 from camera_health_policy import (
     REVIEW_STATUS,
     carry_over_audit_flags,
@@ -163,6 +164,7 @@ def main() -> int:
         auto_heal_changed += apply_camera_id_aliases(items)
         auto_heal_changed += apply_golden_overrides(items)
         auto_heal_changed += apply_namyangju_golden_mappings(items)
+        auto_heal_changed += apply_stream_names(items)
 
     status_changed = 0
     if args.fix_statuses:

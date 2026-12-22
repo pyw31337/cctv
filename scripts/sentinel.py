@@ -378,16 +378,18 @@ def normalize_daejeon_stream_id(raw_id):
     if match:
         return f"CTV{match.group(1).zfill(4)}"
 
-    match = re.match(r'CTV(\d+)$', raw, re.I)
+    match = re.match(r'CTV(\d+)(_SVR)?$', raw, re.I)
     if match:
-        return f"CTV{match.group(1).zfill(4)}"
+        return f"CTV{match.group(1).zfill(4)}{(match.group(2) or '').upper()}"
 
     return None
 
 
 def get_daejeon_stream_id(cctv):
     url = cctv.get('directUrl') or cctv.get('url') or ''
+    media = re.search(r'/0[12]/media/(CTV\w+)/', url)
     candidates = [
+        media.group(1) if media else None,
         get_url_param(url, 'cctvpasswd'),
         get_url_param(url, 'id'),
         cctv.get('original_id'),
@@ -402,6 +404,9 @@ def get_daejeon_stream_id(cctv):
 
 def get_daejeon_media_path(cctv, stream_id):
     url = cctv.get('directUrl') or cctv.get('url') or ''
+    media = re.search(r'/(0[12])/media/CTV\w+/', url)
+    if media:
+        return media.group(1)
     cctvip = str(get_url_param(url, 'cctvip') or '')
     if cctvip == '118' or '210.99.67.118' in url or '192.168.12.101' in url:
         return '01'

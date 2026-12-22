@@ -3,6 +3,8 @@ import urllib3
 import time
 import datetime
 
+from daejeon_streams import build_url, stream_for
+
 # Suppress SSL warnings
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -53,25 +55,11 @@ class DaejeonCollector:
                 if not cctv_id or not lat or not lng:
                     continue
 
-                # Construction pattern: https://tportal.daejeon.go.kr:37084/01/media/{cctv_id}/{cctv_id}_{timestamp}.000.mp4
-                # Note: matrixinId is like CCTV08, but in URL it was CTV0008.
-                # Let's check the ID formats. CCTV08 -> CTV0008? or just CTV0008 directly?
-                # Browser research showed: matrixinId "CCTV08" -> media "CTV0008"
-                # This suggests a transformation: 'CCTV' -> 'CTV00' or padding.
-                
-                # If matrixinId is CCTV08, we need CTV0008.
-                # If matrixinId is CTV0008 already, we use it.
-                stream_id = cctv_id
-                if cctv_id.startswith("CCTV"):
-                    num = cctv_id[4:] # "08"
-                    stream_id = f"CTV{num.zfill(4)}"
-
-                # Construct stream URL
-                # Daejeon video files are generated every 2 minutes (e.g., 09:01:00, 09:03:00).
-                # We can't predict exactly which one is valid without checking, 
-                # but for static data, we'll generate a "seed" URL.
-                # The frontend or health checker should regenerate this based on current time.
-                url = f"https://tportal.daejeon.go.kr:37084/01/media/{stream_id}/{stream_id}_{timestamp}.000.mp4"
+                stream = stream_for(cctv_id, item.get("cctvUrl"))
+                if not stream:
+                    continue
+                # 시각은 앱이 재생할 때 다시 만든다. 여기서는 폴더와 이름만 의미가 있다.
+                url = build_url(*stream, timestamp)
 
                 normalized_data.append({
                     "id": f"DAEJEON_{cctv_id}",
