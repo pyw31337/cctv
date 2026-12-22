@@ -507,11 +507,20 @@ def save_z3_local_cache(cctvip_map):
         logger.warning("Z3: failed to persist local cache %s: %s", Z3_LOCAL_CACHE_FILE, exc)
 
 
+JEJU_MAP_PAGE_URL = "https://www.jejuits.go.kr/jido/mainView.do?DEVICE_KIND=CCTV"
+
+
 def get_jeju_headers():
+    # Mirrors the browser's XHR on the CCTV map page. The site answers "error"
+    # unless Origin/Accept match and the session is opened on the real map page
+    # (mainView.do without DEVICE_KIND is a 404).
     return {
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Referer": "https://www.jejuits.go.kr/jido/mainView.do",
-        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "Referer": JEJU_MAP_PAGE_URL,
+        "Origin": "https://www.jejuits.go.kr",
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "Accept-Language": "ko-KR,ko;q=0.9",
+        "Content-Type": "application/x-www-form-urlencoded",
         "X-Requested-With": "XMLHttpRequest",
     }
 
@@ -1192,7 +1201,7 @@ if _RESOLVE_MODULES_OK:
                     try:
                         verified_request(
                             'GET',
-                            'https://www.jejuits.go.kr/jido/mainView.do',
+                            JEJU_MAP_PAGE_URL,
                             session=jeju_session,
                             headers=headers,
                             timeout=(2, 4),
@@ -2596,7 +2605,7 @@ def proxy_jeju():
             try:
                 verified_request(
                     'GET',
-                    "https://www.jejuits.go.kr/jido/mainView.do",
+                    JEJU_MAP_PAGE_URL,
                     session=jeju_session,
                     headers=headers,
                     timeout=(2, 4),
