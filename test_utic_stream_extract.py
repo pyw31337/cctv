@@ -8,6 +8,13 @@ _a = _src.index('UTIC_STREAM_PATTERNS = [')
 _b = _src.index('# === UTIC/NTIC Proxy Logic ===')
 _ns = {'re': re}
 exec(_src[_a:_b], _ns)
+_c = _src.index('UTIC_DIRECT_HOSTS = {')
+_d = _src.index("@app.route('/utic')")
+import os
+from urllib.parse import quote, urlparse
+_ns2 = {'os': os, 'quote': quote, 'urlparse': urlparse}
+exec(_src[_c:_d], _ns2)
+target = _ns2['utic_playback_target']
 extract = _ns['extract_utic_stream_url']
 
 
@@ -66,6 +73,20 @@ class ExtractUticStreamUrl(unittest.TestCase):
         self.assertIsNone(extract('<html>alert("등록된 ip 대역대가 아닙니다.")</html>'))
         self.assertIsNone(extract(''))
         self.assertIsNone(extract(None))
+
+
+class UticPlaybackTarget(unittest.TestCase):
+    def test_blocked_host_goes_direct(self):
+        u = 'https://its.sc.go.kr:4443/live/mp4:cctv2126.stream/playlist.m3u8'
+        self.assertEqual(target(u), u)
+
+    def test_other_hosts_use_proxy(self):
+        u = 'https://wowza.pohang.go.kr/live/109.stream/playlist.m3u8'
+        self.assertEqual(target(u), '/proxy?url=' + quote(u))
+
+    def test_http_never_direct(self):
+        u = 'http://its.sc.go.kr/live/a.m3u8'
+        self.assertTrue(target(u).startswith('/proxy?url='))
 
 
 if __name__ == '__main__':

@@ -2648,6 +2648,23 @@ def extract_utic_concat_stream_url(body):
 
 
 # === UTIC/NTIC Proxy Logic ===
+# Oracle(클라우드) IP 를 막지만 브라우저는 받아 주는 서버(CORS *)는 프록시를 거치지 않고
+# 사용자 브라우저가 원본에서 직접 받도록 리다이렉트한다. 예: 순천시(its.sc.go.kr:4443).
+UTIC_DIRECT_HOSTS = {
+    host.strip().lower()
+    for host in (os.environ.get('UTIC_DIRECT_HOSTS') or 'its.sc.go.kr').split(',')
+    if host.strip()
+}
+
+
+def utic_playback_target(real_url):
+    """UTIC 에서 뽑은 주소를 클라이언트가 따라갈 곳으로 바꾼다(직접 허용 호스트의 https 는 그대로)."""
+    parsed = urlparse(real_url or '')
+    if parsed.scheme == 'https' and (parsed.hostname or '').lower() in UTIC_DIRECT_HOSTS:
+        return real_url
+    return f"/proxy?url={quote(real_url)}"
+
+
 @app.route('/utic')
 def proxy_utic():
     """Resolves a fresh token for UTIC/NTIC (Highway) CCTV on request"""
@@ -2735,7 +2752,7 @@ def proxy_utic():
                 real_url = f"https://www.utic.go.kr{real_url}"
 
         logger.info(f"Resolved UTIC {cctv_id} -> {real_url[:60]}...")
-        return flask.redirect(f"/proxy?url={quote(real_url)}")
+        return flask.redirect(utic_playback_target(real_url))
 
     except Exception as e:
         logger.error("UTIC Proxy Failed: %s", redact_text_for_log(e))
