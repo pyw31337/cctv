@@ -2578,6 +2578,48 @@ def proxy_roundshot():
 
 
 # === Jeju Proxy Logic ===
+# === Jeju relay: Jeju ITS blocks cloud IPs, so a home machine fetches for us ===
+# The home relay is reached through a reverse SSH tunnel on 127.0.0.1. When
+# JEJU_RELAY_URL is unset nothing changes.
+JEJU_RELAY_URL = (os.environ.get('JEJU_RELAY_URL') or '').rstrip('/')
+JEJU_SID_PATTERN = re.compile(r'^[0-9a-fA-F-]{36}$')
+
+
+def _jeju_relay_pass_through(path, params):
+    try:
+        upstream = requests.get(JEJU_RELAY_URL + path, params=params, timeout=(3, 20))
+    except requests.RequestException as exc:
+        logger.warning('Jeju relay unreachable: %s', type(exc).__name__)
+        return 'Jeju relay unavailable', 502
+    if upstream.status_code != 200:
+        return f'Jeju relay error {upstream.status_code}', 502
+    return flask.Response(
+        upstream.content,
+        status=200,
+        content_type=upstream.headers.get('Content-Type', 'application/octet-stream'),
+        headers={
+            'Access-Control-Allow-Origin': '*',
+            'Cache-Control': upstream.headers.get('Cache-Control', 'no-store'),
+        },
+    )
+
+
+@app.route('/jeju-relay/pl')
+def jeju_relay_playlist():
+    sid = request.args.get('sid', '')
+    if not JEJU_RELAY_URL or not JEJU_SID_PATTERN.match(sid):
+        return 'Bad request', 400
+    return _jeju_relay_pass_through('/pl', {'sid': sid})
+
+
+@app.route('/jeju-relay/r')
+def jeju_relay_resource():
+    token = request.args.get('u', '')
+    if not JEJU_RELAY_URL or not token:
+        return 'Bad request', 400
+    return _jeju_relay_pass_through('/r', {'u': token})
+
+
 @app.route('/jeju')
 @app.route('/jeju2')
 def proxy_jeju():
@@ -2591,6 +2633,9 @@ def proxy_jeju():
     cache_keys = {short_id, target_id}
     if mapped_id:
         logger.info(f"Jeju: Mapped {short_id} -> {target_id}")
+
+    if JEJU_RELAY_URL and JEJU_SID_PATTERN.match(target_id):
+        return flask.redirect('/jeju-relay/pl?sid=' + quote(target_id))
 
     cached_response = redirect_cached_jeju_stream(target_id)
     if not cached_response and mapped_id:
