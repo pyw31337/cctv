@@ -2,8 +2,10 @@ import io
 import json
 import os
 import tempfile
+import threading
 import unittest
 from datetime import timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
@@ -133,6 +135,54 @@ class ServerResilienceTests(unittest.TestCase):
             body.splitlines()[1],
             '/proxy?url=https%3A%2F%2Fcam.example%2Flive%2Fchunks.m3u8%3Fnimblesessionid%3D1%26a%3Db',
         )
+
+    def _cutting_origin(self, cuts):
+        """Real local HTTP origin that drops the first `cuts` responses mid-body."""
+        payload = b'G' * 200_000
+        hits = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                hits.append(self.path)
+                self.send_response(200)
+                self.send_header('Content-Type', 'video/mp2t')
+                self.send_header('Content-Length', str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload[:1000] if len(hits) <= cuts else payload)
+
+            def log_message(self, *args):
+                pass
+
+        origin = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=origin.serve_forever, daemon=True).start()
+        self.addCleanup(origin.server_close)
+        self.addCleanup(origin.shutdown)
+        return f'http://127.0.0.1:{origin.server_port}/seg.ts', payload, hits
+
+    def test_proxy_retries_segment_cut_off_mid_body(self):
+        url, payload, hits = self._cutting_origin(cuts=2)
+        with patch.object(server_app, 'is_safe_proxy_target', return_value=True):
+            response = server_app.app.test_client().get('/proxy', query_string={'url': url})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, payload)
+        self.assertEqual(len(hits), 3)
+
+    def test_proxy_gives_up_after_bounded_body_retries(self):
+        url, _payload, hits = self._cutting_origin(cuts=99)
+        with patch.object(server_app, 'is_safe_proxy_target', return_value=True):
+            response = server_app.app.test_client().get('/proxy', query_string={'url': url})
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.headers['X-Proxy-Error'], 'ChunkedEncodingError')
+        self.assertEqual(len(hits), server_app.PROXY_BODY_ATTEMPTS)
+
+    def test_oracle_patch_matches_repository_proxy(self):
+        from ops import patch_proxy_body_retry as oracle_patch
+        current = Path(server_app.__file__).read_text(encoding='utf-8')
+        self.assertIn(oracle_patch.HELPER, current)
+        before = (current.replace(oracle_patch.HELPER, '')
+                  .replace(oracle_patch.NEW, oracle_patch.OLD)
+                  .replace(oracle_patch.NEW_ERROR, oracle_patch.OLD_ERROR))
+        self.assertEqual(oracle_patch.patch(before), current)
 
     def test_redirect_hop_drops_utic_key_outside_utic(self):
         headers = {'Referer': f'{server_app.UTIC_GUIDE_REFERER}?key=SECRETKEY', 'User-Agent': 'x'}
