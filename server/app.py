@@ -2121,6 +2121,31 @@ def serve_hls(stream_id, filename):
             
     return send_from_directory(os.path.join(HLS_DIR, stream_id), filename)
 
+PROXY_BODY_ATTEMPTS = 3
+PROXY_BODY_RETRY_BUDGET_SECONDS = 10
+
+
+def fetch_upstream_buffered(url, headers):
+    """fetch_upstream plus the whole body. Some CCTV origins (cctvsec.ktict.co.kr)
+    drop the connection mid-body at random; repeating the request succeeds."""
+    started = time.monotonic()
+    for attempt in range(1, PROXY_BODY_ATTEMPTS + 1):
+        resp = fetch_upstream(url, headers)
+        try:
+            body = read_upstream_body(resp)
+            # Same state requests leaves after .content, so callers can re-read it.
+            resp._content, resp._content_consumed = body, True
+            return resp
+        except requests.RequestException as exc:
+            if (attempt == PROXY_BODY_ATTEMPTS
+                    or time.monotonic() - started > PROXY_BODY_RETRY_BUDGET_SECONDS):
+                raise
+            logger.warning("Proxy body interrupted (%s), retry %d", type(exc).__name__, attempt)
+        finally:
+            resp.close()
+        time.sleep(0.15 * attempt)
+
+
 @app.route('/proxy')
 def proxy_stream():
     """Simple pass-through proxy for SSL/CORS issues"""
@@ -2134,7 +2159,7 @@ def proxy_stream():
         
     try:
         # Fetch fully before responding so transient upstream resets can be retried.
-        resp = fetch_upstream(target_url, build_proxy_headers(target_url))
+        resp = fetch_upstream_buffered(target_url, build_proxy_headers(target_url))
         
         # Use stream=False for manifest rewriting if it's a small text file
         # But for video segments (TS), we want streaming.
@@ -2196,7 +2221,7 @@ def proxy_stream():
         return Response(body, resp.status_code, resp_headers)
     except Exception as e:
         logger.error("Proxy error for %s: %s", redact_url_for_log(target_url), redact_text_for_log(e))
-        return "Proxy unavailable", 502
+        return "Proxy unavailable", 502, {'X-Proxy-Error': type(e).__name__}
 
 # === Daejeon Proxy Logic ===
 @app.route('/daejeon')

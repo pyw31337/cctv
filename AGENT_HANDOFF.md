@@ -174,6 +174,7 @@ python -m unittest discover -p 'test_*.py'
 - **UTIC JSP(`openDataCctvStream.jsp`) 추출**: 지자체별로 `var videoSrc = '...m3u8';` 또는 여수식 `videoSrc = '접두' + cctvId + '접미'`(cctvch 조건 분기)로 주소를 넣는다. `extract_utic_stream_url`(server/app.py)이 처리한다. 키 없이 더미 키로도 템플릿은 받을 수 있어 분석에 쓸 수 있다. 약 14종류(`I2`·`BB`·`Z9`·`ch` 등)는 JSP 에 재생 분기가 없고, 청주(`x`)는 상류가 "지원되지 않는 프로토콜" 오류를 낸다 — 이 경로로는 복구 불가.
 - **측정 위치(vantage)에 주의**: GitHub 실행기는 해외 IP 라서 국내 서버(울산 `:7083`, NTIC 등)를 timeout 으로 오판한다. 국내 서버는 Oracle 프록시를 경유해 측정한다(`scripts/sentinel.py` 의 `NOWJEJU`·`TRENDWORLD`·`ULSAN`). 실패율을 믿기 전에 Oracle/국내 IP 에서 재현해 본다(`ops/probe_oracle_vantage.py`, `ops/probe_jeju_api.py`).
 - **Oracle IP 를 막는 호스트**: 순천(`its.sc.go.kr:4443`, CORS `*`)은 `UTIC_DIRECT_HOSTS` 로 브라우저가 원본에서 직접 받게 리다이렉트한다. 제주 ITS(`jejuits.go.kr`)는 방화벽이 Oracle IP 를 차단(같은 curl 로 Mac 은 통과)해서 서버에서 토큰을 못 받는다 — 미해결, 제주 API 는 CORS 가 없어 브라우저 직접 호출도 불가.
+- **`/proxy` 502 가 간헐적이면 원본이 본문 전송 중 연결을 끊은 것이다**(`cctvsec.ktict.co.kr`, 2026-12-22 조각 실패율 Fly 18%, Oracle 3%). `fetch_upstream_buffered` 가 본문까지 3회 재시도한다. 502 의 `X-Proxy-Error` 헤더로 예외 종류를 확인한다. Oracle 에는 `ops/patch_proxy_body_retry.py` 로 적용한다.
 - Z3(국도) 실패 기록 중 약 2/3 는 낡은 기록이다(캐시에 현재 주소가 있음). 나머지 1/3 은 KTICT 목록에서 제거된 카메라다.
 
 ---
