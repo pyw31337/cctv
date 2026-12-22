@@ -2604,6 +2604,29 @@ def proxy_jeju():
         logger.error(f"Jeju Proxy Final Failed: {e}")
         return "Jeju proxy unavailable", 500
 
+UTIC_STREAM_PATTERNS = [
+    r'src="([^"]+\.m3u8[^"]*)"',
+    r'source\s+src="([^"]+)"\s+type="application/x-mpegURL"',
+    r'var\s+[lh]url\s*=\s*"([^"]+)"',
+    # 지자체별 템플릿은 `var videoSrc = '...m3u8';` 형태로 주소를 넣는다(작은따옴표).
+    r"var\s+videoSrc\s*=\s*['\"]([^'\"]+\.m3u8[^'\"]*)['\"]",
+]
+HTML_COMMENT_PATTERN = re.compile(r'<!--.*?-->', re.S)
+
+
+def extract_utic_stream_url(html):
+    """UTIC openDataCctvStream.jsp 응답에서 m3u8 주소를 찾는다. 없으면 None.
+
+    주석 처리된 옛 주소('<!-- ... playlist.m3u8 -->')는 건너뛰기 위해 주석을 먼저 제거한다.
+    """
+    body = HTML_COMMENT_PATTERN.sub('', html or '')
+    for pat in UTIC_STREAM_PATTERNS:
+        match = re.search(pat, body)
+        if match:
+            return match.group(1)
+    return None
+
+
 # === UTIC/NTIC Proxy Logic ===
 @app.route('/utic')
 def proxy_utic():
@@ -2682,19 +2705,7 @@ def proxy_utic():
         if resp.status_code != 200:
             return f"UTIC JSP Error: {resp.status_code}", 502
 
-        html = resp.text
-        patterns = [
-            r'src="([^"]+\.m3u8[^"]*)"',
-            r'source\s+src="([^"]+)"\s+type="application/x-mpegURL"',
-            r'var\s+[lh]url\s*=\s*"([^"]+)"'
-        ]
-
-        real_url = None
-        for pat in patterns:
-            match = re.search(pat, html)
-            if match:
-                real_url = match.group(1)
-                break
+        real_url = extract_utic_stream_url(resp.text)
 
         if not real_url:
             return f"Failed to extract stream for {cctv_id}", 404
