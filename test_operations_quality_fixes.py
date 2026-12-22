@@ -29,8 +29,8 @@ class GitsDeltaMergeTests(unittest.TestCase):
 
         self.assertEqual(set(by_id), {"OTHER", "GITS_A", "GITS_B", "GITS_C"})
         self.assertEqual(by_id["GITS_B"]["url"], "new-b")
-        self.assertEqual(by_id["GITS_A"]["status"], "manual_check")
-        self.assertIn("stream_missing", by_id["GITS_A"]["health_reason"])
+        self.assertEqual(by_id["GITS_A"]["status"], "active")
+        self.assertEqual(by_id["GITS_A"]["source_missing_since"], "2026-06-22T00:00:00Z")
         self.assertEqual(stats, {"fresh": 2, "retained": 1, "new": 1, "updated": 1})
 
 

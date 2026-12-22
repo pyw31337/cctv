@@ -1191,6 +1191,9 @@ def update_camera_check_registry(current_status, region_name, result):
             'check_count': int(previous.get('check_count') or 0) + 1,
             'success_count': int(previous.get('success_count') or 0) + (1 if ok else 0),
             'failure_count': int(previous.get('failure_count') or 0) + (0 if ok else 1),
+            # camera_health_policy.probe_verdict: 한 번의 실패로는 고장으로 보지 않는다.
+            'consecutive_failures': 0 if ok else int(previous.get('consecutive_failures') or 0) + 1,
+            'unverified': bool(checked_sample.get('unverified')),
         }
 
     if len(registry) > CAMERA_CHECK_REGISTRY_LIMIT:
@@ -1368,6 +1371,7 @@ def test_region(region_name, cameras, current_status=None, target_size=None, qua
             'name': cam.get('name'),
             'source': cam.get('source'),
             'ok': bool(success),
+            'unverified': get_probe_result(cam).get('category') == 'monitor_path_unverified',
             'checked_at': get_probe_result(cam).get('checked_at') or utc_timestamp()
         })
         if success:
