@@ -1,12 +1,14 @@
 # 대전 영상 주소 API 를 웹페이지에서 직접 부를 수 있는지(CORS) 국내망(Mac)에서 확인한다. 읽기 전용.
 # 사용: python3 ops/probe_daejeon_cors.py   (표준 라이브러리와 curl 만 사용)
-import collections, json, re, subprocess
+import collections, json, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
 API = 'https://traffic.daejeon.go.kr/web-service/api/v1/traffic/'
 MEDIA = 'https://tportal.daejeon.go.kr:37084'
 ORIGIN = ['-H', 'Origin: https://pyw31337.github.io']
 JSON = ['-H', 'Content-Type: application/json']
+REFERER = ['-H', 'Referer: https://traffic.daejeon.go.kr/traffic/cctv']
+OURS = ['-H', 'Referer: https://pyw31337.github.io/']
 
 
 def curl(url, *extra, timeout=12):
@@ -30,18 +32,27 @@ def public(url):
     return url
 
 
-head, body = curl(API + 'getCctvList', '-X', 'POST', *JSON, '-d', '{}', timeout=20)
-data = json.loads(body)
-items = data if isinstance(data, list) else data.get('list', [])
+print('== 0. Referer 에 따라 목록 응답이 달라지는지')
+items = []
+for name, extra in (('대전 사이트', REFERER), ('우리 사이트', OURS), ('없음', [])):
+    head, body = curl(API + 'getCctvList', '-X', 'POST', *JSON, *extra, '-d', '{}', timeout=20)
+    print(f' {name}:', brief(head) or '응답 없음', f'{len(body)}바이트', body[:120])
+    try:
+        data = json.loads(body)
+        items = items or (data if isinstance(data, list) else data.get('list', []))
+    except ValueError:
+        pass
+if not items:
+    sys.exit('목록을 받지 못해 여기서 멈춥니다.')
 payload = lambda item: json.dumps([{'cctvUrl': item['cctvUrl']}])
 one = next(i for i in items if i['matrixinId'] == 'CCTV42')
 
 print('== 1. CORS')
-print(' 목록 POST   ', brief(curl(API + 'getCctvList', '-X', 'POST', *JSON, *ORIGIN, '-d', '{}', timeout=20)[0]))
+print(' 목록 POST   ', brief(curl(API + 'getCctvList', '-X', 'POST', *JSON, *ORIGIN, *OURS, '-d', '{}', timeout=20)[0]))
 print(' 사전 요청   ', brief(curl(API + 'getCctvVideoUrl', '-X', 'OPTIONS', *ORIGIN, '-H', 'Access-Control-Request-Method: POST',
                              '-H', 'Access-Control-Request-Headers: content-type')[0]))
 for name, extra in (('JSON POST', JSON), ('단순 POST', ['-H', 'Content-Type: text/plain'])):
-    head, body = curl(API + 'getCctvVideoUrl', '-X', 'POST', *ORIGIN, *extra, '-d', payload(one))
+    head, body = curl(API + 'getCctvVideoUrl', '-X', 'POST', *ORIGIN, *OURS, *extra, '-d', payload(one))
     print(f' {name}   ', brief(head), '=>', body[:200])
 
 print('== 2. 재생목록 직접 열기')
@@ -51,11 +62,11 @@ for path in ('/02/media/CTV0042/chunklist.m3u8', '/02/media/CTV0042/playlist.m3u
 
 
 def check(item):
-    head, body = curl(API + 'getCctvVideoUrl', '-X', 'POST', *JSON, '-d', payload(item))
+    head, body = curl(API + 'getCctvVideoUrl', '-X', 'POST', *JSON, *REFERER, '-d', payload(item))
     url = public(body.decode('utf-8', 'replace').strip().strip('"'))
     if not url.startswith(MEDIA):
         return item, 'API 실패 ' + head.split('\r\n')[0], url[:80]
-    vhead, video = curl(url, *ORIGIN, '-r', '0-1023')
+    vhead, video = curl(url, *ORIGIN, *OURS, '-r', '0-1023')
     ok = b'ftyp' in video[:64]
     return item, '재생 가능' if ok else '영상 ' + vhead.split('\r\n')[0], url if ok else url + ' ' + brief(vhead)
 
@@ -68,7 +79,7 @@ for item, state, url in [r for r in results if r[1] == '재생 가능'][:6] + [r
     print('  ', item['matrixinId'], state, url)
 good = next((r for r in results if r[1] == '재생 가능'), None)
 if good:
-    print('  영상 응답:', brief(curl(good[2], *ORIGIN, '-r', '0-1023')[0]))
+    print('  영상 응답:', brief(curl(good[2], *ORIGIN, *OURS, '-r', '0-1023')[0]))
 print('== 4. 번호와 폴더 이름이 다른 카메라')
 odd = []
 for i in items:
