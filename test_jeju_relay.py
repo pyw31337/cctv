@@ -57,6 +57,9 @@ class HandlerTests(unittest.TestCase):
                 cls.calls.append(("token", sid))
                 return BASE
 
+            def camera_list(self_inner):
+                return {"W191": ("테스트교차로", SID)}
+
         def fake_fetch(url):
             cls.calls.append(("fetch", url))
             if url.endswith(".ts") or ".ts?" in url:
@@ -92,6 +95,32 @@ class HandlerTests(unittest.TestCase):
         status, headers, seg = self.get("/" + line)
         self.assertEqual((status, len(seg)), (200, 188))
 
+    def test_short_id_resolved_from_live_list(self):
+        self.calls.clear()
+        status, headers, body = self.get("/pl?id=W191")
+        self.assertEqual(status, 200)
+        self.assertIn(("token", SID), self.calls)
+
+    def test_live_list_wins_over_stale_sid(self):
+        self.calls.clear()
+        stale = "00000000-0000-0000-0000-000000000000"
+        self.get("/pl?id=W191&sid=" + stale)
+        self.assertIn(("token", SID), self.calls)
+        self.assertNotIn(("token", stale), self.calls)
+
+    def test_unknown_short_id_without_sid_is_404(self):
+        self.assertEqual(self.get("/pl?id=W999")[0], 404)
+
+    def test_list_endpoint_hides_stream_ids(self):
+        status, headers, body = self.get("/list")
+        self.assertEqual(status, 200)
+        self.assertIn("W191", body.decode())
+        self.assertNotIn(SID, body.decode())
+
+    def test_parse_camera_list(self):
+        html = "<a onclick=\"jidoJS.CctvOpenPop('C50', '탐라천문대사거리', '%s')\">x</a><a onclick=\"jidoJS.CctvOpenPop('C51', 'bad', 'not-a-uuid')\">" % SID
+        self.assertEqual(relay.parse_camera_list(html), {"C50": ("탐라천문대사거리", SID)})
+
     def test_bad_sid_rejected(self):
         self.assertEqual(self.get("/pl?sid=../../etc")[0], 400)
 
@@ -115,9 +144,9 @@ class ServerPatchSyncTests(unittest.TestCase):
                        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "SNIPPET")
         app = (Path(__file__).parent / "server" / "app.py").read_text(encoding="utf-8")
         self.assertIn(snippet, app)
-        self.assertIn("return flask.redirect('/jeju-relay/pl?sid=' + quote(target_id))", app)
+        self.assertIn("return flask.redirect('/jeju-relay/pl?' + urlencode(relay_query))", app)
 
     def test_relay_inert_without_env(self):
         app = (Path(__file__).parent / "server" / "app.py").read_text(encoding="utf-8")
         self.assertIn("JEJU_RELAY_URL = (os.environ.get('JEJU_RELAY_URL') or '').rstrip('/')", app)
-        self.assertIn("if JEJU_RELAY_URL and JEJU_SID_PATTERN.match(target_id):", app)
+        self.assertIn("    if JEJU_RELAY_URL:\n        relay_query = {}", app)
