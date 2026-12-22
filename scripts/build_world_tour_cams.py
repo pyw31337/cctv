@@ -168,6 +168,8 @@ YOUTUBE_UNPLAYABLE_REASON = re.compile(
     re.I
 )
 
+YOUTUBE_BOT_CHECK_REASON = re.compile(r'(not a bot|로봇이 아님|봇이 아님)', re.I)
+
 # Some official source pages expose stable public YouTube live embeds, but the
 # daily source fetch can still fail transiently because provider pages block or
 # throttle CI traffic. Keep a tiny allow-list for well-known official sources so
@@ -1458,6 +1460,25 @@ def extract_json_object_after_marker(text, marker):
         return None
 
 
+def youtube_oembed_fallback(video_id):
+    """유튜브가 검사 서버를 로봇으로 보고 막았을 때 oEmbed 로 알 수 있는 것만 판정한다.
+
+    막힌 것은 우리 검사이지 카메라가 아니다. 삭제(404)와 외부 재생 금지(401/403)만 확정하고
+    나머지는 CHECK_ERROR(확인 못 함)로 남긴다. 200 은 영상이 있다는 뜻일 뿐 방송 중이라는 증거가 아니다.
+    """
+    url = 'https://www.youtube.com/oembed?format=json&url=' + quote(f'https://www.youtube.com/watch?v={video_id}', safe='')
+    try:
+        fetch_text(url, timeout=8, cache=False)
+    except HTTPError as error:
+        if error.code in (401, 403):
+            return {'status': 'UNPLAYABLE', 'reason': f'oembed_{error.code}', 'playableInEmbed': False}
+        if error.code in (404, 410):
+            return {'status': 'UNPLAYABLE', 'reason': f'video unavailable (oembed_{error.code})'}
+    except Exception:
+        pass
+    return {'status': 'CHECK_ERROR', 'reason': 'youtube_bot_check'}
+
+
 def youtube_playability(video_id):
     """Return current YouTube player playability, not just metadata availability.
 
@@ -1494,6 +1515,8 @@ def youtube_playability(video_id):
         return {'status': 'CHECK_ERROR', 'reason': 'missing ytInitialPlayerResponse'}
     playability = player.get('playabilityStatus') or {}
     details = player.get('videoDetails') or {}
+    if YOUTUBE_BOT_CHECK_REASON.search(str(playability.get('reason') or '')):
+        return youtube_oembed_fallback(video_id)
     return {
         'status': playability.get('status') or 'UNKNOWN',
         'reason': playability.get('reason') or '',
@@ -5055,7 +5078,15 @@ def enrich_source_only_embeds(items, limit=WORLD_TOUR_SOURCE_ENRICH_LIMIT):
     return {'checked': checked, 'promoted': promoted}
 
 
+def has_confirmed_failure(item):
+    reason = str(item.get('youtubePlayabilityReason') or '')
+    return (item.get('playbackStatus') in {'unavailable', 'embed_disabled'}
+            and item.get('youtubePlayabilityStatus') not in {None, '', 'CHECK_ERROR'}
+            and not YOUTUBE_BOT_CHECK_REASON.search(reason))
+
+
 def validate_youtube_item(item):
+    confirmed_failure_id = item.get('videoId') if has_confirmed_failure(item) else None
     item = refresh_source_video_id(item)
     video_id = item.get('videoId')
     if not video_id:
@@ -5068,6 +5099,10 @@ def validate_youtube_item(item):
         return item
 
     playability = youtube_playability(video_id)
+    if playability.get('status') == 'CHECK_ERROR' and video_id == confirmed_failure_id:
+        # 이번에 확인하지 못했다고 이미 확정된 실패(종료·비공개·임베드 금지)를 되돌리지 않는다.
+        item['lastCheckedAt'] = dt.date.today().isoformat()
+        return item
     item['youtubePlayabilityStatus'] = playability.get('status')
     item['youtubePlayabilityReason'] = playability.get('reason') or ''
     item['lastCheckedAt'] = dt.date.today().isoformat()
@@ -5124,6 +5159,9 @@ def validate_youtube_item(item):
     return item
 
 
+UNCHECKED_SCORE_PENALTY = 12
+
+
 def calculate_quality_score(item):
     score = float(item.get('priority') or 60)
     source_type = item.get('sourceType') or ('youtube' if item.get('videoId') else 'external')
@@ -5137,7 +5175,7 @@ def calculate_quality_score(item):
     elif item.get('playbackStatus') == 'source-only':
         score -= 4
     elif item.get('playbackStatus') == 'unchecked':
-        score -= 12
+        score -= UNCHECKED_SCORE_PENALTY
     elif item.get('playbackStatus') in {'unavailable', 'embed_disabled'}:
         score -= 80
     if POSITIVE_TITLE.search(combined_title):
@@ -5177,7 +5215,15 @@ def enrich_item_quality(item):
     return item
 
 
-def validate_items(items):
+def passes_quality_gate(item, known_ids=frozenset()):
+    """기준 점수 미달을 거른다. 이미 목록에 있던 항목은 '확인 못 함' 감점만으로 버리지 않는다."""
+    score = calculate_quality_score(item)
+    if item.get('youtubePlayabilityStatus') == 'CHECK_ERROR' and item.get('playbackStatus') == 'unchecked' and item.get('id') in known_ids:
+        score += UNCHECKED_SCORE_PENALTY
+    return score >= 52
+
+
+def validate_items(items, known_ids=frozenset()):
     snapshot_only_removed = sum(1 for item in items if is_snapshot_only_item(item))
     if snapshot_only_removed:
         print(f'excluding snapshot-only world tour feeds: {snapshot_only_removed}', flush=True)
@@ -5190,7 +5236,7 @@ def validate_items(items):
     return [
         enrich_item_quality(item)
         for item in validated
-        if not is_refused_original_only_item(item) and calculate_quality_score(item) >= 52
+        if not is_refused_original_only_item(item) and passes_quality_gate(item, known_ids)
     ]
 
 
@@ -5221,6 +5267,7 @@ def dedupe_items(items):
 
 def main():
     base = existing_playable_items()
+    known_ids = {item.get('id') for item in base if item.get('id')}
     collector_steps = [
         ('cctv_world', collect_cctv_world),
         ('tabi', collect_tabi),
@@ -5303,7 +5350,7 @@ def main():
             video_seen.add(item['videoId'])
         key = item.get('id') or slugify(item.get('title', ''))
         by_key[key] = item
-    items = dedupe_items(validate_items(list(by_key.values())))
+    items = dedupe_items(validate_items(list(by_key.values()), known_ids))
     # 국내 재난 CCTV(옹진군청 재난 CCTV)는 '세계 관광 라이브'가 아니다.
     # 예전 데이터(base)에서 다시 섞여 들어오지 않도록 여기서 걸러 낸다.
     items = [item for item in items if not is_domestic_disaster_item(item)]
