@@ -167,6 +167,17 @@ python -m unittest discover -p 'test_*.py'
 
 ---
 
+## 5-1. UTIC·Oracle 서버 운영 지식 (2026-12-22 조사)
+
+- **Oracle 서버(`158.179.194.163`)는 git 저장소가 아니다.** `/home/ubuntu/cctv/server/app.py` 는 직접 복사된 파일이며 저장소 버전과 크기·내용이 크게 다르다. 서버 코드 변경은 파일을 덮어쓰지 말고 `ops/patch_utic_*.py` 같은 **멱등 패치 스크립트**로 적용한다(`ssh -i ~/.ssh/cctv_oracle ubuntu@... "python3 - /home/ubuntu/cctv/server/app.py" < 스크립트`). 적용 후 `sudo systemctl restart cctv`. 서비스 이름은 `cctv`, 실행은 gunicorn.
+- `deploy-server.yml` 은 **Fly 앱만** 배포한다(수동 실행). Oracle 에는 반영되지 않는다. GitHub 시크릿 `UTIC_API_KEY` 도 Oracle 프로세스로 자동 전달되지 않는다. Oracle 의 키는 `/etc/cctv.env` + `/etc/systemd/system/cctv.service.d/env.conf` 로 주입한다(값은 채팅·Git 에 남기지 않는다).
+- **UTIC JSP(`openDataCctvStream.jsp`) 추출**: 지자체별로 `var videoSrc = '...m3u8';` 또는 여수식 `videoSrc = '접두' + cctvId + '접미'`(cctvch 조건 분기)로 주소를 넣는다. `extract_utic_stream_url`(server/app.py)이 처리한다. 키 없이 더미 키로도 템플릿은 받을 수 있어 분석에 쓸 수 있다. 약 14종류(`I2`·`BB`·`Z9`·`ch` 등)는 JSP 에 재생 분기가 없고, 청주(`x`)는 상류가 "지원되지 않는 프로토콜" 오류를 낸다 — 이 경로로는 복구 불가.
+- **측정 위치(vantage)에 주의**: GitHub 실행기는 해외 IP 라서 국내 서버(울산 `:7083`, NTIC 등)를 timeout 으로 오판한다. 국내 서버는 Oracle 프록시를 경유해 측정한다(`scripts/sentinel.py` 의 `NOWJEJU`·`TRENDWORLD`·`ULSAN`). 실패율을 믿기 전에 Oracle/국내 IP 에서 재현해 본다(`ops/probe_oracle_vantage.py`, `ops/probe_jeju_api.py`).
+- **Oracle IP 를 막는 호스트**: 순천(`its.sc.go.kr:4443`, CORS `*`)은 `UTIC_DIRECT_HOSTS` 로 브라우저가 원본에서 직접 받게 리다이렉트한다. 제주 ITS(`jejuits.go.kr`)는 방화벽이 Oracle IP 를 차단(같은 curl 로 Mac 은 통과)해서 서버에서 토큰을 못 받는다 — 미해결, 제주 API 는 CORS 가 없어 브라우저 직접 호출도 불가.
+- Z3(국도) 실패 기록 중 약 2/3 는 낡은 기록이다(캐시에 현재 주소가 있음). 나머지 1/3 은 KTICT 목록에서 제거된 카메라다.
+
+---
+
 ## 6. 배포 및 Handoff 준수 사항
 
 - 워크플로우나 스케줄러 변경 시 [WORKFLOW_HANDOFF.md](file:///Users/pyw31337/Developer/cctv/WORKFLOW_HANDOFF.md)와 캐노니컬 저장소(`https://github.com/pyw31337/macmini-workflow-handoff`)의 규칙을 반드시 준수합니다.
