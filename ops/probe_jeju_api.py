@@ -4,8 +4,11 @@ import re, requests
 
 H = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Referer": "https://www.jejuits.go.kr/jido/mainView.do",
-    "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+    "Referer": "https://www.jejuits.go.kr/jido/mainView.do?DEVICE_KIND=CCTV",
+    "Origin": "https://www.jejuits.go.kr",
+    "Accept": "application/json, text/javascript, */*; q=0.01",
+    "Accept-Language": "ko-KR,ko;q=0.9",
+    "Content-Type": "application/x-www-form-urlencoded",
     "X-Requested-With": "XMLHttpRequest",
 }
 IDS = ['30263538-28af-b3e3-4659-99bc12132b4c', 'ed8b4e50-ce47-6332-39b3-4f351d6a4546', '9ada97bc-eaa6-3af5-730b-eca9960ea816']
@@ -17,7 +20,7 @@ def brief(text):
 
 s = requests.Session()
 try:
-    r = s.get("https://www.jejuits.go.kr/jido/mainView.do", headers=H, timeout=(3, 8))
+    r = s.get("https://www.jejuits.go.kr/jido/mainView.do?DEVICE_KIND=CCTV", headers=H, timeout=(3, 8))
     print("mainView", r.status_code, "cookies:", sorted(s.cookies.keys()), "|", brief(r.text)[:80])
 except Exception as e:
     print("mainView error", e)
