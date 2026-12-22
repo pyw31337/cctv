@@ -704,7 +704,10 @@ def check_generic_stream(cctv):
         query = urlparse(url).query
         url = f'{ORACLE_BASE}/utic?{query}'
 
-    if source in ['NOWJEJU', 'TRENDWORLD']:
+    # 해외(GitHub 실행기) IP 에서는 연결이 안 되는 국내 서버는 국내 Oracle 프록시로 측정한다.
+    # ULSAN(webcctv.its.ulsan.kr:7083)은 Oracle·국내 IP 에서는 정상 재생되는데
+    # 실행기에서는 237개 전부 timeout 으로 기록돼 실패로 오판되고 있었다.
+    if source in ['NOWJEJU', 'TRENDWORLD', 'ULSAN']:
         url = f'{ORACLE_BASE}/proxy?url={requests.utils.quote(url)}'
 
     try:
