@@ -111,6 +111,7 @@ function hostFromBase(base, fallback) {
 }
 const PUBLIC_PROXY_HOST = hostFromBase(PUBLIC_PROXY_BASE, '158.179.194.163.sslip.io');
 const WORKER_PROXY_HOST = hostFromBase(WORKER_PROXY_BASE, 'cctv-proxy.pyw213.workers.dev');
+const GITS_CLIP_REFRESH_MS = 5 * 60 * 1000;
 const GITS_PROXY_BASE = (RUNTIME_CONFIG.gitsProxyBase || 'https://cctv-proxy-hoon-001.fly.dev').replace(/\/+$/, '');
 const CANARY_STATUS_URL = QUALITY_CONFIG.canaryStatusUrl || RUNTIME_CONFIG.canaryStatusUrl || `${PUBLIC_PROXY_BASE}/canary-status`;
 const CANARY_STATUS_FALLBACK_URL = RUNTIME_CONFIG.canaryStatusFallbackUrl || 'data/canary_status.json';
@@ -5291,8 +5292,14 @@ function armVideoPlaybackWatchdog(video, cctv, onUnhealthy, options = {}) {
         }
     }
 
+    // A looping clip jumps back to 0; without this the next lap reads as a stall.
+    function noteLoopRestart(currentTime) {
+        if (video.loop && currentTime + 1 < lastCurrentTime) lastCurrentTime = 0;
+    }
+
     function markProgress() {
         const currentTime = Number(video.currentTime || 0);
+        noteLoopRestart(currentTime);
         if (currentTime > lastCurrentTime + 0.05) {
             hasStarted = true;
             stallStartedAt = null;
@@ -5349,6 +5356,7 @@ function armVideoPlaybackWatchdog(video, cctv, onUnhealthy, options = {}) {
         }
         if (video.readyState >= 2 && video.videoWidth > 0) {
             const currentTime = Number(video.currentTime || 0);
+            noteLoopRestart(currentTime);
             const progressed = currentTime > lastCurrentTime + 0.05;
             if (progressed) {
                 hasStarted = true;
@@ -7862,7 +7870,31 @@ function createVideoElement(cctv, sourceIndex = 0) {
         const gitsUrl = `${PUBLIC_PROXY_BASE}/gits?id=${encodeURIComponent(gitsId)}&_t=${Date.now()}`;
         let gitsWorkerTried = false;
         let gitsStandbyTried = false;
+        // Some GITS cameras (koroad 등) publish a 30s MP4 clip instead of HLS.
+        // hls.js cannot play it, so hand it to <video> as soon as the response
+        // headers identify it. The clip is not live: loop it and re-resolve
+        // periodically so a newer one replaces it.
+        const playGitsClip = (hls, resolverUrl) => {
+            if (video.hls !== hls) return;
+            video.hls = null;
+            hls.destroy();
+            clearInterval(video._gitsClipTimer);
+            video.loop = true;
+            video.src = resolverUrl;
+            video.play().catch(() => {});
+            video._gitsClipTimer = setInterval(() => {
+                if (!video.isConnected || !video.loop) {
+                    clearInterval(video._gitsClipTimer);
+                    return;
+                }
+                if (document.hidden) return;
+                video.src = resolverUrl.replace(/([?&]_t=)\d+/, `$1${Date.now()}`);
+                video.play().catch(() => {});
+            }, GITS_CLIP_REFRESH_MS);
+        };
         const startGitsHls = (streamUrl) => {
+            clearInterval(video._gitsClipTimer);
+            video.loop = false;
             if (video.hls) {
                 video.hls.destroy();
                 video.hls = null;
@@ -7876,6 +7908,14 @@ function createVideoElement(cctv, sourceIndex = 0) {
                 levelLoadingMaxRetry: 2,
                 fragLoadingMaxRetry: 2,
                 abrEwmaDefaultEstimate: _lastKnownBandwidth || 1500000,
+                xhrSetup: (xhr) => {
+                    xhr.addEventListener('readystatechange', () => {
+                        if (xhr.readyState !== 2 || xhr.status !== 200) return;
+                        if (/^video\/mp4/i.test(xhr.getResponseHeader('Content-Type') || '')) {
+                            playGitsClip(hls, streamUrl);
+                        }
+                    });
+                },
             });
             hls.on(Hls.Events.FRAG_LOADED, function () {
                 if (hls.bandwidthEstimate > 0) {

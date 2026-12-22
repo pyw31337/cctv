@@ -1,5 +1,6 @@
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -52,6 +53,22 @@ class SentinelResilienceTests(unittest.TestCase):
                 patch.object(sentinel, 'check_camera', side_effect=check), \
                 patch.dict('os.environ', {'CCTV_SENTINEL_MAX_WORKERS': '2'}):
             return sentinel.test_region('BUSAN', cameras, current_status={}, target_size=len(cameras))
+
+    def test_gits_checks_stay_below_proxy_rate_limit(self):
+        started = []
+
+        def fake_get(*_args, **_kwargs):
+            started.append(time.monotonic())
+            raise sentinel.requests.Timeout('stub')
+
+        self.assertLess(60 / sentinel.GITS_MIN_INTERVAL_SECONDS, 120)
+        with patch.object(sentinel, 'GITS_MIN_INTERVAL_SECONDS', 0.05), \
+                patch.object(sentinel, '_next_gits_slot', 0.0), \
+                patch.object(sentinel.requests, 'get', side_effect=fake_get):
+            with ThreadPoolExecutor(8) as pool:
+                list(pool.map(sentinel.check_gits_stream, [{'id': f'GITS_{i}'} for i in range(8)]))
+        self.assertEqual(len(started), 8)
+        self.assertGreaterEqual(max(started) - min(started), 0.05 * 7 - 0.02)
 
     def test_deadline_saves_partial_results_without_counting_skipped_cameras(self):
         def slow_ok(_region, cam):

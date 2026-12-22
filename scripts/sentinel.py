@@ -6,6 +6,7 @@ import re
 import requests
 import shutil
 import sys
+import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError, as_completed
@@ -47,6 +48,9 @@ DAEJEON_MP4_OFFSETS = [2, 4, 6, 8, 10, 1]
 DAEJEON_REQUEST_TIMEOUT = (1.0, 1.5)
 ORACLE_BASE = public_proxy_base()
 GITS_BASE = gits_proxy_base()
+GITS_MIN_INTERVAL_SECONDS = 0.6
+_gits_slot_lock = threading.Lock()
+_next_gits_slot = 0.0
 HEADERS = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
 }
@@ -568,6 +572,16 @@ def check_paju_stream(cctv):
     return False
 
 
+def wait_for_gits_slot():
+    """Pace GITS checks below the proxy's 120/min limit. Unpaced, 427 of 547
+    checks per run got 429 and most GITS cameras went unchecked for weeks."""
+    global _next_gits_slot
+    with _gits_slot_lock:
+        slot = max(time.monotonic(), _next_gits_slot)
+        _next_gits_slot = slot + GITS_MIN_INTERVAL_SECONDS
+    time.sleep(max(0, slot - time.monotonic()))
+
+
 def check_gits_stream(cctv):
     stream_id = cctv.get('original_id') or str(cctv.get('id', '')).replace('GITS_', '')
     if not stream_id:
@@ -575,6 +589,7 @@ def check_gits_stream(cctv):
         return False
 
     url = f'{GITS_BASE}/gits?cctvip={quote(str(stream_id))}'
+    wait_for_gits_slot()
     try:
         resp = requests.get(
             url,

@@ -175,6 +175,9 @@ python -m unittest discover -p 'test_*.py'
 - **측정 위치(vantage)에 주의**: GitHub 실행기는 해외 IP 라서 국내 서버(울산 `:7083`, NTIC 등)를 timeout 으로 오판한다. 국내 서버는 Oracle 프록시를 경유해 측정한다(`scripts/sentinel.py` 의 `NOWJEJU`·`TRENDWORLD`·`ULSAN`). 실패율을 믿기 전에 Oracle/국내 IP 에서 재현해 본다(`ops/probe_oracle_vantage.py`, `ops/probe_jeju_api.py`).
 - **Oracle IP 를 막는 호스트**: 순천(`its.sc.go.kr:4443`, CORS `*`)은 `UTIC_DIRECT_HOSTS` 로 브라우저가 원본에서 직접 받게 리다이렉트한다. 제주 ITS(`jejuits.go.kr`)는 방화벽이 Oracle IP 를 차단(같은 curl 로 Mac 은 통과)해서 서버에서 토큰을 못 받는다 — 미해결, 제주 API 는 CORS 가 없어 브라우저 직접 호출도 불가.
 - **`/proxy` 502 가 간헐적이면 원본이 본문 전송 중 연결을 끊은 것이다**(`cctvsec.ktict.co.kr`, 2026-12-22 조각 실패율 Fly 18%, Oracle 3%). `fetch_upstream_buffered` 가 본문까지 3회 재시도한다. 502 의 `X-Proxy-Error` 헤더로 예외 종류를 확인한다. Oracle 에는 `ops/patch_proxy_body_retry.py` 로 적용한다.
+- **GITS 404 는 두 종류다**(2026-12-22). ① koroad 등은 HLS 없이 팝업의 `<video src="gitsview...">` 로 30초 MP4(약 2분마다 교체)만 준다. 서버 `/gits` 와 앱(`playGitsClip`)이 이를 처리하며, LIVE 배지는 붙이지 않는다. ② `cctvsec` 재생목록은 스트림이 재시작할 때 약 1초간 404 를 낸다. `/proxy` 가 재시도한다. 팝업에 `<video>` 도 `!hls` 도 없으면 원본이 없는 카메라다.
+- 순환 점검은 프록시 요청 제한(분당 120회)보다 빠르면 429 로 버려진다. GITS 는 `wait_for_gits_slot` 으로 속도를 맞춘다. 점검 로그의 `sampled cameras were not checked` 수를 확인한다.
+- Oracle 적용 순서: `ops/patch_proxy_body_retry.py` → `ops/patch_gits_mp4_and_404.py`.
 - Z3(국도) 실패 기록 중 약 2/3 는 낡은 기록이다(캐시에 현재 주소가 있음). 나머지 1/3 은 KTICT 목록에서 제거된 카메라다.
 
 ---
