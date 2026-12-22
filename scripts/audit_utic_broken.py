@@ -5,6 +5,9 @@ HTTP 404 를 반환하면 cctv_data.json 에 status='manual_check' 로 마킹.
 
 전략:
   - 병렬 호출 (worker 20개) 로 빠르게 검증
+  - 앱은 워커가 실패하면 Oracle /utic 으로 다시 시도하므로, 워커 404 만으로는 고장이
+    아니다. Oracle 도 404 일 때만 broken 으로 본다 (여수·울산 등은 Oracle 만 해석한다)
+  - 대전 MP4 카메라는 /utic 으로 재생하지 않으므로 이 감사의 대상이 아니다
   - HTTP 404 만 broken 처리 (timeout/네트워크 오류는 일시적일 수 있으니 무시)
   - 이전엔 manual_check/disabled 였지만 이번에 ok 인 카메라는 status='active' 로 회복
   - data/utic_audit_history.json 에 결과 누적 (디버깅/모니터링용)
@@ -26,7 +29,7 @@ import urllib.error
 import ssl
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from cctv_runtime import worker_proxy_base
+from cctv_runtime import public_proxy_base, worker_proxy_base
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CCTV_DATA = os.path.join(ROOT, "cctv_data.json")
@@ -35,6 +38,10 @@ CANARY_STATUS_FILE = os.path.join(ROOT, "data", "canary_status.json")
 # 카나리 통과 기록이 이 시간 안에 있으면 감사 404 판정을 뒤집는다.
 CANARY_OK_MAX_AGE_HOURS = 48
 WORKER = f"{worker_proxy_base()}/utic"
+ORACLE = f"{public_proxy_base()}/utic"
+# Oracle /utic 은 IP당 분당 120회 제한이다. 실행당 상한을 두고 며칠에 걸쳐 한 바퀴 돈다.
+ORACLE_CHECK_LIMIT = 800
+ORACLE_MIN_INTERVAL_SEC = 0.6
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (cctv-audit/1.0; +https://pyw31337.github.io/cctv/)",
     "Origin": "https://pyw31337.github.io",
@@ -56,6 +63,8 @@ def is_target(cam):
     if "kind=Z3" in url:
         return False  # Z3 는 z3_cache 경로로 따로 처리
     cid = cam.get("id", "")
+    if cid.startswith("E07"):
+        return False  # 대전: 브라우저가 tportal MP4 를 직접 재생한다
     return cid.startswith("L") or cid.startswith("E")
 
 
@@ -118,6 +127,43 @@ def load_canary_ok_ids():
     return ok_ids
 
 
+def probe_resolver(target):
+    """/utic 리졸버를 호출해 ok/404/기타 분류."""
+    try:
+        req = urllib.request.Request(target, headers=HEADERS)
+        r = urllib.request.urlopen(req, timeout=TIMEOUT, context=ctx)
+        body = r.read(500).decode(errors="replace").strip()
+        if body.startswith("http") or body.startswith("#EXTM3U"):
+            return "ok"
+        return f"weird_{r.status}"
+    except urllib.error.HTTPError as e:
+        return "404" if e.code == 404 else f"http_{e.code}"
+    except Exception as e:
+        return f"err_{type(e).__name__}"
+
+
+def confirm_with_oracle(cams, limit=ORACLE_CHECK_LIMIT, interval=ORACLE_MIN_INTERVAL_SEC, probe=probe_resolver):
+    """워커가 404 를 낸 카메라를 Oracle 로 재확인한다. {id: 결과}, 확인 못 한 것은 빠진다.
+
+    아직 표시되지 않은 카메라(새 강등 후보)를 먼저, 그다음 확인한 지 오래된 순서로 본다.
+    """
+    ordered = sorted(
+        (c for c in cams if not is_direct_stream_url(c.get("url", ""))),
+        key=lambda c: (c.get("health_reason") == "utic_audit_http_404", c.get("health_checked_at") or ""),
+    )[:limit]
+
+    def one(indexed):
+        index, cam = indexed
+        delay = started + index * interval - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+        return cam["id"], probe(f"{ORACLE}?{urllib.parse.urlparse(cam['url']).query}")
+
+    started = time.monotonic()
+    with ThreadPoolExecutor(max_workers=8) as exe:
+        return dict(exe.map(one, enumerate(ordered)))
+
+
 def check_one(cam):
     """한 카메라를 worker /utic 으로 호출해 ok/404/기타 분류."""
     url = cam.get("url", "")
@@ -128,20 +174,7 @@ def check_one(cam):
         qs = urllib.parse.urlparse(url).query
     except Exception:
         return cam["id"], "bad_url"
-    target = f"{WORKER}?{qs}"
-    try:
-        req = urllib.request.Request(target, headers=HEADERS)
-        r = urllib.request.urlopen(req, timeout=TIMEOUT, context=ctx)
-        body = r.read(500).decode(errors="replace").strip()
-        if body.startswith("http") or body.startswith("#EXTM3U"):
-            return cam["id"], "ok"
-        return cam["id"], f"weird_{r.status}"
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return cam["id"], "404"
-        return cam["id"], f"http_{e.code}"
-    except Exception as e:
-        return cam["id"], f"err_{type(e).__name__}"
+    return cam["id"], probe_resolver(f"{WORKER}?{qs}")
 
 
 def main(limit=None):
@@ -180,6 +213,19 @@ def main(limit=None):
     broken_ids = set(by_status.get("404", []))
     ok_ids = set(by_status.get("ok", []))
 
+    by_id = {c["id"]: c for c in targets}
+    direct_404 = {cid for cid in broken_ids if is_direct_stream_url(by_id[cid].get("url", ""))}
+    second = confirm_with_oracle([by_id[cid] for cid in broken_ids])
+    oracle_ok = {cid for cid, s in second.items() if s == "ok"}
+    confirmed = {cid for cid, s in second.items() if s == "404"}
+    print(
+        f"[audit] oracle second opinion: checked {len(second)}, playable {len(oracle_ok)}, "
+        f"confirmed 404 {len(confirmed)}, undecided {len(broken_ids) - len(direct_404) - len(oracle_ok) - len(confirmed)}"
+    )
+    # 재확인하지 못한 카메라는 기존 상태를 그대로 둔다 (새로 강등하지 않는다).
+    broken_ids = direct_404 | confirmed
+    ok_ids |= oracle_ok
+
     # P0-3: 최근 카나리 통과 카메라는 감사 404 판정에서 제외한다. 카나리는 실제 HLS
     # 세그먼트 도달을 확인하므로 워커 404보다 실측이 우선한다. 제외된 카메라는
     # 아래 회복 경로를 타서 다음 실행에서 status='active'로 돌아간다.
@@ -201,10 +247,10 @@ def main(limit=None):
             if cam.get("status") != "manual_check" or cam.get("health_reason") != "utic_audit_http_404":
                 cam["status"] = "manual_check"
                 cam["health_reason"] = "utic_audit_http_404"
-                cam["health_checked_at"] = now_iso
                 cam.pop("disabled_reason", None)
                 cam.pop("disabled_at", None)
                 newly_flagged += 1
+            cam["health_checked_at"] = now_iso
         elif cid in ok_ids:
             # 회복: 이전 audit 에서 manual_check/disabled 였으면 active 로 복귀
             if (

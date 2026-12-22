@@ -563,6 +563,16 @@ async function loadZ3Cache(force = false) {
     })();
     return z3CachePromise;
 }
+async function fetchWithDeadline(url, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { cache: 'no-store', redirect: 'follow', signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function getZ3StreamUrl(cctvip) {
     // A long-lived page must not keep using its launch-time token map after
     // the background refresher has published a newer snapshot.
@@ -1046,6 +1056,9 @@ function decodeBootIndex(boot) {
             health_reason: row[7] || '',
             // ~980 catalogue cameras have no stream URL at all; skip probing them.
             _noUrl: row[8] === 0,
+            // Server probe evidence (camera_health_policy.py): 1 = playable
+            // recently, 2 = repeatedly refused by the provider, 0 = no proof.
+            _probeVerdict: row[9] || 0,
             _boot: true
         });
     }
@@ -3504,6 +3517,7 @@ function getCameraFailureHealthMeta(cctv, regionKey, lastUpdated) {
 
 function getDatasetReviewHealthMeta(cctv, regionKey, lastUpdated) {
     if (!cctv) return null;
+    if (cctv._probeVerdict === 1) return null;
     const status = String(cctv.status || '').toLowerCase();
     const reason = cctv.health_reason || cctv.disabled_reason || cctv.status_note || '';
     const checkedAt = cctv.health_checked_at || cctv.disabled_at || cctv.checked_at || lastUpdated;
@@ -3552,7 +3566,7 @@ const CctvPlayabilityEngine = {
         // rather than the actual stream, so direct-stream cameras can be
         // wrongly flagged http_404 (L180075/L180076). Measured evidence wins
         // over the flag; without a fresh canary record the flag still applies.
-        const canaryPassed = getCanaryCameraRecord(cctv)?.ok === true;
+        const canaryPassed = getCanaryCameraRecord(cctv)?.ok === true || cctv._probeVerdict === 1;
         if (!canaryPassed && status === 'manual_check' && /(?:http[_ -]?(?:404|410)|maintenance|점검|no[_ -]?stream|stream[_ -]?missing|not[_ -]?found|invalid[_ -]?(?:url|stream))/.test(reason)) {
             return false;
         }
@@ -4036,6 +4050,20 @@ function getCameraHealthMeta(cctv) {
     const cameraFailureMeta = getCameraFailureHealthMeta(cctv, regionKey, lastUpdated);
     if (cameraFailureMeta) return cameraFailureMeta;
 
+    // The health snapshot only carries the latest 500 failures out of
+    // thousands, so repeated failures also arrive with the boot index.
+    if (cctv._probeVerdict === 2) {
+        return {
+            regionKey,
+            status: 'PROBE_FAILING',
+            shortLabel: '반복 실패',
+            longLabel: `${cctv.name || '이 CCTV'}는 자동 점검에서 연속으로 영상을 받지 못했습니다. 가까운 다른 카메라를 먼저 보여드립니다`,
+            tone: 'danger',
+            penalty: 10,
+            lastUpdated
+        };
+    }
+
     const datasetReviewMeta = getDatasetReviewHealthMeta(cctv, regionKey, lastUpdated);
     if (datasetReviewMeta) return datasetReviewMeta;
 
@@ -4199,7 +4227,7 @@ function getCameraPlaybackConfidence(cctv, health = getCameraHealthMeta(cctv)) {
         };
     }
 
-    if (['CAMERA_CRITICAL', 'CAMERA_INVESTIGATE'].includes(health.status)) {
+    if (['PROBE_FAILING', 'CAMERA_CRITICAL', 'CAMERA_INVESTIGATE'].includes(health.status)) {
         return {
             tone: 'danger',
             label: health.shortLabel,
@@ -4356,7 +4384,7 @@ function shouldIsolateProblemCamera(cctv) {
     const health = cctv?._health || getCameraHealthMeta(cctv);
     if (!health) return false;
     if (health.status === 'UNSUPPORTED') return true;
-    if (['CAMERA_CRITICAL', 'CAMERA_INVESTIGATE', 'PLAYBACK_ERROR', 'QUALITY_DOWN', 'Z3_CACHE_MISS'].includes(health.status)) {
+    if (['PROBE_FAILING', 'CAMERA_CRITICAL', 'CAMERA_INVESTIGATE', 'PLAYBACK_ERROR', 'QUALITY_DOWN', 'Z3_CACHE_MISS'].includes(health.status)) {
         return true;
     }
     if (health.status === 'DOWN' && !isAggregateOnlyHealthWarning(cctv, health) && hasCameraSpecificPlaybackProblem(cctv)) {
@@ -4602,7 +4630,7 @@ function hasPositivePlaybackEvidence(cctv, health = getCameraHealthMeta(cctv)) {
     if (health?.status === 'PLAYING' || health?.status === 'CANARY_OK' || health?.status === 'QUALITY_OK') return true;
 
     const canary = getCanaryCameraRecord(cctv);
-    if (canary?.ok) return true;
+    if (canary?.ok || cctv._probeVerdict === 1) return true;
 
     const metrics = normalizeQualitySummary(getCameraQualitySummary(cctv));
     return Boolean(metrics && metrics.samples >= 3 && metrics.successRate >= 0.88 && metrics.failureRate <= 0.12);
@@ -5850,9 +5878,7 @@ function updateNearestCctvs() {
     const isolated = selectable.filter(cctv => shouldIsolateProblemCamera(cctv) || !CctvPlayabilityEngine.isPlayableCandidate(cctv));
     const ordered = state.sortMode === 'stability'
         ? buildStabilityModeOrdering(selectable, lat, lng)
-        : preferred.length >= 4
-        ? preferred.concat(isolated)
-        : selectable;
+        : preferred.concat(isolated);
 
     const canaryAware = applyCoreCanarySuccessPriority(ordered, lat, lng);
     const localAware = applyLocalPlacePriority(canaryAware, lat, lng);
@@ -6208,6 +6234,7 @@ function dedupeSceneCandidates(candidates, limit = NEAREST_RESULT_LIMIT) {
                 DOWN: 8,
                 PLAYBACK_ERROR: 20,
                 CAMERA_INVESTIGATE: 20,
+                PROBE_FAILING: 20,
                 CAMERA_CRITICAL: 30,
                 UNSUPPORTED: 40
             }[status] ?? 2;
@@ -7834,6 +7861,7 @@ function createVideoElement(cctv, sourceIndex = 0) {
         // segment loading, causing visible camera hopping in the 4-up grid.
         const gitsUrl = `${PUBLIC_PROXY_BASE}/gits?id=${encodeURIComponent(gitsId)}&_t=${Date.now()}`;
         let gitsWorkerTried = false;
+        let gitsStandbyTried = false;
         const startGitsHls = (streamUrl) => {
             if (video.hls) {
                 video.hls.destroy();
@@ -7869,7 +7897,25 @@ function createVideoElement(cctv, sourceIndex = 0) {
             bindHlsLiveCheck(hls, video);
             hls.loadSource(streamUrl);
         };
-        const failGits = async () => {
+        const failGits = async (reason) => {
+            if (!gitsStandbyTried && video.parentElement) {
+                gitsStandbyTried = true;
+                try {
+                    const standby = await fetchWithDeadline(`${GITS_PROXY_BASE}/gits?id=${encodeURIComponent(gitsId)}&_t=${Date.now()}`, Z3_RESOLVER_TIMEOUT_MS);
+                    if (!standby.ok) throw new Error(`standby GITS resolver HTTP ${standby.status}`);
+                    if (!video.parentElement) return;
+                    if (window.Hls && Hls.isSupported()) {
+                        startGitsHls(standby.url);
+                    } else {
+                        video.src = standby.url;
+                    }
+                    // A watchdog-triggered failure has already disarmed the watchdog.
+                    if (typeof reason === 'string') armVideoPlaybackWatchdog(video, cctv, failGits);
+                    return;
+                } catch (error) {
+                    console.warn('[GITS] Fly standby failed:', error);
+                }
+            }
             if (!gitsWorkerTried && video.parentElement) {
                 gitsWorkerTried = true;
                 try {
@@ -7979,6 +8025,17 @@ function createVideoElement(cctv, sourceIndex = 0) {
                             if (timeoutId !== null) window.clearTimeout(timeoutId);
                         }
                     } catch(e2) { console.warn('[Z3] 전략1 실패:', e2); }
+
+                    // Z3 strategy 1b: the Fly standby resolves independently, so an
+                    // Oracle outage or stall must not take every Z3 camera down.
+                    if (!streamUrl) {
+                        try {
+                            const standbyUrl = `${GITS_PROXY_BASE}/utic?kind=Z3&cctvid=${encodeURIComponent(selectedCctvId)}&cctvip=${encodeURIComponent(z3CctvIp)}&_t=${Date.now()}`;
+                            const response = await fetchWithDeadline(standbyUrl, Z3_RESOLVER_TIMEOUT_MS);
+                            if (!response.ok) throw new Error(`standby resolver HTTP ${response.status}`);
+                            streamUrl = response.url;
+                        } catch (error) { console.warn('[Z3] Fly 예비 경로 실패:', error); }
+                    }
 
                     // Z3 strategy 2: use the refreshed appUrl catalog through the
                     // worker when the resolver is temporarily unavailable.

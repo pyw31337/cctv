@@ -128,6 +128,16 @@ def build_public_proxy_url(target_url, route='proxy'):
     return build_proxy_url(PUBLIC_PROXY_BASE, target_url, route=route)
 
 
+def build_same_host_proxy_url(target_url):
+    """Playlist children must be fetched through the server that resolved them.
+
+    Upstream sessions (cctvsec nimblesessionid etc.) are bound to the resolving
+    server's IP. Rewriting them to the public Oracle host made every playlist
+    served by the Fly standby fail with 403 on its first child request.
+    """
+    return f"/proxy?url={quote(str(target_url), safe='')}"
+
+
 SENSITIVE_QUERY_NAMES = {'key', 'api_key', 'apikey', 'token', 'access_token', 'signature'}
 SENSITIVE_QUERY_PATTERN = re.compile(
     r'(?i)\b(' + '|'.join(sorted(SENSITIVE_QUERY_NAMES)) + r')=[^&\s\'"]+'
@@ -2156,7 +2166,7 @@ def proxy_stream():
                     ):
                         base_url = target_url + '/'
                     full_segment_url = urljoin(base_url, line.strip())
-                    new_lines.append(build_public_proxy_url(full_segment_url))
+                    new_lines.append(build_same_host_proxy_url(full_segment_url))
                 else:
                     new_lines.append(line)
             

@@ -79,7 +79,7 @@ jobs:
         if: steps.validate.outputs.validation_passed == 'true'
         run: |
           set +e
-          python scripts/guard_data_preservation.py --previous /tmp/cctv_data.before.json --fix-statuses --max-drop-ratio 0.05
+          python scripts/guard_data_preservation.py --previous /tmp/cctv_data.before.json --fix-statuses --carry-audit-flags --max-drop-ratio 0.05
           guard_status=$?
           set -e
 

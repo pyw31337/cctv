@@ -11,7 +11,7 @@ GITS 카메라 (경기도 지능형 교통체계) 1,800+개를 cctv_data.json �
 
 전략:
   - collectors.gits.GitsCollector 를 그대로 사용 (이미 popup 3개 패턴 처리)
-  - 새로 받은 카메라는 갱신하고, 이번 실행에서 누락된 기존 ID는 검토 상태로 보존
+  - 새로 받은 카메라는 갱신하고, 이번 실행에서 누락된 기존 ID는 상태를 바꾸지 않고 보존
   - 결과: 일시적인 토큰 발급 실패로 카탈로그가 축소되지 않음
 """
 import json
@@ -22,6 +22,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from camera_health_policy import mark_source_missing
 from collectors.gits import GitsCollector
 
 CCTV_DATA = os.path.join(ROOT, "cctv_data.json")
@@ -53,9 +54,7 @@ def merge_gits_catalog(data, fresh, now_iso):
         if cam_id in fresh_by_id:
             continue
         preserved = dict(cam)
-        preserved["status"] = "manual_check"
-        preserved["health_reason"] = "stream_missing_latest_gits_ingest"
-        preserved["health_checked_at"] = now_iso
+        mark_source_missing(preserved, now_iso)
         retained.append(preserved)
 
     return others + list(fresh_by_id.values()) + retained, {

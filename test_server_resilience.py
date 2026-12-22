@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import tempfile
@@ -117,6 +118,21 @@ class ServerResilienceTests(unittest.TestCase):
 
         self.assertNotIn('SECRETKEY', json.dumps(seen[0]))
         self.assertIn('key=SECRETKEY', seen[1]['Referer'])
+
+    def test_playlist_children_stay_on_the_resolving_host(self):
+        upstream = requests.Response()
+        upstream.status_code = 200
+        upstream.headers['Content-Type'] = 'application/vnd.apple.mpegurl'
+        upstream.raw = io.BytesIO(b'#EXTM3U\nchunks.m3u8?nimblesessionid=1&a=b\n')
+        upstream.raw.headers = {}
+        with patch.object(server_app, 'is_safe_proxy_target', return_value=True), \
+                patch.object(server_app, 'fetch_upstream', return_value=upstream):
+            body = server_app.app.test_client().get('/proxy?url=https://cam.example/live/playlist.m3u8').get_data(as_text=True)
+
+        self.assertEqual(
+            body.splitlines()[1],
+            '/proxy?url=https%3A%2F%2Fcam.example%2Flive%2Fchunks.m3u8%3Fnimblesessionid%3D1%26a%3Db',
+        )
 
     def test_redirect_hop_drops_utic_key_outside_utic(self):
         headers = {'Referer': f'{server_app.UTIC_GUIDE_REFERER}?key=SECRETKEY', 'User-Agent': 'x'}

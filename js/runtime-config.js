@@ -35,7 +35,7 @@
         qualityTelemetryEndpoint: quality.telemetryEndpoint,
         qualitySummaryUrl: quality.summaryUrl,
         worldTourDataUrl: `data/world_tour_cams.json?v=${buildVersion}`,
-        qualitySummaryFallbackUrl: 'data/quality_summary.json',
+        qualitySummaryFallbackUrl: 'data/quality_summary_boot.json',
         canaryStatusFallbackUrl: 'data/canary_status.json'
     });
 

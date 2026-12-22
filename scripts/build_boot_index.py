@@ -43,6 +43,8 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
+from camera_health_policy import load_probe_checks, probe_verdict  # noqa: E402
+
 
 def write_json_compact(path: str, payload) -> None:
     """Write minified JSON atomically (indent=2 would triple these files)."""
@@ -65,6 +67,9 @@ STATUS_BOOT_FILE = os.path.join(BASE_DIR, "data", "status_boot.json")
 
 CELL = 0.08  # must match GEO_CELL_SIZE in js/app.js
 COORD_DECIMALS = 4
+
+
+VERDICT_CODES = {"ok": 1, "failing": 2}
 
 
 def tile_key(lat: float, lng: float) -> str:
@@ -111,6 +116,8 @@ def main(output_dir: str | None = None) -> dict:
     statuses = sorted({str(x.get("status") or "") for x in items})
     status_index = {s: i for i, s in enumerate(statuses)}
 
+    checks = load_probe_checks(status_file)
+
     rows = []
     for item in items:
         lat, lng = item.get("lat"), item.get("lng")
@@ -130,6 +137,7 @@ def main(output_dir: str | None = None) -> dict:
             status_index.get(str(item.get("status") or ""), -1),
             item.get("health_reason") or "",
             1 if item.get("url") else 0,
+            VERDICT_CODES.get(probe_verdict(checks.get(cid)), 0),
         ])
 
     boot = {
@@ -160,6 +168,20 @@ def main(output_dir: str | None = None) -> dict:
                 status_note = "written"
         except Exception as exc:  # status.json is optional for the boot path
             status_note = f"skipped: {exc}"
+
+    # The full summary is 17MB of per-camera counters that the page parsed on
+    # the main thread and then ignored; per-camera evidence is row[9] above.
+    quality_file = os.path.join(data_dir, "quality_summary.json")
+    if os.path.exists(quality_file):
+        try:
+            with open(quality_file, "r", encoding="utf-8") as f:
+                summary = json.load(f)
+            write_json_compact(
+                os.path.join(data_dir, "quality_summary_boot.json"),
+                {k: v for k, v in summary.items() if k != "cameras"},
+            )
+        except Exception as exc:  # optional for the boot path
+            print(f"[boot] quality summary skipped: {exc}")
 
     boot_size = os.path.getsize(boot_file)
     shard_bytes = sum(os.path.getsize(os.path.join(url_dir, n)) for n in os.listdir(url_dir))

@@ -27,9 +27,15 @@ from cctv_runtime import (
     apply_golden_overrides,
     apply_namyangju_golden_mappings,
 )
+from camera_health_policy import (
+    REVIEW_STATUS,
+    carry_over_audit_flags,
+    load_probe_checks,
+    mark_source_missing,
+    restore_playable,
+)
 
 DESTRUCTIVE_STATUSES = {"disabled", "inactive", "broken", "deleted", "removed"}
-REVIEW_STATUS = "manual_check"
 DEFAULT_MIN_COUNT = 10_000
 DEFAULT_MAX_DROP_RATIO = 0.03
 
@@ -94,10 +100,11 @@ def identity_keys(item: dict) -> set[str]:
 
 
 def preserve_missing_records(current: list[dict], previous: list[dict]) -> int:
-    """Merge records omitted by a partial refresh back as visible review items.
+    """Merge records omitted by a partial refresh back with their status intact.
 
-    A camera disappears only when the owning source explicitly confirms its
-    removal. A timeout, empty response, or changed upstream ID is insufficient.
+    Upstream lists routinely come back incomplete (UTIC returned 12,440 and
+    17,202 rows on consecutive runs). Being absent from a list says nothing
+    about whether the stream plays, so only the absence itself is recorded.
     """
     current_keys = set().union(*(identity_keys(item) for item in current)) if current else set()
     now = utc_stamp()
@@ -109,14 +116,8 @@ def preserve_missing_records(current: list[dict], previous: list[dict]) -> int:
             continue
 
         retained = dict(old)
-        prior_status = str(retained.get("status") or "active")
-        if prior_status != REVIEW_STATUS:
-            retained["previous_status"] = prior_status
-        retained["status"] = REVIEW_STATUS
-        retained["health_reason"] = "missing_from_latest_source_refresh"
-        retained["health_checked_at"] = now
-        retained.setdefault("source_missing_since", now)
-        retained["source_missing_last_seen_at"] = now
+        retained["status"] = str(retained.get("status") or "active")
+        mark_source_missing(retained, now)
         current.append(retained)
         current_keys.update(identity_keys(retained))
         added += 1
@@ -144,6 +145,12 @@ def main() -> int:
     parser.add_argument("--path", default="cctv_data.json", help="CCTV data file to validate")
     parser.add_argument("--previous", help="previous CCTV data file for count/ID drop checks")
     parser.add_argument("--fix-statuses", action="store_true", help="convert destructive statuses to manual_check")
+    parser.add_argument(
+        "--carry-audit-flags",
+        action="store_true",
+        help="after a full refresh, keep the previous UTIC audit verdict for unchanged URLs",
+    )
+    parser.add_argument("--status-file", default=str(ROOT / "data" / "status.json"))
     parser.add_argument("--min-count", type=int, default=DEFAULT_MIN_COUNT)
     parser.add_argument("--max-drop-ratio", type=float, default=DEFAULT_MAX_DROP_RATIO)
     args = parser.parse_args()
@@ -170,14 +177,25 @@ def main() -> int:
             apply_namyangju_golden_mappings(previous)
         preserved_missing = preserve_missing_records(items, previous)
 
-    if auto_heal_changed or status_changed or preserved_missing:
+    restored = carried = 0
+    if args.fix_statuses:
+        checks = load_probe_checks(args.status_file)
+        if args.carry_audit_flags and previous is not None:
+            carried = carry_over_audit_flags(items, previous, checks)
+        restored = restore_playable(items, checks)
+
+    if auto_heal_changed or status_changed or preserved_missing or restored or carried:
         save_items(path, items)
         if status_changed:
             print(f"[guard] converted {status_changed:,} destructive statuses to manual_check")
         if auto_heal_changed:
             print(f"[guard] auto-healed {auto_heal_changed:,} aliases/overrides/golden mappings")
         if preserved_missing:
-            print(f"[guard] preserved {preserved_missing:,} missing source records as manual_check")
+            print(f"[guard] preserved {preserved_missing:,} missing source records with their status")
+        if carried:
+            print(f"[guard] kept {carried:,} UTIC audit flags across the refresh")
+        if restored:
+            print(f"[guard] restored {restored:,} cameras verified playable by recent probes")
         if path.name == "cctv_data.json":
             try:
                 from scripts.split_cctv_data import main as run_split
