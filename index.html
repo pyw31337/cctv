@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko" data-lets-app="cctv" data-lets-nosearch>
+<html lang="ko" data-lets-app="cctv" data-lets-nosearch data-lets-noaccount>
 
 <head>
     <meta charset="UTF-8">
@@ -38,7 +38,7 @@
     /* (i) 정보 마크 — 목록 기준 시각·출처 등 화면에 직접 쓰지 않는 안내를 담는다.
        hover / click / touch 모두로 열리고, 바깥 클릭·Esc로 닫힌다. 숨김 지연 150ms. */
     .info-mark-wrap { position: relative; flex: 0 0 auto; display: inline-flex; }
-    .info-mark { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; min-width: 20px; border-radius: 50%; border: 1px solid rgba(148,163,184,.55); background: rgba(15,23,42,.85); color: #cbd5e1; font-size: var(--lds-fs-caption, 12px); font-weight: 700; font-style: italic; font-family: Georgia, 'Times New Roman', serif; line-height: 1; cursor: pointer; padding: 0; }
+    .info-mark { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; min-width: 20px; min-height: 0; aspect-ratio: 1; border-radius: 50%; border: 1px solid rgba(148,163,184,.55); background: rgba(15,23,42,.85); color: #cbd5e1; font-size: var(--lds-fs-caption, 12px); font-weight: 700; font-style: italic; font-family: Georgia, 'Times New Roman', serif; line-height: 1; cursor: pointer; padding: 0; }
     .info-mark:hover, .info-mark:focus-visible { border-color: #e2e8f0; color: #fff; }
     .info-mark:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(134,239,172,.7); }
     /* 320px P2 F7/F13: (i) 터치 확장 20px -> 44px (보이는 크기 유지). */
@@ -47,9 +47,11 @@
     .info-tip[hidden] { display: none; }
     /* 320px: 툴팁이 검색줄(가까운순 버튼·검색창)을 덮지 않도록 하단 바 전체 위에 띄운다. */
     .search-row .info-tip { position: fixed; left: var(--lds-sp-3, 12px); right: auto; top: auto; bottom: calc(var(--bottom-bar-space) + env(safe-area-inset-bottom, 0px) + 10px); width: max-content; max-width: min(420px, calc(100vw - 24px)); z-index: 3000; }
-    .page-meta-row { display: flex; align-items: center; gap: var(--lds-sp-2, 8px); margin-top: var(--lds-sp-2, 8px); }
-    .page-meta-row .page-meta { margin-top: 0; }
-    .page-meta-row .info-tip { top: calc(100% + 8px); left: 0; }
+    /* 제목 줄 — 제목과 ⓘ(또는 버튼)를 한 줄에 두고 글자 아래쪽에 맞춘다. 툴팁은 제목 왼쪽 끝부터 연다. */
+    .page-title-row { position: relative; display: flex; align-items: flex-end; gap: var(--lds-sp-2, 8px); margin-top: var(--lds-sp-2, 8px); }
+    .page-title-row .page-title { margin-top: 0; min-width: 0; }
+    .page-title-row .info-mark-wrap { position: static; margin-bottom: 3px; } /* 글자의 아래 끝에 맞춘다 */
+    .page-title-row .info-tip { top: calc(100% + 8px); left: 0; white-space: pre-line; }
     </style>
 
     <!-- Kakao Maps -->
@@ -113,21 +115,7 @@
     
     <body>
 <h1 style="position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">렛츠 뷰 · 전국 실시간 CCTV</h1>
-    <!-- LDS §16 — 상단 로고(배경 없는 파비콘 오브제 + 워드마크)와 마이페이지 진입(§24-1-8) -->
-    <div class="brandbar" id="brandbar">
-        <div class="brandbar-in">
-            <a class="brand-link" href="./" aria-label="렛츠 뷰 홈">
-                <img class="brand-sym" src="favicon-64.png" alt="" width="22" height="22" decoding="async">
-                <span class="brand-word">렛츠 뷰</span>
-            </a>
-            <span class="brandbar-spacer"></span>
-            <div class="lauth" data-lets-account></div>
-            <a class="brandbar-me" href="me.html" aria-label="마이페이지" title="마이페이지">
-                <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
-                <span>마이페이지</span>
-            </a>
-        </div>
-    </div>
+    <!-- LDS §14.1 — 로그인 없이 쓰는 서비스라 상단 바를 두지 않는다. 마이페이지 진입은 저장 탭 제목 오른쪽 하나뿐이다. -->
     <!-- Header: 하단 검색바 + 5개 탭(주변·지도·고속도로·세계·저장). 검색바는 장소 기반 탭(주변·지도)과 세계 탭에서만 보인다. -->
     <header id="header">
         <div class="bottom-bar">
@@ -356,11 +344,11 @@
             <div class="page page-highway">
                 <header class="page-head">
                     <span class="page-eyebrow">고속도로</span>
-                    <h1 class="page-title">노선별 실시간 CCTV</h1>
-                    <div class="page-meta-row">
-                        <p class="page-meta" id="highway-traffic-meta"></p>
+                    <!-- LDS §33-4 — 제목이 ⓘ보다 크므로 아래에 맞춘다. 정체 구간 수·출처·기준 시각은 ⓘ 안에 있다. -->
+                    <div class="page-title-row lds-with-info lds-with-info--lg">
+                        <h1 class="page-title">노선별 실시간 CCTV</h1>
                         <span class="info-mark-wrap">
-                            <button type="button" class="info-mark" id="highwayInfoMark" aria-label="고속도로 소통 정보 출처·기준 시각 안내" aria-expanded="false">i</button>
+                            <button type="button" class="info-mark" id="highwayInfoMark" aria-label="정체 구간 수와 소통 정보 출처·기준 시각" aria-expanded="false">i</button>
                             <span class="info-tip" id="highwayInfoTip" role="tooltip" hidden>고속도로 소통 정보를 불러오는 중입니다.</span>
                         </span>
                     </div>
@@ -407,7 +395,13 @@
             <div class="page page-saved">
                 <header class="page-head">
                     <span class="page-eyebrow">저장</span>
-                    <h1 class="page-title" id="saved-page-title">저장한 장소와 영상</h1>
+                    <div class="page-title-row">
+                        <h1 class="page-title" id="saved-page-title">저장한 장소와 영상</h1>
+                        <div class="lauth" data-lets-account></div>
+                        <a class="page-me lds-circle" href="me.html" aria-label="마이페이지" title="마이페이지">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+                        </a>
+                    </div>
                     <p class="page-meta" id="saved-page-meta"></p>
                 </header>
                 <div id="saved-list" class="saved-list" aria-live="polite"></div>

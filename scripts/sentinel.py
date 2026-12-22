@@ -95,6 +95,9 @@ SOURCE_REGION_ALIASES = {
 
 ORACLE_BACKED_REGIONS = {
     'DAEJEON', 'GITS', 'JEJU', 'KBS', 'NTIC',
+    # ULSAN 도 Oracle 프록시로 측정한다. 24개를 동시에 보내면 같은 회차에서
+    # 14개만 성공하고 20개가 timeout 으로 오판됐다(2026-12-22 02:59Z).
+    'ULSAN',
     'UTIC_DIRECT', 'UTIC_LEGACY', 'UTIC_Z3'
 }
 

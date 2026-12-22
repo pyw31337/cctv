@@ -100,6 +100,11 @@ class SentinelResilienceTests(unittest.TestCase):
         self.assertEqual(result['skipped'], 1)
         self.assertNotIn('CAM_1', result['sample_ids'])
 
+    def test_ulsan_shares_the_oracle_concurrency_limit(self):
+        env = {'CCTV_SENTINEL_MAX_WORKERS': '24', 'CCTV_SENTINEL_ORACLE_MAX_WORKERS': '8'}
+        with patch.dict('os.environ', env):
+            self.assertEqual(sentinel.get_region_max_workers('ULSAN'), 8)
+
     def test_fatal_error_exits_non_zero(self):
         with patch.object(sentinel, 'load_json', side_effect=RuntimeError('boom')):
             with self.assertRaises(SystemExit) as raised:

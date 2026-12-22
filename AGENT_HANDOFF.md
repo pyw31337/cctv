@@ -31,6 +31,9 @@
 | 세계 | `#world-view` | 대륙 칩 + 보기 전환(목록·지도·영상), 카드에 썸네일·현지 시각 |
 | 저장 (`saved`) | `#saved-view` | 즐겨찾기(장소·국내 CCTV·세계 라이브)와 최근 검색. `renderSavedPage()`, 클릭은 검색 패널과 같은 처리기(`handleSearchResultsClick`) 재사용 |
 
+- **상단 바는 두지 않는다**(2026-12-22 소유자 지시, LDS §14.1). 마이페이지 진입은 저장 탭 제목 오른쪽 한 곳(`.page-me`)이고, `<html data-lets-noaccount>` + 슬롯 `[data-lets-account]`가 공용 스크립트의 자동 삽입을 막는다. 슬롯을 지우면 머리말에 버튼이 다시 생긴다.
+- 모양·밀도는 LDS §33을 따른다: 320px 검색줄 한 줄, ⓘ는 항상 원, 안쪽 반경 = 바깥 − 여백, 버튼은 얇고 넓게(모바일 36px). `test_mobile_shape_density.py`가 지킨다.
+- 고속도로 정체 구간 수·출처·기준 시각은 제목 옆 ⓘ 툴팁 안에만 둔다.
 - 모드 전환: `switchMode(mode)` 하나로 처리하고 `setActiveModeTab` 으로 탭 표시를 맞춘다. URL은 `?mode=...` + 해시 `#video/#map/#highway/#world/#saved`를 함께 유지하며, 탭 이동은 `pushState`로 히스토리에 남긴다.
 - 하단 검색창은 장소 탭(주변 영상·지도)과 세계 탭에서만 보인다(`body[data-mode]`, `syncSearchBoxToMode`). 고속도로·저장 탭은 페이지 안에 자체 검색·목록이 있어 숨긴다. 세계 탭에 들어가면 장소 이름을 비워 안내 문구가 보이게 한다.
 - 정렬(가까운순·시내우선·교통우선·안정우선)은 주변 영상 화면 상단 칩 한 곳에서만 고른다. 검색 패널의 중복 선택 상자는 뺐다.
