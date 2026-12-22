@@ -527,6 +527,18 @@ def check_jeju_stream(cctv):
         # actual playback speed.
         resp = requests.get(proxy_url, timeout=REQUEST_TIMEOUT, verify=False, headers=HEADERS, allow_redirects=False, stream=True)
         location = resp.headers.get('Location', '')
+        if resp.status_code in (301, 302, 303, 307, 308) and location.startswith('/jeju-relay/'):
+            # Jeju ITS blocks cloud IPs, so Oracle serves Jeju through the home
+            # relay. The redirect is relative: follow it and require a real
+            # playlist so a stopped relay/tunnel shows up as a failure.
+            relay_resp = requests.get(f"{ORACLE_BASE}{location}", timeout=REQUEST_TIMEOUT, verify=False, headers=HEADERS, stream=True)
+            if relay_resp.status_code == 200 and relay_resp.raw.read(7, decode_content=True) == b'#EXTM3U':
+                set_probe_result(cctv, True, reason='relay_playlist_ok', status_code=200, url=proxy_url, content_type=relay_resp.headers.get('Content-Type'))
+                log(f"[OK] Jeju {cctv.get('id')} relay playlist is UP")
+                return True
+            set_probe_result(cctv, False, reason='jeju_relay_failed', category='relay_unavailable', status_code=relay_resp.status_code, url=proxy_url)
+            log(f"[FAIL] Jeju {cctv.get('id')} relay returned {relay_resp.status_code}")
+            return False
         if resp.status_code in (301, 302, 303, 307, 308) and location.startswith('http'):
             set_probe_result(cctv, True, reason='token_redirect_ok', status_code=resp.status_code, url=proxy_url, content_type=resp.headers.get('Content-Type'))
             log(f"[OK] Jeju {cctv.get('id')} token redirect is UP")
