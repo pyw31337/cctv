@@ -13649,7 +13649,6 @@ function renderHighwayRouteList() {
         loadHighwayRouteExtra().then(() => renderHighwayRouteList());
     }
     const list = $('#highway-route-list');
-    const meta = $('#highway-traffic-meta');
     if (!list) return;
     // 토큰 안내는 노선 목록과 별개로 항상 최신 상태로 맞춘다(목록이 비어도 안내는 뜬다).
     renderHighwayTokenNotice();
@@ -13662,22 +13661,14 @@ function renderHighwayRouteList() {
     const index = highwayTrafficState.index;
     const data = highwayTrafficState.data;
 
-    if (meta) {
-        if (data) {
-            const jamCount = data.sections.filter(section => section.grade === 3).length;
-            meta.textContent = `정체 ${jamCount}구간${data.stale ? ' · 최신 정보 지연' : ''}`;
-        } else {
-            meta.textContent = '';
-        }
-    }
-    // 출처·기준 시각은 (i) 마크 툴팁으로 이동한다(화면에는 정체 구간 수만 둔다).
-    var hwTip = document.getElementById('highwayInfoTip');
+    // 정체 구간 수·출처·기준 시각은 모두 제목 옆 (i) 안에 둔다(LDS §21 · §33-4).
+    const hwTip = document.getElementById('highwayInfoTip');
     if (hwTip) {
         if (data) {
-            var observed = formatHighwayObservedTime(data.observed_at);
-            hwTip.textContent = '한국도로공사 실시간 소통' +
-                (observed ? ' · ' + observed + ' 기준' : '') +
-                (data.stale ? ' · 최신 정보가 지연되고 있습니다.' : '');
+            const observed = formatHighwayObservedTime(data.observed_at);
+            const jamCount = data.sections.filter(section => section.grade === 3).length;
+            hwTip.textContent = `한국도로공사 실시간 소통${observed ? ` ${observed} 기준` : ''}\n정체 ${jamCount}구간`
+                + (data.stale ? '\n최신 정보가 지연되고 있습니다.' : '');
         } else {
             hwTip.textContent = '고속도로 소통 정보를 불러오는 중입니다.';
         }

@@ -362,7 +362,7 @@ body {
     height: 46px;
     padding: 0 2px;
     border: 0;
-    border-radius: var(--lds-r-lg, 16px);
+    border-radius: calc(var(--lds-r-lg, 16px) - var(--lds-sp-1, 4px)); /* LDS §33-2: 바깥 16 − 여백 4 = 12 */
     background: transparent;
     color: var(--text-secondary);
     font-family: inherit;
@@ -476,7 +476,7 @@ body[data-mode="world"] .view-filter { display: none; }
     min-height: 0;
     padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
     border: 1px solid transparent;
-    border-radius: var(--lds-r-md, 10px);
+    border-radius: calc(var(--lds-r-lg, 16px) - var(--lds-sp-2, 8px)); /* LDS §33-2: 16 − 8 */
     background: transparent;
     text-align: left;
     white-space: normal;
@@ -686,7 +686,7 @@ select {
 
 .video-panel {
     background: var(--bg-primary);
-    border-radius: var(--radius-sm);
+    border-radius: var(--lds-r-lg, 16px); /* LDS §33-2: 안쪽 버튼 10 = 16 − 여백 6 */
     position: relative;
     /* overflow: visible needed for dropdowns */
     overflow: visible;
@@ -704,7 +704,7 @@ select {
     height: 100%;
     overflow: hidden;
     /* Clip video here */
-    border-radius: var(--radius-sm);
+    border-radius: inherit;
     position: relative;
     display: flex;
     align-items: center;
@@ -6745,8 +6745,13 @@ body.map-moving *::after {
     gap: var(--lds-sp-2, 8px);
     margin-top: var(--lds-sp-1, 4px);
 }
+/* 얇고 넓게(LDS §33-3): 두 버튼이 카드 폭을 반씩 나눠 갖는다. */
 .highway-route-card-action {
-    padding: var(--lds-sp-2, 8px) var(--lds-sp-4, 16px);
+    flex: 1 1 0;
+    min-width: 0;
+    height: 36px;
+    min-height: 0;
+    padding: 0 var(--lds-sp-3, 12px);
     border: 1px solid rgba(134, 239, 172, 0.45);
     border-radius: var(--lds-r-full, 999px);
     background: rgba(74, 222, 128, 0.12);
@@ -7129,6 +7134,8 @@ body.map-moving *::after {
 .wp-card {
     display: flex;
     flex-direction: column;
+    justify-content: flex-start; /* 공통 버튼 규칙의 가운데 정렬이 사진을 아래로 밀지 않게 */
+    align-items: stretch;
     overflow: hidden;
     border: 1px solid rgba(148, 163, 184, 0.14);
     border-radius: var(--lds-r-lg, 16px);
@@ -7304,7 +7311,7 @@ body.map-moving *::after {
     align-items: center;
     justify-content: center;
     width: 100%;
-    min-height: 46px;
+    min-height: 36px;
     margin-top: var(--lds-sp-4, 16px);
     border: 1px solid rgba(148, 163, 184, 0.22);
     border-radius: var(--lds-r-lg, 16px);
@@ -7490,11 +7497,13 @@ body[data-mode="saved"] .header-inner { display: none; }
 body[data-mode="highway"],
 body[data-mode="saved"] { --bottom-bar-space: 96px; }
 
-.search-box input { padding-right: 92px; }
+.search-row { --control-height: 40px; }
+.search-box input { padding-right: 44px; }
+.search-box input:not(:placeholder-shown) { padding-right: 78px; }
 .search-box input::-webkit-search-cancel-button,
 .search-box input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
-.search-clear { width: 34px; height: 34px; right: 6px; }
-.search-location { width: 36px; height: 36px; right: 44px; font-size: var(--lds-fs-h3, 20px); }
+.search-clear { width: 32px; height: 32px; min-height: 0; right: 40px; }
+.search-location { width: 32px; height: 32px; min-height: 0; right: 4px; font-size: var(--lds-fs-h3, 20px); }
 .search-clear::after,
 .search-location::after,
 .panel-pin-btn::after,
@@ -7507,7 +7516,7 @@ body[data-mode="saved"] { --bottom-bar-space: 96px; }
     inset: -5px;
     border-radius: inherit;
 }
-.search-clear, .panel-pin-btn, .map-control-btn,
+.panel-pin-btn, .map-control-btn,
 .btn-share-search, .btn-bookmark, .btn-delete { position: relative; }
 .search-clear { position: absolute; }
 .panel-pin-btn::after { inset: -6px; }
@@ -7564,7 +7573,8 @@ body[data-mode="saved"] { --bottom-bar-space: 96px; }
 .saved-empty-text { margin-top: var(--lds-sp-2, 8px); color: var(--text-secondary); font-size: var(--lds-fs-sm, 13px); line-height: 1.55; }
 .saved-empty-action {
     margin-top: var(--lds-sp-4, 16px);
-    min-height: var(--lds-hit, 44px);
+    min-height: 36px;
+    min-width: min(240px, 100%);
     padding: 0 var(--lds-sp-5, 20px);
     border: 0;
     border-radius: var(--lds-r-lg, 16px);
@@ -7643,26 +7653,19 @@ body[data-mode="world"] .search-box input { padding-right: 52px; }
    실제 320px 렌더링 확인은 하지 않았다.
    ========================================================================== */
 @media (max-width: 380px) {
-    /* C-P1-1: 검색줄 2줄화 — 검색창 전폭 1행, 필터+(i) 2행.
-       검색창 가시 너비 62px -> 188px (296 - 좌우 패딩 16+92). */
-    :root { --bottom-bar-space: 200px; } /* 기존 148px + 검색 2행분 52px */
-    body[data-mode="highway"], body[data-mode="saved"] { --bottom-bar-space: 96px; }
-    .search-row { flex-wrap: wrap; }
-    .search-row .search-box { flex: 1 1 100%; order: -1; }
-    .search-row .info-mark-wrap { margin-left: auto; }
-    .search-box input { font-size: var(--lds-fs-lg, 17px); } /* iOS 포커스 자동 줌 방지 */
+    /* 검색줄은 320px에서도 한 줄이다(LDS §33-1) — 검색창이 먼저 줄어든다. */
+    .search-box input { font-size: 16px; } /* iOS 포커스 자동 줌 방지 */
     /* C-P1-2: 320px에서도 2x2 유지. 패널 약 154x180px (320x568 기준 계산). */
     .video-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         grid-template-rows: repeat(2, minmax(0, 1fr));
     }
-    /* C-P1-4: 고속도로 노선 카드 버튼 29~31px -> 44px */
-    .highway-route-card-action { min-height: var(--lds-hit, 44px); padding: var(--lds-sp-2, 8px) var(--lds-sp-4, 16px); }
-    /* P2 F11: 칩/지도 카드 버튼 29~34px -> 44px */
-    .highway-filter-chip { min-height: var(--lds-hit, 44px); }
-    .highway-route-point-chip { min-height: var(--lds-hit, 44px); }
-    .highway-route-map-card-split { min-height: var(--lds-hit, 44px); }
-    .highway-point-chip { min-height: var(--lds-hit, 44px); }
+    .highway-route-card { padding-right: 0; }
+    /* 칩·지도 카드 버튼은 36px (LDS §33-3) */
+    .highway-filter-chip { min-height: 36px; }
+    .highway-route-point-chip { min-height: 36px; }
+    .highway-route-map-card-split { min-height: 36px; }
+    .highway-point-chip { min-height: 36px; }
     /* P2 F18: 10~11px 메타 폰트 -> 12px */
     .mode-tab { font-size: var(--lds-fs-caption, 12px); }
     .live-badge { font-size: var(--lds-fs-caption, 12px); }
@@ -7672,7 +7675,7 @@ body[data-mode="world"] .search-box input { padding-right: 52px; }
     .precip-restore-banner .precip-banner-content span {
         min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
-    .precip-restore-btn { min-height: var(--lds-hit, 44px); }
+    .precip-restore-btn { min-height: 36px; }
 }
 /* C-P1-3 백스톱: 우회 연결 토스트 nowrap 해제 + 최대폭.
    JS 인라인 스타일보다 우선하도록 !important (JS 본문도 함께 수정됨). */
@@ -7685,9 +7688,9 @@ body[data-mode="world"] .search-box input { padding-right: 52px; }
 .panel-refresh-btn::after {
     content: ""; position: absolute; inset: -6px; border-radius: inherit;
 }
-/* P2 F6: 카메라 이름 트리거 — overflow:hidden이라 ::after 확장이 잘리므로
-   패딩으로 44px까지 키운다 (보이는 높이가 커지는 점은 감수). */
-.cctv-select-trigger { min-height: var(--lds-hit, 44px); padding: var(--lds-sp-3, 12px); }
+/* 영상 위 버튼 — 얇게(36px) 두어 영상을 덜 가린다. 핀 버튼은 정사각형. (LDS §33-3) */
+.cctv-select-trigger { height: 36px; min-height: 36px; padding: 0 var(--lds-sp-3, 12px); }
+.panel-pin-btn { width: 36px; height: 36px; min-height: 0; }
 /* P2 F14: 단독 레이어 헤더 버튼 터치 확장 36px -> 44px (보이는 크기 유지). */
 .video-layer-header button { position: relative; }
 .video-layer-header button::after {
@@ -7710,79 +7713,41 @@ body[data-mode="world"] .search-box input { padding-right: 52px; }
   color: #fff; background: rgba(71, 85, 105, 0.88);
 }
 
-/* ==========================================================================
-   LDS §16 · §24 — 상단 로고·워드마크 바와 마이페이지 진입 (2026-12-19)
-   하단 검색바(#header)는 그대로 두고, 화면 맨 위에 얇은 브랜드 바를 둔다.
-   로고는 배경 없는 파비콘 오브제(22px) + '렛츠 뷰' 워드마크, 우측 끝은 마이페이지 링크다.
-   ========================================================================== */
-.brandbar {
-    flex: none;
-    position: relative;
-    z-index: 1001;
-    width: 100%;
-    background: var(--bg-primary);
-    border-bottom: 1px solid var(--border-color);
-    padding-top: env(safe-area-inset-top, 0px);
-    box-sizing: border-box;
-}
-.brandbar-in {
-    display: flex;
-    align-items: center;
-    gap: var(--lds-sp-2, 8px);
-    width: 100%;
-    max-width: 1320px;
-    min-height: 48px;
-    margin: 0 auto;
-    padding: 0 var(--lds-sp-4, 16px);
-    box-sizing: border-box;
-}
-.brand-link {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--lds-sp-2, 8px);
-    flex: none;
-    height: 40px;
-    color: var(--text-primary);
-    text-decoration: none;
-    white-space: nowrap;
-}
-.brand-link:focus-visible, .brandbar-me:focus-visible {
-    outline: 2px solid #86efac;
-    outline-offset: 2px;
-    border-radius: 8px;
-}
-.brand-sym { width: 22px; height: 22px; object-fit: contain; flex: none; display: block; }
-.brand-word { font-size: var(--lds-fs-lg, 17px); font-weight: 800; letter-spacing: -.03em; }
-.brandbar-spacer { flex: 1 1 auto; }
-.brandbar .lauth-slot { gap: 2px; }
-.brandbar .lauth-btn, .brandbar .lauth-bell { color: var(--text-primary); height: 40px; }
-.brandbar-me {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--lds-sp-1, 4px);
-    flex: none;
-    min-height: var(--lds-hit, 44px);
-    padding: 0 var(--lds-sp-2, 8px);
-    border-radius: var(--lds-r-full, 999px);
-    color: var(--text-secondary);
-    font-size: var(--lds-fs-sm, 13px);
-    font-weight: 700;
-    letter-spacing: -.01em;
-    text-decoration: none;
-    white-space: nowrap;
-}
-.brandbar-me svg { flex: none; }
-.brandbar-me:hover, .brandbar-me:focus-visible { color: var(--text-primary); background: rgba(148, 163, 184, 0.12); }
-@media (max-width: 359px) {
-    .brandbar-in { padding: 0 var(--lds-sp-3, 12px); }
-    .brandbar-me span { display: none; }
-    .brandbar-me { width: 44px; padding: 0; }
-}
-
 /* LDS §29-11 · §31-4 — 작은 버튼(보이는 크기 유지)의 터치 히트 영역을 44px로 넓힌다 (2026-12-19) */
-.panel-pin-btn, .btn-share-search, .highway-route-card-action, .wp-mode, .wp-card-fav, .search-clear { position: relative; }
+.panel-pin-btn, .btn-share-search, .highway-route-card-action, .wp-mode, .wp-card-fav { position: relative; }
 .panel-pin-btn::after, .btn-share-search::after, .highway-route-card-action::after, .wp-mode::after, .wp-card-fav::after { content: ""; position: absolute; inset: -6px; border-radius: inherit; }
 .search-clear::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
 .highway-filter-chip { position: relative; }
 .highway-filter-chip::after { content: ""; position: absolute; inset: -7px 0; }
+
+/* 제목 줄 오른쪽의 마이페이지 진입 — 저장 탭에만 하나 둔다 (LDS §14.1) */
+.page-title-row > .lauth { order: 0; margin-left: auto; }
+.page-me {
+    --lds-circle: 36px;
+    flex: 0 0 auto; width: 36px; height: 36px; margin-bottom: -4px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--border-color); border-radius: 50%;
+    color: var(--text-secondary); text-decoration: none;
+}
+.page-me:hover, .page-me:focus-visible { color: var(--text-primary); background: rgba(148, 163, 184, 0.12); }
+.page-me:focus-visible { outline: 2px solid #86efac; outline-offset: 2px; }
+
+/* 상단 바가 없으므로 4분할이 노치 아래에서 시작하게 한다. */
+.video-grid { padding-top: max(4px, env(safe-area-inset-top, 0px)); }
+
+/* 모바일: 하단 탭이 이미 화면 이름을 알려 주므로 같은 말을 되풀이하는 머리표는 접는다 (LDS §33-5) */
+@media (max-width: 560px) {
+    .page-eyebrow { display: none; }
+    .page-title-row { margin-top: 0; }
+    .bottom-bar { padding-left: var(--lds-sp-3, 12px); padding-right: var(--lds-sp-3, 12px); }
+    .header-inner { padding: 0; } /* 검색줄과 탭의 좌우 끝을 맞춘다 */
+    .page { padding-left: var(--lds-sp-4, 16px); padding-right: var(--lds-sp-4, 16px); }
+    /* 세계 탭: 국가 이름이 잘리지 않게 보기 전환의 여백을 먼저 줄인다 */
+    .wp-controls .lds-pick { flex: 1 1 0; min-width: 0; padding: 0 var(--lds-sp-2, 8px) 0 var(--lds-sp-3, 12px); border-radius: var(--lds-r-full, 999px); font-size: var(--lds-fs-caption, 12px); font-weight: 700; }
+    .wp-mode { padding: 0 var(--lds-sp-3, 12px); }
+    /* 복귀 안내: 320px에서도 닫기 버튼까지 한 줄에 들어온다 */
+    .precip-restore-banner { padding: var(--lds-sp-2, 8px); padding-left: var(--lds-sp-4, 16px); box-sizing: border-box; }
+    .precip-restore-banner .precip-banner-content { min-width: 0; gap: var(--lds-sp-2, 8px) !important; }
+    .precip-restore-banner .precip-restore-btn { padding: 0 var(--lds-sp-3, 12px); }
+    .precip-restore-close { margin-right: 0; }
+}
