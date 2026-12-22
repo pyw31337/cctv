@@ -3237,14 +3237,23 @@ function normalizeDaejeonStreamId(rawId) {
     const cctvMatch = raw.match(/^CCTV(\d+)$/i) || (daejeonMatch ? daejeonMatch[1].match(/^CCTV(\d+)$/i) : null);
     if (cctvMatch) return `CTV${cctvMatch[1].padStart(4, '0')}`;
 
-    const ctvMatch = raw.match(/^CTV(\d+)$/i);
-    if (ctvMatch) return `CTV${ctvMatch[1].padStart(4, '0')}`;
+    const ctvMatch = raw.match(/^CTV(\d+)(_SVR)?$/i);
+    if (ctvMatch) return `CTV${ctvMatch[1].padStart(4, '0')}${(ctvMatch[2] || '').toUpperCase()}`;
 
     return null;
 }
 
+// 저장된 대전 주소에는 확인된 폴더와 이름이 들어 있다(daejeon_streams.py). 번호로 추측하는 것보다 우선한다.
+function parseDaejeonMediaUrl(url) {
+    const match = String(url || '').match(/\/(0[12])\/media\/(CTV\w+)\//);
+    // 예전 데이터는 51번 이상도 전부 01 폴더로 적혀 있었다. 캐시에 남은 그런 주소는 믿지 않는다.
+    if (!match || (match[1] === '01' && Number(match[2].slice(3, 7)) > 50)) return null;
+    return { folder: match[1], name: match[2] };
+}
+
 function getDaejeonStreamId(cctv, url, selectedOriginalId) {
     const candidates = [
+        parseDaejeonMediaUrl(url)?.name,
         getUrlParam(url, 'cctvpasswd'),
         getUrlParam(url, 'id'),
         selectedOriginalId,
@@ -3261,6 +3270,8 @@ function getDaejeonStreamId(cctv, url, selectedOriginalId) {
 }
 
 function getDaejeonMediaPath(url, cctvIp, streamId) {
+    const media = parseDaejeonMediaUrl(url);
+    if (media) return media.folder;
     const ip = String(cctvIp || getUrlParam(url, 'cctvip') || '');
     if (ip === '118' || url.includes('210.99.67.118') || url.includes('192.168.12.101')) return '01';
     if (ip === '119' || url.includes('210.99.67.119') || url.includes('192.168.12.102')) return '02';

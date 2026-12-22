@@ -13,6 +13,8 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from daejeon_streams import is_daejeon_camera
+
 ROOT = Path(__file__).resolve().parent
 STATUS_FILE = ROOT / "data" / "status.json"
 
@@ -108,6 +110,12 @@ def restore_playable(items: list[dict], checks: dict, now: datetime | None = Non
             max_age = OK_MAX_AGE
         else:
             continue
+        # 대전은 점검 서버가 접속할 수 없어 재생 증거가 영영 생기지 않는다. 두 사유 모두
+        # 고장의 증거가 아니므로(앱은 /utic 을 거치지 않는다) 증거를 기다리지 않고 푼다.
+        if is_daejeon_camera(item):
+            _activate(item)
+            restored += 1
+            continue
         if probe_verdict(checks.get(str(item.get("id"))), now, max_age) == VERDICT_OK:
             _activate(item)
             restored += 1
@@ -129,7 +137,7 @@ def carry_over_audit_flags(
     carried = 0
     for item in items:
         old = flagged.get(str(item.get("id")))
-        if not old or item.get("status") != "active" or item.get("url") != old.get("url"):
+        if not old or is_daejeon_camera(item) or item.get("status") != "active" or item.get("url") != old.get("url"):
             continue
         if probe_verdict(checks.get(str(item.get("id"))), now) == VERDICT_OK:
             continue
