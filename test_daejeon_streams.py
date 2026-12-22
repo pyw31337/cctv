@@ -81,5 +81,12 @@ console.log(JSON.stringify(out));'''
         self.assertEqual(json.loads(run.stdout), [case[2] for case in cases])
 
 
+    def test_app_searches_far_enough_back(self):
+        # 국내망 확인에서 가장 최근 파일이 25분 전인 카메라가 있었다(CTV0045).
+        source = (ROOT / 'js' / 'app.js').read_text(encoding='utf-8')
+        minutes = int(re.search(r'DAEJEON_MP4_SEARCH_MINUTES = (\d+);', source).group(1))
+        self.assertGreaterEqual(minutes, 40)
+        self.assertIn('length: DAEJEON_MP4_SEARCH_MINUTES - 1 }, (_, i) => i + 2), 1]', source)
+
 if __name__ == '__main__':
     unittest.main()

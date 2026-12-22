@@ -146,6 +146,7 @@ const PLAYBACK_STARTUP_TIMEOUT_MS = 12000;
 const JEJU_PLAYBACK_STARTUP_TIMEOUT_MS = 18000;
 const PLAYBACK_STALL_TIMEOUT_MS = 9000;
 const DAEJEON_MP4_STALL_RECOVERY_MS = 14000;
+const DAEJEON_MP4_SEARCH_MINUTES = 45;
 const STABLE_HLS_STARTUP_TIMEOUT_MS = 22000;
 const STABLE_HLS_STALL_TIMEOUT_MS = 14000;
 const MANUAL_RETRY_PRIMARY_ATTEMPTS = 2;
@@ -7598,7 +7599,9 @@ function createVideoElement(cctv, sourceIndex = 0) {
         video.playsInline = true;
         video.setAttribute('playsinline', '');
 
-        const offsets = [2, 3, 4, 5, 6, 7, 8, 9, 10, 1];
+        // 파일은 정각 분에 불규칙하게 생기고 서버는 최근 2~3개만 남긴다. 가장 최근 것이
+        // 25분 전인 카메라도 있어(2026-12-23 국내망 확인) 45분 전까지 찾는다. 없는 파일은 바로 404 다.
+        const offsets = [...Array.from({ length: DAEJEON_MP4_SEARCH_MINUTES - 1 }, (_, i) => i + 2), 1];
         let attemptIndex = 0;
         let refreshCycle = 0;
         let candidateTimer = null;
