@@ -46,6 +46,7 @@ jobs:
           MAX_ITEMS: ${{ inputs.max_items || '520' }}
           WORLD_TOUR_HTTP_CACHE_TTL_HOURS: '3'
           WORLD_TOUR_STALE_CACHE_HOURS: '24'
+          YOUTUBE_DATA_API_KEY: ${{ secrets.YOUTUBE_DATA_API_KEY || secrets.YOUTUBE_API_KEY }}
         run: |
           set -euo pipefail
           python scripts/audit_world_tour_playability.py --workers 10 --max-items "$MAX_ITEMS"

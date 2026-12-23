@@ -24,6 +24,8 @@ from cctv_runtime import public_proxy_prefix
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_PATH = ROOT / 'data/world_tour_cams.json'
+CURATED_PLAYABLE_PATH = ROOT / 'data/world_tour_curated_playable.json'
+RETIRED_STREAMS_PATH = ROOT / 'data/world_tour_retired_streams.json'
 GEOCODE_CACHE_PATH = ROOT / '.cache/world_tour_geocode_cache.json'
 HTTP_CACHE_PATH = ROOT / '.cache/world_tour_http_cache.json'
 HEADERS = {
@@ -223,7 +225,7 @@ WORLD_TOUR_LIVECAMCROATIA_LIMIT = int(os.getenv('WORLD_TOUR_LIVECAMCROATIA_LIMIT
 WORLD_TOUR_OPENWEBCAMDB_LIMIT = int(os.getenv('WORLD_TOUR_OPENWEBCAMDB_LIMIT', '0'))
 WORLD_TOUR_VIEWSURF_LIMIT = int(os.getenv('WORLD_TOUR_VIEWSURF_LIMIT', '24'))
 WORLD_TOUR_AIRPORTWEBCAMS_LIMIT = int(os.getenv('WORLD_TOUR_AIRPORTWEBCAMS_LIMIT', '24'))
-WORLD_TOUR_PANOMAX_LIMIT = int(os.getenv('WORLD_TOUR_PANOMAX_LIMIT', '40'))
+WORLD_TOUR_PANOMAX_LIMIT = int(os.getenv('WORLD_TOUR_PANOMAX_LIMIT', '700'))
 WORLD_TOUR_WEBCAMSMEXICO_LIMIT = int(os.getenv('WORLD_TOUR_WEBCAMSMEXICO_LIMIT', '60'))
 WORLD_TOUR_CLIMAAOVIVO_LIMIT = int(os.getenv('WORLD_TOUR_CLIMAAOVIVO_LIMIT', '70'))
 WORLD_TOUR_HKTRAFFIC_LIMIT = int(os.getenv('WORLD_TOUR_HKTRAFFIC_LIMIT', '70'))
@@ -1460,12 +1462,57 @@ def extract_json_object_after_marker(text, marker):
         return None
 
 
+def youtube_api_playability(video_id):
+    """YouTube Data API v3로 생방송·임베드 가능 여부를 확인한다(키가 있을 때만)."""
+    api_key = (os.getenv('YOUTUBE_DATA_API_KEY') or os.getenv('YOUTUBE_API_KEY') or '').strip()
+    if not api_key or not video_id:
+        return None
+    url = (
+        'https://www.googleapis.com/youtube/v3/videos'
+        f'?part=snippet,status,liveStreamingDetails&id={quote(str(video_id), safe="")}&key={quote(api_key, safe="")}'
+    )
+    try:
+        raw = fetch_text(url, timeout=10, cache=False)
+        payload = json.loads(raw)
+    except Exception:
+        return None
+    if not isinstance(payload, dict) or 'items' not in payload:
+        return None
+    items = payload.get('items') or []
+    if not items:
+        return {'status': 'UNPLAYABLE', 'reason': 'youtube_api_not_found'}
+    entry = items[0] if isinstance(items[0], dict) else {}
+    snippet = entry.get('snippet') or {}
+    status = entry.get('status') or {}
+    live_details = entry.get('liveStreamingDetails') or {}
+    if status.get('embeddable') is False:
+        return {'status': 'UNPLAYABLE', 'reason': 'youtube_api_embed_disabled', 'playableInEmbed': False}
+    if status.get('privacyStatus') not in ('public', None, ''):
+        return {'status': 'UNPLAYABLE', 'reason': f"youtube_api_privacy_{status.get('privacyStatus')}"}
+    broadcast = str(snippet.get('liveBroadcastContent') or '').lower()
+    if broadcast == 'live':
+        return {
+            'status': 'OK',
+            'reason': '',
+            'isLive': True,
+            'isLiveContent': True,
+            'playableInEmbed': True,
+            'title': snippet.get('title') or '',
+        }
+    if live_details.get('actualEndTime'):
+        return {'status': 'UNPLAYABLE', 'reason': 'youtube_api_live_ended'}
+    return None
+
+
 def youtube_oembed_fallback(video_id):
-    """유튜브가 검사 서버를 로봇으로 보고 막았을 때 oEmbed 로 알 수 있는 것만 판정한다.
+    """유튜브가 검사 서버를 로봇으로 보고 막았을 때 API 또는 oEmbed 로 알 수 있는 것만 판정한다.
 
     막힌 것은 우리 검사이지 카메라가 아니다. 삭제(404)와 외부 재생 금지(401/403)만 확정하고
     나머지는 CHECK_ERROR(확인 못 함)로 남긴다. 200 은 영상이 있다는 뜻일 뿐 방송 중이라는 증거가 아니다.
     """
+    api_result = youtube_api_playability(video_id)
+    if api_result is not None:
+        return api_result
     url = 'https://www.youtube.com/oembed?format=json&url=' + quote(f'https://www.youtube.com/watch?v={video_id}', safe='')
     try:
         fetch_text(url, timeout=8, cache=False)
@@ -2449,7 +2496,7 @@ def collect_baltic(limit=WORLD_TOUR_BALTIC_LIMIT):
     for thumbnail, url, title, city, country in cards:
         if region_for_country(country) == 'Other':
             continue
-        if country_counts.get(country, 0) >= 10:
+        if country_counts.get(country, 0) >= 500:
             continue
         location = geocode_location(f'{city}, {country}', cache) or geocode_location(f'{title}, {country}', cache)
         if not location:
@@ -5120,7 +5167,7 @@ def validate_youtube_item(item):
 
     if status == 'OK' and not YOUTUBE_UNPLAYABLE_REASON.search(reason) and not UNSTABLE_TITLE.search(title):
         item['playbackStatus'] = 'verified'
-        item['directPlaybackStatus'] = item.get('directPlaybackStatus') or 'youtube_embed_verified'
+        item['directPlaybackStatus'] = 'youtube_embed_verified'
         item['sourceOnly'] = False
         item.pop('sourceOnlyReason', None)
         item['stabilityScore'] = max(75, int(float(item.get('priority') or 60)))
@@ -5265,8 +5312,47 @@ def dedupe_items(items):
     return list(by_identity.values())
 
 
+def curated_playable_items():
+    """Load curated verified directly playable additions, excluding retired IDs."""
+    if not CURATED_PLAYABLE_PATH.exists():
+        return []
+    try:
+        payload = json.loads(CURATED_PLAYABLE_PATH.read_text(encoding='utf-8'))
+    except Exception:
+        return []
+    retired_ids = set()
+    if RETIRED_STREAMS_PATH.exists():
+        try:
+            retired_doc = json.loads(RETIRED_STREAMS_PATH.read_text(encoding='utf-8'))
+            retired_ids = set((retired_doc.get('items') or {}).keys())
+        except Exception:
+            retired_ids = set()
+    result = []
+    for item in payload.get('items', []):
+        if not isinstance(item, dict):
+            continue
+        cid = str(item.get('id') or '')
+        if not cid or cid in retired_ids:
+            continue
+        if is_domestic_disaster_item(item) or is_snapshot_only_item(item):
+            continue
+        result.append(dict(item))
+    return result
+
+
 def main():
     base = existing_playable_items()
+    existing_ids = {item.get('id') for item in base if item.get('id')}
+    existing_vids = {item.get('videoId') for item in base if item.get('videoId')}
+    for curated in curated_playable_items():
+        cid = curated.get('id')
+        vid = curated.get('videoId')
+        if cid in existing_ids or (vid and vid in existing_vids):
+            continue
+        base.append(curated)
+        existing_ids.add(cid)
+        if vid:
+            existing_vids.add(vid)
     known_ids = {item.get('id') for item in base if item.get('id')}
     collector_steps = [
         ('cctv_world', collect_cctv_world),
