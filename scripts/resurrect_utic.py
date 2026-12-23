@@ -143,8 +143,7 @@ def verify_resolver(resolver_base, qs, opener=None):
         host = urllib.parse.urlparse(location).hostname or ""
         if any(host == d.strip() for d in DIRECT_REDIRECT_HOSTS):
             return True
-        if location.startswith("/"):
-            location = resolver_base.rsplit("/utic", 1)[0] + location
+        location = urllib.parse.urljoin(resolver_base, location)
         try:
             r = urllib.request.urlopen(urllib.request.Request(location, headers=HEADERS), timeout=TIMEOUT, context=ctx)
             return r.read(500).decode(errors="replace").strip().startswith("#EXTM3U")
@@ -183,7 +182,20 @@ def verify_direct_stream(url):
         return False
 
 
+JEJU_SHORT_ID = re.compile(r"^[A-Za-z]\d{1,5}$")
+
+
+def jeju_stream_id(url):
+    """UTIC kind=K 제주 카메라는 앱이 /jeju?id=<id> 로 재생하므로 같은 경로로 확인한다."""
+    q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url or "").query))
+    sid = q.get("id") or ""
+    return sid if q.get("kind") == "K" and JEJU_SHORT_ID.match(sid) else None
+
+
 def verify_url(url):
+    jeju_id = jeju_stream_id(url)
+    if jeju_id:
+        return verify_resolver(f"{public_proxy_base()}/jeju", urllib.parse.urlencode({"id": jeju_id}))
     parsed = urllib.parse.urlparse(url or "")
     if parsed.path.endswith((".m3u8", ".mp4")):
         return verify_direct_stream(url)

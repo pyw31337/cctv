@@ -20,6 +20,7 @@ P0-3 정정:
 """
 import calendar
 import json
+import re
 import os
 import sys
 import time
@@ -157,11 +158,24 @@ def confirm_with_oracle(cams, limit=ORACLE_CHECK_LIMIT, interval=ORACLE_MIN_INTE
         delay = started + index * interval - time.monotonic()
         if delay > 0:
             time.sleep(delay)
-        return cam["id"], probe(f"{ORACLE}?{urllib.parse.urlparse(cam['url']).query}")
+        return cam["id"], probe(resolver_target(ORACLE, cam["url"]))
 
     started = time.monotonic()
     with ThreadPoolExecutor(max_workers=8) as exe:
         return dict(exe.map(one, enumerate(ordered)))
+
+
+JEJU_SHORT_ID = re.compile(r"^[A-Za-z]\d{1,5}$")
+
+
+def resolver_target(base, cam_url):
+    """앱이 실제로 쓰는 경로로 검사 주소를 만든다. 제주 kind=K 는 /jeju?id=<id>."""
+    query = urllib.parse.urlparse(cam_url).query
+    q = dict(urllib.parse.parse_qsl(query))
+    sid = q.get("id") or ""
+    if q.get("kind") == "K" and JEJU_SHORT_ID.match(sid):
+        return f"{ORACLE.rsplit('/utic', 1)[0]}/jeju?{urllib.parse.urlencode({'id': sid})}"
+    return f"{base}?{query}"
 
 
 def check_one(cam):
@@ -174,7 +188,7 @@ def check_one(cam):
         qs = urllib.parse.urlparse(url).query
     except Exception:
         return cam["id"], "bad_url"
-    return cam["id"], probe_resolver(f"{WORKER}?{qs}")
+    return cam["id"], probe_resolver(resolver_target(WORKER, url))
 
 
 def main(limit=None):
