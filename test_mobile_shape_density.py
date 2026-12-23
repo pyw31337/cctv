@@ -10,11 +10,12 @@ APP = (ROOT / "js/app.js").read_text(encoding="utf-8")
 
 
 class MobileShapeDensityTest(unittest.TestCase):
-    def test_no_top_header_and_single_mypage_entry(self):
+    def test_no_top_header_and_no_login_or_mypage_entry(self):
         self.assertNotIn("brandbar", HTML)
         self.assertNotIn("brandbar", CSS)
-        self.assertEqual(HTML.count('href="me.html"'), 1)
-        self.assertIn('href="me.html"', HTML[HTML.index('id="saved-view"'):])
+        self.assertNotIn('href="me.html"', HTML)
+        self.assertNotIn("lets-auth", HTML)
+        self.assertNotIn("data-lets-account", HTML)
         self.assertIn("data-lets-noaccount", HTML)
 
     def test_search_row_stays_on_one_line(self):
