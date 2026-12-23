@@ -5144,7 +5144,7 @@ body.world-tour-active #pwa-install-prompt {
         padding: var(--lds-sp-2, 8px) var(--lds-sp-3, 12px);
         font-size: var(--lds-fs-caption, 12px);
     }
-    .kma-precip-toggle-label { display: none; }
+    .kma-precip-toggle-label { display: inline; font-size: 11px; font-weight: 700; }
     .kma-precip-label { font-size: var(--lds-fs-caption, 12px); padding: 3px var(--lds-sp-2, 8px); }
 }
 
@@ -7915,4 +7915,269 @@ body[data-mode="world"] .search-box input { padding-right: 52px; }
     .precip-restore-banner .precip-banner-content { min-width: 0; gap: var(--lds-sp-2, 8px) !important; }
     .precip-restore-banner .precip-restore-btn { padding: 0 var(--lds-sp-3, 12px); }
     .precip-restore-close { margin-right: 0; }
+}
+
+
+/* === P1 UX Audit Enhancements (F4–F13) === */
+/* F4 & F5: Highway route map card nav, strip, and jam button */
+.highway-route-map-card-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+.highway-route-map-card-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.32);
+    background: rgba(15, 23, 42, 0.65);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.highway-route-map-card-back:hover {
+    border-color: rgba(134, 239, 172, 0.55);
+    color: #86efac;
+}
+.highway-route-strip {
+    display: flex;
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    overflow: hidden;
+    gap: 1px;
+    margin: 4px 0;
+    background: rgba(15, 23, 42, 0.7);
+}
+.highway-route-strip-seg.tone-free { background: #22c55e; }
+.highway-route-strip-seg.tone-slow { background: #f59e0b; }
+.highway-route-strip-seg.tone-jam { background: #ef4444; }
+.highway-route-map-card-jam {
+    padding: 7px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(239, 68, 68, 0.55);
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+}
+.highway-route-map-card-jam:hover { background: rgba(239, 68, 68, 0.28); }
+
+/* F6 & F7: Highway list card link clarity + 44px icon buttons */
+.highway-route-card-name {
+    text-decoration: none;
+    color: var(--text-primary);
+}
+.highway-route-card-name:hover .highway-route-card-name-text {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.highway-route-card-chevron {
+    font-size: 18px;
+    font-weight: 800;
+    color: #86efac;
+    opacity: 0.92;
+    margin-left: 2px;
+}
+.highway-route-card-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 44px;
+    min-height: 44px;
+    font-size: 13px;
+}
+.highway-route-card-action.is-video {
+    background: rgba(34, 197, 94, 0.18);
+    border-color: rgba(74, 222, 128, 0.55);
+    color: #bbf7d0;
+}
+.highway-route-card-action.is-video:hover { background: rgba(34, 197, 94, 0.28); }
+.highway-route-card-action.is-route {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.48);
+    color: #bae6fd;
+}
+.highway-route-card-action.is-route:hover { background: rgba(56, 189, 248, 0.25); }
+
+/* F8: Hide sort/recommend trigger while viewing a highway route in 4-split */
+body.highway-video-active #video-filter-trigger,
+body.highway-video-active #video-sort-bar {
+    display: none !important;
+}
+
+/* F9: Mobile 2x2 layout for highway 4-split + prevent restore banner from covering 4th cell */
+@media (max-width: 768px) {
+    body.highway-video-active .video-grid,
+    .video-grid.split-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+    }
+    body.has-restore-banner .video-grid {
+        padding-bottom: 64px;
+    }
+}
+
+/* F11: Slow stream loading inline retry / swap actions */
+.video-loading-indicator.is-slow {
+    flex-direction: column;
+    gap: 8px;
+    text-align: center;
+}
+.video-loading-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    pointer-events: auto;
+}
+.video-loading-btn {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.42);
+    background: rgba(15, 23, 42, 0.88);
+    color: #f8fafc;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    pointer-events: auto;
+}
+.video-loading-btn.is-retry {
+    border-color: rgba(74, 222, 128, 0.55);
+    color: #86efac;
+}
+.video-loading-btn:hover { background: rgba(30, 41, 59, 0.96); }
+
+/* F12: Collapsible map legend + visible 강수 label */
+#kma-precip-toggle {
+    width: auto !important;
+    padding: 0 10px !important;
+    gap: 5px;
+    border-radius: 999px !important;
+}
+.kma-precip-toggle-label {
+    display: inline;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.map-legend-control {
+    position: absolute;
+    left: 12px;
+    bottom: 84px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+}
+body.highway-route-active .map-legend-control { display: none; }
+.map-legend-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.86);
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+}
+.map-legend-toggle-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+}
+.map-legend-body {
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(15, 23, 42, 0.92);
+    color: #e2e8f0;
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 8px 24px rgba(2, 6, 23, 0.45);
+}
+.map-legend-body[hidden] { display: none; }
+.map-legend-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+.legend-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+}
+.legend-swatch.is-ok { background: #22c55e; }
+.legend-swatch.is-muted { background: #94a3b8; }
+.legend-swatch.is-ring { background: #38bdf8; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
+.legend-swatch.is-pin { background: #ef4444; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
+
+/* F13: Single video layer 2-line title, wrapping traffic badge, and '더보기' dropdown */
+.video-title-main {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
+    line-height: 1.3;
+}
+.video-title-sub {
+    white-space: normal;
+    line-height: 1.35;
+}
+.video-layer-more-wrap {
+    position: relative;
+}
+.video-layer-more-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 148px;
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(15, 23, 42, 0.96);
+    box-shadow: 0 12px 30px rgba(2, 6, 23, 0.6);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    z-index: 30;
+}
+.video-layer-more-menu[hidden] { display: none; }
+.video-layer-more-item {
+    width: 100% !important;
+    height: auto !important;
+    padding: 9px 12px !important;
+    border-radius: 8px !important;
+    background: transparent !important;
+    color: #f1f5f9 !important;
+    font-size: 13px !important;
+    font-weight: 600;
+    justify-content: flex-start !important;
+    text-align: left;
+    white-space: nowrap;
+}
+.video-layer-more-item:hover {
+    background: rgba(148, 163, 184, 0.18) !important;
+    color: #86efac !important;
 }

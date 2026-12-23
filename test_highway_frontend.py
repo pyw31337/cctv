@@ -296,5 +296,66 @@ console.log(JSON.stringify({
         self.assertGreater(out["desktopZoomedLimit"], out["desktopOverviewLimit"])
 
 
+
+
+class HighwayP1UxAuditTests(unittest.TestCase):
+    """P1 사용성 점검 11건(F3~F13) 반영 검증."""
+
+    def setUp(self):
+        root = Path(__file__).resolve().parent
+        self.js = (root / "js" / "app.js").read_text(encoding="utf-8")
+        self.css = (root / "css" / "style.css").read_text(encoding="utf-8")
+        self.html = (root / "index.html").read_text(encoding="utf-8")
+
+    def test_f3_hide_and_restore_search_marker_in_route_view(self):
+        show_fn = self.js[self.js.index("async function showHighwayRouteOnMap("):self.js.index("const HIGHWAY_INITIALS")]
+        clear_fn = self.js[self.js.index("function clearHighwayRouteView("):self.js.index("function getHighwayRoutePlayableCctvs(")]
+        self.assertIn("state.searchMarker.setMap(null)", show_fn)
+        self.assertIn("state.searchMarker.setMap(map)", clear_fn)
+
+    def test_f4_f5_route_map_card_has_back_button_strip_and_jam_jump(self):
+        card_fn = self.js[self.js.index("function renderHighwayRouteMapCard("):self.js.index("function renderHighwayRoutePointChips(")]
+        self.assertIn("highway-route-map-card-back", card_fn)
+        self.assertIn("노선 목록", card_fn)
+        self.assertIn("highway-route-strip", card_fn)
+        self.assertIn("정체 구간으로", card_fn)
+        self.assertIn("highway-route-map-card-jam", card_fn)
+
+    def test_f6_f7_highway_card_labels_icons_and_44px_buttons(self):
+        self.assertIn("<span>4분할 영상</span>", self.js)
+        self.assertIn("<span>지도로 보기</span>", self.js)
+        self.assertIn("min-height: 44px;", self.css)
+        self.assertIn(".highway-route-card-action.is-route", self.css)
+
+    def test_f8_f9_f10_highway_4split_banner_mobile_2x2_and_url_route(self):
+        self.assertIn("노선 목록으로", self.js)
+        self.assertIn("returnToHighwayListFromVideo", self.js)
+        self.assertIn("state.activeHighwayVideoRoute", self.js)
+        self.assertIn("state.highwayInitialVideoRoute", self.js)
+        self.assertIn("body.highway-video-active #video-filter-trigger", self.css)
+        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", self.css)
+        self.assertIn("body.has-restore-banner .video-grid", self.css)
+
+    def test_f11_slow_stream_10s_retry_and_swap_buttons(self):
+        load_fn = self.js[self.js.index("function bindStreamLoadingIndicator("):self.js.index("function getStreamLoadingCopy(")]
+        self.assertIn("연결이 늦어지고 있어요", load_fn)
+        self.assertIn("다시 시도", load_fn)
+        self.assertIn("다른 카메라", load_fn)
+        self.assertIn("10000", load_fn)
+
+    def test_f12_map_legend_and_visible_precip_label(self):
+        self.assertIn('id="map-marker-legend"', self.html)
+        self.assertIn('id="map-legend-toggle"', self.html)
+        self.assertNotIn('<span class="kma-precip-toggle-label" style="display:none;">강수</span>', self.html)
+        self.assertIn('<span class="kma-precip-toggle-label">강수</span>', self.html)
+
+    def test_f13_video_layer_more_menu_2line_title_esc_and_swipe(self):
+        self.assertIn('id="video-layer-more"', self.js)
+        self.assertIn('id="video-layer-more-menu"', self.js)
+        self.assertIn("if (e.key !== 'Escape') return;", self.js)
+        self.assertIn("if (dy > 80 && dx < 60)", self.js)
+        self.assertIn("-webkit-line-clamp: 2;", self.css)
+
+
 if __name__ == "__main__":
     unittest.main()
