@@ -58,6 +58,7 @@ const STALE_WHILE_REVALIDATE_PATTERNS = [
     /\/data\/z3_cache\.json/,
     /\/data\/kma_precip_current\.json/,
     /\/data\/highway_polylines\.json/,
+    /\/data\/highway_sections\.json/,
     /\/data\/korea_outline\.json/,
     /\/cctv_data\.json/,
     /\/cctv_overrides\.json/

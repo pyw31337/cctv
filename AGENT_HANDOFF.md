@@ -87,6 +87,8 @@
 ### ⑤ 노선 지도 좌표(폴리라인) 규칙
 - UTIC 원천에는 노선 태그 CCTV의 좌표가 수백 km 튀는 값이 섞여 들어옵니다(예: `[경인선]부천`이 전남 장성 좌표). 지도는 노선 카메라를 최근접 이웃 순서로 이어 그리므로 한 점만 튀어도 인천~광주 같은 일직선이 생깁니다.
 - [scripts/route_geometry_guard.py](file:///Users/pyw31337/Developer/cctv/scripts/route_geometry_guard.py)가 `data/route_coord_outliers.json`(격리 목록)을 만들고, `split_cctv_data.py` → `build_highway_route_extra.py` 순서로 자동 재생성합니다. 노선 편입·체인·노선 목록·폴리라인은 이 목록을 따라 격리합니다.
+- 노선 지도의 속도 선은 `data/highway_sections.json`(구간별 도로 모양, `scripts/build_highway_sections.py`)에 실시간 속도를 `conzoneId`로 붙여 그린다. CCTV 노선명과 도로공사 노선명이 다르면 `HIGHWAY_ROUTE_ALIASES`(app.js)와 `ROUTE_ALIASES`(스크립트)를 함께 고친다. 속도가 없는 구간은 회색이며 원활(초록)로 칠하지 않는다.
+- `#kakao-map svg`의 `max-width: none`을 지우면 공통 스타일(`max-width: 100%`) 때문에 노선 선이 전부 사라진다.
 - 앱은 노선 폴리라인을 그릴 때 35km를 넘는 구간을 잇지 않고 끊어 그립니다(`splitHighwayRoutePath`). 이 방어를 되돌리면 안 됩니다.
 - Quality Gate의 `scripts/validate_static_data.py`가 "그려지는 노선 폴리라인 최대 세그먼트 < 40km"를 검사합니다. 격리 목록이 원천과 어긋나면 실패하므로, 데이터를 교체한 뒤에는 guard를 다시 돌리세요.
 - 실제로 끊긴 구간이 있는 노선(중부선 통영 구간, 세종포천선 안성 구간, 수도권제2순환선 파주·팔탄 구간)은 `data/route_geometry_allow.json`에 근거와 함께 예외로 적혀 있습니다. 근거 없이 늘리지 마세요.
@@ -189,6 +191,7 @@ python -m unittest discover -p 'test_*.py'
 - **`/proxy` 502 가 간헐적이면 원본이 본문 전송 중 연결을 끊은 것이다**(`cctvsec.ktict.co.kr`, 2026-12-22 조각 실패율 Fly 18%, Oracle 3%). `fetch_upstream_buffered` 가 본문까지 3회 재시도한다. 502 의 `X-Proxy-Error` 헤더로 예외 종류를 확인한다. Oracle 에는 `ops/patch_proxy_body_retry.py` 로 적용한다.
 - **GITS 404 는 두 종류다**(2026-12-22). ① koroad 등은 HLS 없이 팝업의 `<video src="gitsview...">` 로 30초 MP4(약 2분마다 교체)만 준다. 서버 `/gits` 와 앱(`playGitsClip`)이 이를 처리하며, LIVE 배지는 붙이지 않는다. ② `cctvsec` 재생목록은 스트림이 재시작할 때 약 1초간 404 를 낸다. `/proxy` 가 재시도한다. 팝업에 `<video>` 도 `!hls` 도 없으면 원본이 없는 카메라다.
 - 순환 점검은 프록시 요청 제한(분당 120회)보다 빠르면 429 로 버려진다. GITS 는 `wait_for_gits_slot` 으로 속도를 맞춘다. 점검 로그의 `sampled cameras were not checked` 수를 확인한다.
+- **도로공사 소통(`/highway-traffic`)이 멈추면 응답 코드부터 본다.** 2026-12-23 09:18 부터 정상 본문이 200 이 아니라 202 로 와서 서버가 전부 버렸다. 2xx 를 모두 받는다. Oracle 에는 `ops/patch_highway_traffic_2xx.py` 로 적용한다. 앱은 Oracle 값이 90분 넘게 낡으면 Fly 의 `/highway-traffic` 을 쓴다.
 - Oracle 적용 순서: `ops/patch_proxy_body_retry.py` → `ops/patch_gits_mp4_and_404.py`.
 - Z3(국도) 실패 기록 중 약 2/3 는 낡은 기록이다(캐시에 현재 주소가 있음). 나머지 1/3 은 KTICT 목록에서 제거된 카메라다.
 

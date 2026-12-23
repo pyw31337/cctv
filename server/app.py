@@ -1771,7 +1771,8 @@ def _fetch_exdata_json_once(url, label):
     )
     if response.status_code in (401, 403):
         raise KeyProblemError(f'data.ex.co.kr ({label}) HTTP {response.status_code}')
-    if response.status_code != 200:
+    # Since 2026-12-23 data.ex.co.kr answers good payloads with HTTP 202.
+    if not 200 <= response.status_code < 300:
         raise UpstreamError(f'data.ex.co.kr ({label}) HTTP {response.status_code}')
     try:
         return response.json()
