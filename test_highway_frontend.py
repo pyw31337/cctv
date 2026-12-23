@@ -39,6 +39,7 @@ const state = { cctvData: [], nearestCctvs: [], center: { lat: 37.5, lng: 127 },
 const $ = () => null;
 %(section)s
 const snapshot = %(snapshot)s;
+const SNAPSHOT_ROUTE_GB = snapshot.routes[0];
 highwayTrafficState.data = snapshot;
 highwayTrafficState.index = buildHighwayTrafficIndex(snapshot);
 highwayTrafficState.fetchedAt = Date.now();
@@ -68,7 +69,37 @@ console.log(JSON.stringify({
     routeSplitShortGap: splitHighwayRoutePath([
         { lat: 37.5, lng: 126.8 },
         { lat: 37.7, lng: 126.8 }
-    ]).map(segment => segment.length)
+    ]).map(segment => segment.length),
+    polylineDecoded: (() => {
+        highwayPolylines = { routes: { '경부선': { lines: [[[374600, 1270400], [374200, 1270600], [373500, 1271000]]] } } };
+        return getHighwayRoutePolylineLatLngs('경부선');
+    })(),
+    coloredSegments: (() => {
+        const line = [[
+            { lat: 37.46, lng: 127.04 },
+            { lat: 37.42, lng: 127.06 },
+            { lat: 37.10, lng: 127.10 }
+        ]];
+        const routeCctvs = [
+            { name: '[경부선] 서울TG', lat: 37.45, lng: 127.05 }
+        ];
+        return buildColoredHighwayRouteSegments(line, routeCctvs, 2, 10)
+            .map(seg => ({ grade: seg.grade, color: seg.color, len: seg.points.length }));
+    })(),
+    speedLabelsSection: (() => {
+        const pts = [
+            { lat: 37.46, lng: 127.04, cctv: { name: '[경부선] 서울TG' } },
+            { lat: 37.465, lng: 127.045, cctv: { name: '[경부선] 양재' } }
+        ];
+        const lines = [[{ lat: 37.46, lng: 127.04 }, { lat: 35.24, lng: 129.09 }]];
+        return selectHighwaySpeedLabels('경부선', pts, lines, SNAPSHOT_ROUTE_GB, 8)
+            .map(x => ({ scope: x.scope, grade: x.grade, speed: x.speed, label: x.label }));
+    })(),
+    speedLabelsRouteFallback: (() => {
+        const lines = [[{ lat: 37.20, lng: 126.90 }, { lat: 37.10, lng: 126.95 }, { lat: 37.00, lng: 127.00 }]];
+        return selectHighwaySpeedLabels('서해안선', [], lines, { routeName: '서해안선', grade: 1, avgSpeed: 97 }, 8)
+            .map(x => ({ scope: x.scope, grade: x.grade, speed: x.speed, label: x.label, lat: x.lat, lng: x.lng }));
+    })()
 }));
 """
 
@@ -115,6 +146,65 @@ class HighwayFrontendTests(unittest.TestCase):
         self.assertIn("tone-jam", self.out["html"])
         self.assertNotIn("상행", self.out["html"])
         self.assertNotIn("하행", self.out["html"])
+
+    def test_osm_polyline_latlng_decoding(self):
+        lines = self.out["polylineDecoded"]
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(len(lines[0]), 3)
+        self.assertAlmostEqual(lines[0][0]["lat"], 37.46, places=4)
+        self.assertAlmostEqual(lines[0][0]["lng"], 127.04, places=4)
+
+    def test_colored_route_segments_apply_section_and_fallback_colors(self):
+        segs = self.out["coloredSegments"]
+        self.assertEqual(len(segs), 2)
+        self.assertEqual(segs[0]["grade"], 3)
+        self.assertEqual(segs[0]["color"], "#ef4444")
+        self.assertEqual(segs[1]["grade"], 2)
+        self.assertEqual(segs[1]["color"], "#f59e0b")
+
+    def test_speed_labels_prioritize_section_and_fallback_to_route_midpoint(self):
+        sec = self.out["speedLabelsSection"]
+        self.assertEqual(len(sec), 1)
+        self.assertEqual(sec[0]["scope"], "section")
+        self.assertEqual(sec[0]["grade"], 3)
+        self.assertEqual(sec[0]["speed"], 35)
+
+        fb = self.out["speedLabelsRouteFallback"]
+        self.assertEqual(len(fb), 1)
+        self.assertEqual(fb[0]["scope"], "route")
+        self.assertEqual(fb[0]["speed"], 97)
+        self.assertEqual(fb[0]["label"], "서해안선")
+        self.assertAlmostEqual(fb[0]["lat"], 37.10, places=4)
+
+
+class HighwayCardNavigationTests(unittest.TestCase):
+    """고속도로 카드의 3가지 동선(노선→지도 속도뷰, 영상→4분할, 노선명→상세)을 검증한다."""
+
+    def setUp(self):
+        root = Path(__file__).resolve().parent
+        self.js = (root / "js" / "app.js").read_text(encoding="utf-8")
+        self.css = (root / "css" / "style.css").read_text(encoding="utf-8")
+
+    def test_card_name_is_explicit_detail_button(self):
+        self.assertIn('<button type="button" class="highway-route-card-name" data-hw-card-action="detail"', self.js)
+        self.assertIn('data-hw-card-action="video"', self.js)
+        self.assertIn('data-hw-card-action="route"', self.js)
+
+    def test_card_actions_route_to_map_video_and_detail(self):
+        ui_block = self.js[self.js.index("function initHighwayTrafficUi()"):]
+        self.assertIn("showHighwayRouteCctvs(routeName, actionBtn, 'video')", ui_block)
+        self.assertIn("showHighwayRouteCctvs(routeName, actionBtn, 'map')", ui_block)
+        self.assertIn("openHighwayRouteDetail(routeName)", ui_block)
+
+    def test_video_action_forces_four_split_mode(self):
+        sel_block = self.js[self.js.index("function applyHighwayCctvSelection("):self.js.index("async function showHighwayRouteCctvs(")]
+        self.assertIn("applySplitMode('4')", sel_block)
+
+    def test_map_route_url_state_and_speed_pill_styles(self):
+        self.assertIn("state.highwayInitialMapRoute", self.js)
+        self.assertIn("if (state.mode === 'map' && state.highwayRouteActive && state.highwayRouteName)", self.js)
+        self.assertIn(".highway-map-speed-pill", self.css)
+        self.assertIn(".highway-route-map-legend", self.css)
 
 
 class HighwayTokenNoticeTests(unittest.TestCase):
