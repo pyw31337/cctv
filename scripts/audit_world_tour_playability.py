@@ -114,6 +114,11 @@ def policy_from_verdict(verdict: dict, attempts: int) -> dict:
     }
 
 
+def is_unobserved(item: dict) -> bool:
+    """유튜브 차단·429 로 이번에 확인하지 못한 항목. 실패 증거가 아니므로 실패 횟수에 넣지 않는다."""
+    return item.get('playbackStatus') == 'unchecked' and item.get('youtubePlayabilityStatus') == 'CHECK_ERROR'
+
+
 def is_hidden_from_users(item: dict) -> bool:
     """앱(canPlayWorldTourInApp)이 숨기는 항목인가. 'unchecked' 는 검사 전일 뿐이라 숨기지 않으므로 해당하지 않는다."""
     status = str(item.get('playbackStatus') or '').lower()
@@ -467,6 +472,8 @@ def run(path: Path, history_path: Path = DEFAULT_HISTORY_PATH, retired_path: Pat
     for item in audited_selected:
         verdict = verdicts.get(str(item.get('id') or ''))
         # 네트워크 오류·429 처럼 증거가 못 되는 실패는 실패 횟수에 넣지 않는다.
+        if is_unobserved(item):
+            continue
         if verdict is None or verdict.get('count_toward_prune', True):
             record_attempt(history, item, now)
     prune_ids = set()
