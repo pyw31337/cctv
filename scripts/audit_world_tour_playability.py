@@ -115,8 +115,12 @@ def policy_from_verdict(verdict: dict, attempts: int) -> dict:
 
 
 def is_unobserved(item: dict) -> bool:
-    """유튜브 차단·429 로 이번에 확인하지 못한 항목. 실패 증거가 아니므로 실패 횟수에 넣지 않는다."""
-    return item.get('playbackStatus') == 'unchecked' and item.get('youtubePlayabilityStatus') == 'CHECK_ERROR'
+    """유튜브 차단·429 로 이번에 확인하지 못한 항목. 실패 증거도 성공 기록도 아니므로 이력에 넣지 않는다.
+
+    검사 전(unchecked)뿐 아니라 이미 verified 였는데 이번 검사가 차단된 항목(그래서
+    verified 상태를 유지한 채 youtubePlayabilityStatus 만 CHECK_ERROR)도 포함한다.
+    """
+    return str(item.get('youtubePlayabilityStatus') or '') == 'CHECK_ERROR'
 
 
 def is_hidden_from_users(item: dict) -> bool:

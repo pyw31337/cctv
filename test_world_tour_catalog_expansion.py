@@ -64,6 +64,44 @@ class WorldTourCatalogExpansionTest(unittest.TestCase):
         for item in curated:
             self.assertNotIn(item.get('id'), retired_ids)
 
+    def test_dedupe_keeps_same_city_cameras_with_cjk_titles(self):
+        # 예전 정규식은 중국어·일본어 제목을 빈 문자열로 지워 같은 도시의 서로 다른
+        # twlivecam 카메라를 하나로 합쳤다(2026-12-23 갱신에서 201대 삭제).
+        items = [
+            {'id': 'tw-1', 'title': '七星潭航道下景區即時影像', 'city': '花蓮縣', 'country': 'Taiwan', 'videoId': 'aaaaaaaaaaa', 'priority': 68},
+            {'id': 'tw-2', 'title': '七星潭即時影像', 'city': '花蓮縣', 'country': 'Taiwan', 'videoId': 'bbbbbbbbbbb', 'priority': 68},
+            {'id': 'jp-1', 'title': '東京湾ライブカメラ', 'city': 'Tokyo', 'country': 'Japan', 'videoId': 'ccccccccccc', 'priority': 67},
+            {'id': 'jp-2', 'title': '秋葉原ライブカメラ', 'city': 'Tokyo', 'country': 'Japan', 'videoId': 'ddddddddddd', 'priority': 67},
+        ]
+        kept = world.dedupe_items([dict(item) for item in items])
+        self.assertEqual({item['id'] for item in kept}, {'tw-1', 'tw-2', 'jp-1', 'jp-2'})
+
+    def test_dedupe_keeps_distinct_streams_with_same_city_search_title(self):
+        # 같은 도시 검색 결과의 '베네치아' 5대처럼 제목이 같아도 서로 다른 라이브 스트림은 남긴다.
+        items = [
+            {'id': f'venice-{i}', 'title': '베네치아', 'city': 'Venice', 'country': 'Italy',
+             'videoId': f'video{i:07d}', 'priority': 67}
+            for i in range(5)
+        ]
+        kept = world.dedupe_items([dict(item) for item in items])
+        self.assertEqual(len(kept), 5)
+        # 같은 영상(videoId)은 제목이 달라도 하나만 남는다.
+        duplicated = items[:1] + [{**items[0], 'id': 'venice-dup', 'title': 'Venezia'}]
+        self.assertEqual([item['id'] for item in world.dedupe_items(duplicated)], ['venice-0'])
+
+    def test_blocked_check_restores_curated_verified_snapshot(self):
+        blocked = {'id': 'youtube-api-cam', 'videoId': 'abc12345678', 'playbackStatus': 'unchecked',
+                   'directPlaybackStatus': 'youtube_embed_unchecked', 'youtubePlayabilityStatus': 'CHECK_ERROR',
+                   'sourceOnly': False}
+        curated = {'id': 'youtube-api-cam', 'videoId': 'abc12345678', 'playbackStatus': 'verified',
+                   'directPlaybackStatus': 'youtube_embed_verified', 'sourceOnly': False}
+        self.assertTrue(world.should_restore_curated_verified(blocked, curated))
+        # 확정된 실패(종료·삭제·임베드 금지)는 되살리지 않는다.
+        for status, yt in (('unavailable', 'UNPLAYABLE'), ('embed_disabled', 'UNPLAYABLE'), ('source-only', 'CHECK_ERROR')):
+            self.assertFalse(world.should_restore_curated_verified({**blocked, 'playbackStatus': status, 'youtubePlayabilityStatus': yt}, curated))
+        # 다른 영상이면 되살리지 않는다.
+        self.assertFalse(world.should_restore_curated_verified({**blocked, 'videoId': 'zzz99999999'}, curated))
+
     def test_youtube_api_playability_live_and_disabled(self):
         live_payload = json.dumps({
             'items': [{

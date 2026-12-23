@@ -69,6 +69,28 @@ class WorldTourBotCheckTest(unittest.TestCase):
                       youtubePlayabilityReason='This live stream recording is not available.')
         self.assertEqual(self.validate(page('LOGIN_REQUIRED', BOT), item=dead)['playbackStatus'], 'unavailable')
 
+    def test_blocked_check_keeps_previously_verified_item(self):
+        for watch, oembed in ((page('LOGIN_REQUIRED', BOT), 200), (page('LOGIN_REQUIRED', BOT), 429)):
+            verified = camera(playbackStatus='verified', directPlaybackStatus='youtube_embed_verified',
+                              sourceOnly=False, youtubePlayabilityStatus='OK', qualityScore=84)
+            item = self.validate(watch, oembed, verified)
+            self.assertEqual(item['playbackStatus'], 'verified')
+            self.assertEqual(item['directPlaybackStatus'], 'youtube_embed_verified')
+            self.assertEqual(item['youtubePlayabilityStatus'], 'CHECK_ERROR')
+            self.assertFalse(item['sourceOnly'])
+            self.assertTrue(audit.is_unobserved(item))
+
+    def test_blocked_check_still_downgrades_item_that_was_not_verified(self):
+        unchecked = camera(playbackStatus='unchecked', directPlaybackStatus='youtube_embed_unchecked', sourceOnly=False)
+        item = self.validate(page('LOGIN_REQUIRED', BOT), 200, unchecked)
+        self.assertEqual(item['playbackStatus'], 'unchecked')
+        self.assertEqual(item['directPlaybackStatus'], 'youtube_embed_unchecked')
+
+    def test_verified_item_becomes_unavailable_when_youtube_confirms_offline(self):
+        verified = camera(playbackStatus='verified', directPlaybackStatus='youtube_embed_verified', sourceOnly=False)
+        item = self.validate(page('UNPLAYABLE', 'This live stream recording is not available.'), 200, verified)
+        self.assertEqual(item['playbackStatus'], 'unavailable')
+
     def test_unobserved_checks_never_accumulate_as_failures(self):
         blocked = {**camera(), 'playbackStatus': 'unchecked', 'sourceOnly': False, 'youtubePlayabilityStatus': 'CHECK_ERROR'}
         with tempfile.TemporaryDirectory() as tmp:
