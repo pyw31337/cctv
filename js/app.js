@@ -136,7 +136,10 @@ const TELEMETRY_DAILY_STORAGE_KEY = 'cctv_quality_daily_v1';
 const WORLD_TOUR_FAVORITES_STORAGE_KEY = 'cctv_world_tour_favorites_v1';
 const CCTV_FAVORITES_STORAGE_KEY = 'cctv_favorites_v1';
 const NEAREST_RESULT_LIMIT = 100;
-const MAP_MARKER_LIMIT = 50;
+const MAP_MAX_OUT_LEVEL = 13; // 전국이 한 화면에 들어오는 축소 한계
+const MAP_SINGLE_LEVEL = 3; // 이 레벨부터는 묶지 않고 카메라를 하나씩 보여 준다
+// 멀리서는 숫자 묶음이 겹치지 않을 간격, 가까이서는 카메라 원(26px)이 겹칠 때만 묶는다.
+const getMapClusterSpacing = level => (level >= 9 ? { cell: 76, gap: 58 } : { cell: 52, gap: 40 });
 const PANEL_OPTION_LIMIT = 20;
 const SEARCH_RESULT_LIMIT = 15;
 const GEO_CELL_SIZE = 0.08;
@@ -659,7 +662,7 @@ const state = {
     worldTourFavorites: new Set(),
     cctvFavorites: new Set(),
     geoIndex: new Map(),
-    markers: [], // Array to store Kakao map markers
+    mapItems: new Map(), // 지도에 올라간 묶음·카메라 마커 {key: {view, look}}
     highwayRouteActive: false,
     highwayRouteName: null,
     highwayRouteOverlays: [],
@@ -2519,6 +2522,7 @@ function switchMode(mode) {
             loadHighwayRouteExtra().then(() => showHighwayRouteOnMap(pendingMapRoute, { pushHistory: false }));
         } else if (!state.highwayRouteActive) {
             map.setCenter(new kakao.maps.LatLng(state.center.lat, state.center.lng));
+            renderMapMarkers();
         }
     }
 
@@ -9580,12 +9584,8 @@ function initMap() {
     };
 
     map = new kakao.maps.Map(container, options);
-    // Cap the zoom-out so users don't see the empty beige "kakaomap"
-    // watermark background that appears past level 10 around our 진도
-    // default center (most of the viewport is ocean with no tiles).
-    const KAKAO_MAX_OUT_LEVEL = 10;
     if (typeof map.setMaxLevel === 'function') {
-        map.setMaxLevel(14);
+        map.setMaxLevel(MAP_MAX_OUT_LEVEL);
     }
     state.mapInitialized = true;
 
@@ -9597,9 +9597,9 @@ function initMap() {
         }
         mapMoveTimer = setTimeout(() => {
             mapMoveTimer = null;
-            if (map.getLevel() > KAKAO_MAX_OUT_LEVEL) {
+            if (map.getLevel() > MAP_MAX_OUT_LEVEL) {
                 // 노선 보기 중에는 긴 노선이 한 화면에 들어오도록 더 멀리 볼 수 있다.
-                const maxOutLevel = state.highwayRouteActive ? 14 : KAKAO_MAX_OUT_LEVEL;
+                const maxOutLevel = state.highwayRouteActive ? 14 : MAP_MAX_OUT_LEVEL;
                 if (map.getLevel() > maxOutLevel) {
                     map.setLevel(maxOutLevel);
                     return;
@@ -9634,6 +9634,8 @@ function initMap() {
     kakao.maps.event.addListener(map, 'dragend',      onMoveEnd);
     kakao.maps.event.addListener(map, 'zoom_start',   onMoveStart);
     kakao.maps.event.addListener(map, 'zoom_changed', onMoveEnd);
+    // 이동·확대가 끝나면 묶음을 바로 다시 그린다(주변 영상 재계산은 위에서 따로 늦춰 처리).
+    kakao.maps.event.addListener(map, 'idle', renderMapMarkers);
 
     // Add Markers for nearest CCTVs
     renderMapMarkers();
@@ -9945,7 +9947,7 @@ function initMapControls() {
         zoomOutBtn.addEventListener('click', () => {
             if (!map) return;
             const currentLevel = map.getLevel();
-            if (currentLevel < 10) {
+            if (currentLevel < MAP_MAX_OUT_LEVEL) {
                 map.setLevel(currentLevel + 1, { animate: true });
                 if (syncWindyMap) {
                     syncWindyMap();
@@ -10302,91 +10304,221 @@ function initKmaPrecipOverlay() {
     try { localStorage.removeItem('cctv_kma_precip_visible'); } catch (_) {}
 }
 
+// 지도 마커 — 전국 카메라를 모두 대상으로 하되, 화면 안의 묶음(둥근 네모)과 낱개(원)만 그린다.
+// 묶음은 전국 좌표에 고정된 격자로 계산하므로 지도를 옮겨도 다시 짜이지 않는다.
+function projectMapPoint(lat, lng) {
+    return { x: lng * 89500, y: lat * 110950 }; // 국내 위도에서의 대략적인 m 좌표
+}
+
+function getMapMetersPerPixel(level) {
+    return Math.pow(2, level - 3); // Kakao 지도: 3레벨 = 1px 당 약 1m
+}
+
+/** items: [{x, y, ...}] → [{key, x, y, items}]. 낱개는 items.length === 1. */
+function clusterMapPoints(items, level) {
+    const metersPerPixel = getMapMetersPerPixel(level);
+    if (level <= MAP_SINGLE_LEVEL) {
+        return items.map(item => ({ key: `s:${item.id}`, x: item.x, y: item.y, items: [item] }));
+    }
+    const spacing = getMapClusterSpacing(level);
+    const cellSize = spacing.cell * metersPerPixel;
+    const cells = new Map();
+    items.forEach(item => {
+        const cx = Math.floor(item.x / cellSize);
+        const cy = Math.floor(item.y / cellSize);
+        const key = `${cx}:${cy}`;
+        let cell = cells.get(key);
+        if (!cell) cells.set(key, cell = { cx, cy, sx: 0, sy: 0, items: [] });
+        cell.sx += item.x;
+        cell.sy += item.y;
+        cell.items.push(item);
+    });
+    // 격자 경계에 걸려 겹쳐 보이는 이웃 묶음은 큰 쪽으로 합친다.
+    const minGap = spacing.gap * metersPerPixel;
+    const order = [...cells.values()].sort((a, b) => b.items.length - a.items.length || a.cx - b.cx || a.cy - b.cy);
+    order.forEach(cell => {
+        if (cell.merged) return;
+        for (let dx = -1; dx <= 1; dx += 1) {
+            for (let dy = -1; dy <= 1; dy += 1) {
+                const other = (dx || dy) && cells.get(`${cell.cx + dx}:${cell.cy + dy}`);
+                if (!other || other.merged || other.items.length > cell.items.length) continue;
+                const gapX = other.sx / other.items.length - cell.sx / cell.items.length;
+                const gapY = other.sy / other.items.length - cell.sy / cell.items.length;
+                if (Math.hypot(gapX, gapY) >= minGap) continue;
+                other.merged = true;
+                cell.sx += other.sx;
+                cell.sy += other.sy;
+                cell.items = cell.items.concat(other.items);
+            }
+        }
+    });
+    return order.filter(cell => !cell.merged).map(cell => ({
+        key: cell.items.length === 1 ? `s:${cell.items[0].id}` : `c:${level}:${cell.cx}:${cell.cy}`,
+        x: cell.sx / cell.items.length,
+        y: cell.sy / cell.items.length,
+        items: cell.items
+    }));
+}
+
+const mapPointCache = { source: null, points: [], byLevel: new Map() };
+
+/** 지도에 올릴 전국 카메라. 주소가 아예 없는 카메라와, 여러 기관이 함께 올린 같은 장면은 하나만 남긴다. */
+function getMapPoints() {
+    if (mapPointCache.source === state.cctvData) return mapPointCache.points;
+    const scenes = new Map();
+    const points = [];
+    const cellMeters = SAME_SCENE_PROXIMITY_KM * 1000;
+    (state.cctvData || [])
+        .filter(cctv => cctv && cctv.id && !cctv._noUrl && CctvVisibilityEngine.isVisibleOnMap(cctv)
+            && Number.isFinite(cctv.lat) && Number.isFinite(cctv.lng))
+        // 재생이 확인된 카메라가 대표로 남도록 먼저 본다(1 재생 확인, 0 기록 없음, 2 반복 실패).
+        .sort((a, b) => [1, 0, 2][a._probeVerdict || 0] - [1, 0, 2][b._probeVerdict || 0])
+        .forEach(cctv => {
+            const { x, y } = projectMapPoint(cctv.lat, cctv.lng);
+            const name = normalizeCctvSceneName(cctv.name);
+            if (name.length >= 2) {
+                const cx = Math.floor(x / cellMeters);
+                const cy = Math.floor(y / cellMeters);
+                for (let dx = -1; dx <= 1; dx += 1) {
+                    for (let dy = -1; dy <= 1; dy += 1) {
+                        const same = scenes.get(`${name}|${cx + dx}:${cy + dy}`);
+                        if (same && same.some(p => Math.hypot(p.x - x, p.y - y) <= cellMeters)) return;
+                    }
+                }
+                const key = `${name}|${cx}:${cy}`;
+                if (!scenes.has(key)) scenes.set(key, []);
+                scenes.get(key).push({ x, y });
+            }
+            points.push({ id: cctv.id, x, y, cctv });
+        });
+    mapPointCache.source = state.cctvData;
+    mapPointCache.points = points;
+    mapPointCache.byLevel.clear();
+    return points;
+}
+
+function hideNearbyMapMarkers() {
+    state.mapItems.forEach(item => { try { item.view.setMap(null); } catch (_) {} });
+    state.mapItems.clear();
+}
+
 function renderMapMarkers() {
     if (!map) return;
     // 노선 보기 중에는 근처 카메라 마커를 덮어쓰지 않는다(노선 마커만 유지).
     if (state.highwayRouteActive) {
-        state.markers.forEach(marker => { try { marker.setMap(null); } catch (_) {} });
+        hideNearbyMapMarkers();
         return;
     }
+    const container = $('#kakao-map');
+    const width = container?.clientWidth || 0;
+    const height = container?.clientHeight || 0;
+    if (!width || !height) return; // 지도 탭이 숨어 있으면 그리지 않는다. 탭을 열 때 다시 부른다.
 
-    // Reuse markers from state.markers as a pool
-    const pool = state.markers;
-    const isMobile = document.body.classList.contains('is-mobile');
-    const markerLimit = isMobile ? 20 : MAP_MARKER_LIMIT;
-    const targets = state.nearestCctvs.slice(0, markerLimit);
-    const placedPositions = []; // To track overlaps: {lat, lng, count}
+    const level = map.getLevel();
+    const points = getMapPoints();
+    if (!mapPointCache.byLevel.has(level)) mapPointCache.byLevel.set(level, clusterMapPoints(points, level));
 
-    targets.forEach((cctv, idx) => {
-        let lat = cctv.lat;
-        let lng = cctv.lng;
-        const health = cctv._health || getCameraHealthMeta(cctv);
-        const displayHealth = getCameraDisplayHealthMeta(cctv, health);
+    const bounds = map.getBounds();
+    const sw = projectMapPoint(bounds.getSouthWest().getLat(), bounds.getSouthWest().getLng());
+    const ne = projectMapPoint(bounds.getNorthEast().getLat(), bounds.getNorthEast().getLng());
+    const inside = (p, padX = 0, padY = 0) => p.x >= sw.x - padX && p.x <= ne.x + padX && p.y >= sw.y - padY && p.y <= ne.y + padY;
+    // 끌어 옮기는 동안 가장자리가 비지 않도록 화면 밖을 조금 더 그려 둔다.
+    const visible = mapPointCache.byLevel.get(level).filter(group => inside(group, (ne.x - sw.x) * 0.2, (ne.y - sw.y) * 0.2));
 
-        // Check for overlap and apply offset
-        // User Request: "마커 위치도 ... 살짝 옆으로 비껴서 넣어주고"
-        let overlap = placedPositions.find(p =>
-            Math.abs(p.lat - lat) < 0.00005 && Math.abs(p.lng - lng) < 0.00005
-        );
-
-        if (overlap) {
-            overlap.count++;
-            // Shift East slightly based on count
-            // 0.00015 deg is roughly 10-15 meters
-            lng += (0.00015 * overlap.count);
-        } else {
-            placedPositions.push({ lat, lng, count: 0 });
-        }
-
-        const markerTitle = `${cctv.name} · ${displayHealth.shortLabel}`;
-        const position = new kakao.maps.LatLng(lat, lng);
-
-        let markerImage = null;
-        if (cctv.source === 'YOUTUBE') {
-            const imageSize = new kakao.maps.Size(32, 32);
-            const imageOption = { offset: new kakao.maps.Point(16, 16) }; // Center
-            markerImage = new kakao.maps.MarkerImage(YOUTUBE_MARKER_SRC, imageSize, imageOption);
-        } else {
-            markerImage = createHealthMarkerImage(displayHealth);
-        }
-
-        let marker;
-        if (idx < pool.length) {
-            // Reuse existing marker instance from pool
-            marker = pool[idx];
-            marker.setPosition(position);
-            if (markerImage) marker.setImage(markerImage);
-            marker.setTitle(markerTitle);
-            if (marker.getMap() !== map) {
-                marker.setMap(map);
-            }
-        } else {
-            // Pool is exhausted, create new marker instance
-            const markerOptions = {
-                position: position,
-                map: map,
-                title: markerTitle
-            };
-            if (markerImage) markerOptions.image = markerImage;
-
-            marker = new kakao.maps.Marker(markerOptions);
-            kakao.maps.event.addListener(marker, 'click', () => {
-                if (marker.cctvData) {
-                    openVideoLayer(marker.cctvData);
-                }
-            });
-            pool.push(marker);
-        }
-
-        // Dynamically bind current CCTV data so that click event resolves it correctly
-        marker.cctvData = cctv;
+    const nextKeys = new Set(visible.map(group => group.key));
+    state.mapItems.forEach((item, key) => {
+        if (nextKeys.has(key)) return;
+        try { item.view.setMap(null); } catch (_) {}
+        state.mapItems.delete(key);
     });
 
-    // Hide unused markers remaining in the pool
-    for (let i = targets.length; i < pool.length; i++) {
-        pool[i].setMap(null);
-        pool[i].cctvData = null;
-    }
+    const metersPerPixel = getMapMetersPerPixel(level);
+    const stacked = new Map();
+    visible.forEach(group => {
+        const previous = state.mapItems.get(group.key);
+        if (group.items.length > 1) {
+            if (!previous) state.mapItems.set(group.key, { view: createMapClusterOverlay(group) });
+            return;
+        }
+        const cctv = group.items[0].cctv;
+        // 같은 자리에 선 카메라는 옆으로 나란히 비껴 놓아 모두 누를 수 있게 한다.
+        let { lat, lng } = cctv;
+        if (level <= MAP_SINGLE_LEVEL) {
+            const spot = `${lat.toFixed(4)}:${lng.toFixed(4)}`;
+            const order = stacked.get(spot) || 0;
+            stacked.set(spot, order + 1);
+            lng += ((order % 4) * 30 * metersPerPixel) / 89500;
+            lat -= (Math.floor(order / 4) * 30 * metersPerPixel) / 110950;
+        }
+        const health = getCameraDisplayHealthMeta(cctv, getCameraHealthMeta(cctv));
+        const title = `${cctv.name} · ${health.shortLabel}`;
+        const look = `${health.tone}|${title}`;
+        const position = new kakao.maps.LatLng(lat, lng);
+        if (previous) {
+            previous.view.setPosition(position);
+            if (previous.look !== look) {
+                previous.view.setImage(createCameraMarkerImage(cctv, health));
+                previous.view.setTitle(title);
+                previous.look = look;
+            }
+            return;
+        }
+        const marker = new kakao.maps.Marker({ map, position, title, image: createCameraMarkerImage(cctv, health) });
+        kakao.maps.event.addListener(marker, 'click', () => openVideoLayer(cctv));
+        state.mapItems.set(group.key, { view: marker, look });
+    });
+
+    updateMapCameraCount(points.filter(point => inside(point)).length, points.length);
+}
+
+function createCameraMarkerImage(cctv, health) {
+    if (cctv.source !== 'YOUTUBE') return createHealthMarkerImage(health);
+    return new kakao.maps.MarkerImage(YOUTUBE_MARKER_SRC, new kakao.maps.Size(32, 32), { offset: new kakao.maps.Point(16, 16) });
+}
+
+function createMapClusterOverlay(group) {
+    const count = group.items.length;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `map-cluster${count >= 1000 ? ' is-xl' : count >= 100 ? ' is-lg' : count < 10 ? ' is-sm' : ''}`;
+    button.textContent = count.toLocaleString('ko-KR');
+    button.setAttribute('aria-label', `카메라 ${count.toLocaleString('ko-KR')}대 묶음, 눌러서 확대`);
+    button.addEventListener('click', event => {
+        event.stopPropagation();
+        zoomIntoMapCluster(group.items);
+    });
+    return new kakao.maps.CustomOverlay({
+        map,
+        position: new kakao.maps.LatLng(group.y / 110950, group.x / 89500),
+        content: button,
+        xAnchor: 0.5,
+        yAnchor: 0.5,
+        zIndex: 5,
+        clickable: true
+    });
+}
+
+/** 묶음 안의 카메라가 화면에 꽉 차는 레벨. 항상 지금보다 한 단계 이상 가까워진다. */
+function getMapClusterTargetLevel(spanX, spanY, width, height, currentLevel) {
+    const metersPerPixel = Math.max(spanX / (width * 0.7), spanY / (height * 0.6), 0.001);
+    const fitLevel = Math.ceil(Math.log2(metersPerPixel) + 3);
+    return Math.min(currentLevel - 1, Math.max(MAP_SINGLE_LEVEL, fitLevel));
+}
+
+function zoomIntoMapCluster(items) {
+    const xs = items.map(item => item.x);
+    const ys = items.map(item => item.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const container = $('#kakao-map');
+    map.setLevel(getMapClusterTargetLevel(maxX - minX, maxY - minY, container.clientWidth, container.clientHeight, map.getLevel()));
+    map.setCenter(new kakao.maps.LatLng((minY + maxY) / 2 / 110950, (minX + maxX) / 2 / 89500));
+}
+
+function updateMapCameraCount(inView, total) {
+    const label = $('#map-camera-count');
+    if (label) label.textContent = `이 화면 ${inView.toLocaleString('ko-KR')}대`;
+    const totalLabel = $('#map-camera-total');
+    if (totalLabel) totalLabel.textContent = `전국 카메라 ${total.toLocaleString('ko-KR')}대`;
 }
 
 function createHealthMarkerImage(health) {
@@ -10485,7 +10617,9 @@ function updateSearchMarker(lat, lng) {
     state.searchMarker = new kakao.maps.Marker({
         position: new kakao.maps.LatLng(lat, lng),
         image: markerImage,
-        map: map
+        map: map,
+        zIndex: 10, // 카메라 묶음에 가려지지 않게
+        clickable: false // 아래 묶음·카메라를 누를 수 있게
     });
 }
 
@@ -13316,7 +13450,7 @@ function clearHighwayRouteView(options = {}) {
     $('#highway-route-map-card')?.remove();
     $('#highway-route-points')?.remove();
     document.body.classList.remove('highway-route-active');
-    if (map && typeof map.setMaxLevel === 'function') map.setMaxLevel(10);
+    if (map && typeof map.setMaxLevel === 'function') map.setMaxLevel(MAP_MAX_OUT_LEVEL);
     if (restoreMarkers) {
         if (state.searchMarker && map) {
             try { state.searchMarker.setMap(map); } catch (_) {}
@@ -14035,7 +14169,7 @@ async function showHighwayRouteOnMap(routeName, options = {}) {
     if (typeof map.setMaxLevel === 'function') map.setMaxLevel(14);
 
     // 기존 근처 카메라 마커 및 검색 위치 핀(F3)은 노선 보기 동안 숨긴다.
-    state.markers.forEach(marker => { try { marker.setMap(null); } catch (_) {} });
+    hideNearbyMapMarkers();
     if (state.searchMarker) {
         try { state.searchMarker.setMap(null); } catch (_) {}
     }
