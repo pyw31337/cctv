@@ -7693,7 +7693,7 @@ body[data-mode="saved"] { --bottom-bar-space: 96px; }
 
 /* === 저장 탭 === */
 .page-saved .page-head,
-.saved-list { max-width: 720px; margin-left: auto; margin-right: auto; }
+.saved-list { max-width: var(--page-max-width, var(--lds-page-max, 1320px)); margin-left: auto; margin-right: auto; }
 .saved-list { display: flex; flex-direction: column; gap: var(--lds-sp-6, 24px); }
 .saved-section-title {
     display: flex;
@@ -8314,4 +8314,110 @@ body.highway-route-active .map-legend-control { display: none; }
 .saved-empty-action:not(.is-primary):hover {
     border-color: rgba(134, 239, 172, 0.5);
     color: #86efac;
+}
+
+
+/* ==========================================================================
+   Unified Page Layout System (고속도로 기준 — 고속도로 · 세계 · 저장 통일)
+   세 풀페이지 탭이 하나의 디자인 시스템처럼 동일한 가로폭·여백·헤더 리듬·
+   서피스 토큰을 공유한다.
+   ========================================================================== */
+:root {
+    --page-max-width: var(--lds-page-max, 1320px);
+    --page-pad-x: 20px;
+    --page-pad-x-mobile: 16px;
+    --page-pad-top: max(24px, env(safe-area-inset-top));
+    --page-pad-bottom: calc(var(--bottom-bar-space, 96px) + 56px);
+    --page-head-gap: var(--lds-sp-4, 16px);
+    --page-surface-bg: rgba(15, 23, 42, 0.55);
+    --page-surface-border: rgba(148, 163, 184, 0.18);
+    --page-surface-radius: var(--lds-r-lg, 16px);
+}
+
+.page,
+.page-highway,
+.page-world,
+.page-saved {
+    padding: var(--page-pad-top) var(--page-pad-x) var(--page-pad-bottom);
+}
+
+/* 세 페이지 모두 고속도로 기준 컨테이너 최대폭(--page-max-width)으로 통일 */
+.page-head,
+.page-tools,
+.highway-token-notice,
+.highway-route-list,
+.highway-route-detail,
+.world-list,
+.saved-list {
+    width: 100%;
+    max-width: var(--page-max-width);
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.page-head {
+    margin-bottom: var(--page-head-gap);
+}
+
+.page-title-row {
+    display: flex;
+    align-items: center;
+    gap: var(--lds-sp-3, 12px);
+    flex-wrap: wrap;
+}
+
+/* 세계 페이지: 도구·칩·서피스 리듬을 고속도로 페이지와 일치 */
+.page-world .wp-tools {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lds-sp-3, 12px);
+    margin-bottom: var(--lds-sp-3, 12px);
+}
+.page-world .wp-card {
+    background: var(--page-surface-bg);
+    border-color: var(--page-surface-border);
+    border-radius: var(--page-surface-radius);
+}
+
+/* 저장 페이지: 고속도로 폭(1320px)에 맞춘 균형 잡힌 반응형 2단 카드·목록 레이아웃 */
+.page-saved .page-head .page-title-row {
+    justify-content: space-between;
+}
+.page-saved .saved-section-body {
+    border: 1px solid var(--page-surface-border);
+    border-radius: var(--page-surface-radius);
+    background: var(--page-surface-bg);
+    overflow: hidden;
+}
+.page-saved .saved-empty {
+    background: var(--page-surface-bg);
+    border-color: rgba(148, 163, 184, 0.28);
+    border-radius: var(--page-surface-radius);
+    padding: var(--lds-sp-8, 32px) var(--lds-sp-5, 20px);
+}
+@media (min-width: 820px) {
+    .page-saved .saved-section-body {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .page-saved .saved-section-body .search-result-item {
+        border-bottom: 1px solid var(--page-surface-border);
+        border-right: 1px solid var(--page-surface-border);
+    }
+    .page-saved .saved-section-body .search-result-item:nth-child(2n) {
+        border-right: 0;
+    }
+    .page-saved .saved-section-body .search-section-empty {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 560px) {
+    .page,
+    .page-highway,
+    .page-world,
+    .page-saved {
+        padding-left: var(--page-pad-x-mobile);
+        padding-right: var(--page-pad-x-mobile);
+    }
 }

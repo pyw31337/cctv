@@ -429,5 +429,35 @@ console.log(JSON.stringify({
         self.assertIn("세계 라이브 보기", self.js)
 
 
+
+
+class UnifiedPageLayoutSystemTests(unittest.TestCase):
+    """고속도로 메뉴 기준 고속도로·세계·저장 3페이지 가로폭·페이지 양식 통일 검증."""
+
+    def setUp(self):
+        root = Path(__file__).resolve().parent
+        self.css = (root / "css" / "style.css").read_text(encoding="utf-8")
+        self.html = (root / "index.html").read_text(encoding="utf-8")
+
+    def test_shared_page_layout_tokens_exist(self):
+        self.assertIn("--page-max-width: var(--lds-page-max, 1320px);", self.css)
+        self.assertIn("--page-pad-x: 20px;", self.css)
+        self.assertIn("--page-surface-bg:", self.css)
+        self.assertIn("--page-surface-radius:", self.css)
+
+    def test_highway_world_saved_share_same_max_width(self):
+        self.assertNotIn(".saved-list { max-width: 720px;", self.css)
+        self.assertIn(".highway-route-list,", self.css)
+        self.assertIn(".world-list,", self.css)
+        self.assertIn(".saved-list {", self.css)
+        self.assertIn("max-width: var(--page-max-width);", self.css)
+
+    def test_three_pages_use_unified_page_shell_and_eyebrow_header(self):
+        for cls in ("page page-highway", "page page-world", "page page-saved"):
+            self.assertIn(cls, self.html)
+        self.assertIn(".page-saved .saved-section-body {", self.css)
+        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", self.css)
+
+
 if __name__ == "__main__":
     unittest.main()
