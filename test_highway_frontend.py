@@ -357,5 +357,77 @@ class HighwayP1UxAuditTests(unittest.TestCase):
         self.assertIn("-webkit-line-clamp: 2;", self.css)
 
 
+
+
+class HighwayP2UxAuditTests(unittest.TestCase):
+    """P2 사용성 점검 8건(F14~F21) 반영 검증."""
+
+    def setUp(self):
+        root = Path(__file__).resolve().parent
+        self.js = (root / "js" / "app.js").read_text(encoding="utf-8")
+        self.css = (root / "css" / "style.css").read_text(encoding="utf-8")
+        self.html = (root / "index.html").read_text(encoding="utf-8")
+
+    def test_f14_detail_hides_list_header_and_search(self):
+        self.assertIn(".page-highway.is-detail .page-head", self.css)
+        self.assertIn(".page-highway.is-detail .page-tools", self.css)
+        self.assertIn("detail.closest('.page-highway')?.classList.add('is-detail')", self.js)
+        self.assertIn("detail.closest('.page-highway')?.classList.remove('is-detail')", self.js)
+
+    def test_f15_f16_section_order_narrow_rows_and_gray_unknown(self):
+        self.assertIn("function orderHighwayRouteSections(", self.js)
+        self.assertIn("const tone = HIGHWAY_GRADE_META[section.grade]?.tone || 'unknown';", self.js)
+        self.assertIn(".highway-grade-pill.tone-unknown", self.css)
+        self.assertIn(".highway-detail-rows {\n    max-width: 680px;", self.css)
+
+    def test_f17_unified_cctv_counts_across_list_detail_map(self):
+        self.assertIn("CCTV ${route.cctvs.length}대 (재생 ${playableCount}대)", self.js)
+        self.assertIn("CCTV ${totalCctvCount}대 (재생 ${playableCctvCount}대)", self.js)
+
+    def test_f18_sort_chips_and_stable_ordering_before_traffic(self):
+        self.assertIn('id="highway-route-sort"', self.html)
+        self.assertIn('data-hw-sort="major"', self.html)
+        self.assertIn('data-hw-sort="congestion"', self.html)
+        self.assertIn('data-hw-sort="name"', self.html)
+
+        start = self.js.index("function sortHighwayRoutes(")
+        end = self.js.index("// F15: 노선 상세 구간 소통을")
+        snippet = self.js[start:end]
+        script = snippet + """
+const sample = [
+  { routeName: '짧은선', cctvs: [1, 2], summary: { grade: 3, avgSpeed: 22 } },
+  { routeName: '경부선', cctvs: [1, 2, 3, 4, 5], summary: { grade: 2, avgSpeed: 55 } },
+  { routeName: '강원선', cctvs: [1, 2, 3], summary: { grade: 1, avgSpeed: 95 } },
+];
+console.log(JSON.stringify({
+  major: sortHighwayRoutes(sample, 'major', true).map(r => r.routeName),
+  congBeforeTraffic: sortHighwayRoutes(sample, 'congestion', false).map(r => r.routeName),
+  congAfterTraffic: sortHighwayRoutes(sample, 'congestion', true).map(r => r.routeName),
+  byName: sortHighwayRoutes(sample, 'name', true).map(r => r.routeName),
+}));
+"""
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=15, check=True)
+        out = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["major"], ["경부선", "강원선", "짧은선"])
+        self.assertEqual(out["congBeforeTraffic"], ["경부선", "강원선", "짧은선"])
+        self.assertEqual(out["congAfterTraffic"], ["짧은선", "경부선", "강원선"])
+        self.assertEqual(out["byName"], ["강원선", "경부선", "짧은선"])
+
+    def test_f19_map_route_switcher_and_kmh_units(self):
+        self.assertIn("highway-route-map-switcher", self.js)
+        self.assertIn("highway-route-map-select", self.js)
+        self.assertIn("km/h</b>", self.js)
+
+    def test_f20_world_page_bottom_clearance(self):
+        self.assertIn(".page-world {\n    padding-bottom: calc(156px + env(safe-area-inset-bottom, 0px))", self.css)
+
+    def test_f21_saved_empty_shortcuts_and_highway_favorites(self):
+        self.assertIn('data-saved-action="highway"', self.js)
+        self.assertIn('data-saved-action="world"', self.js)
+        self.assertIn("function toggleHighwayRouteFavorite(", self.js)
+        self.assertIn("고속도로 노선 보기", self.js)
+        self.assertIn("세계 라이브 보기", self.js)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -668,6 +668,7 @@ const state = {
     highwayRouteMapListener: null,
     highwayRouteCctvs: [],
     highwayRouteFilter: 'all',
+    highwayRouteSort: 'major',
     highwayRouteSearch: '',
     highwayDetailRoute: null,
     highwayListScrollTop: 0,
@@ -1840,7 +1841,37 @@ function syncSearchBoxToMode(mode, previousMode) {
     }
 }
 
-// === 저장 탭: 즐겨찾기(장소·국내 CCTV·세계 라이브) + 최근 검색 ===
+// F21: 고속도로 노선 즐겨찾기 저장/불러오기
+const HIGHWAY_FAV_STORAGE_KEY = 'cctv_highway_favorites';
+function getFavoriteHighwayRoutes() {
+    try {
+        const raw = localStorage.getItem(HIGHWAY_FAV_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed.filter(v => typeof v === 'string' && v.trim()) : [];
+    } catch (_) {
+        return [];
+    }
+}
+function isHighwayRouteFavorite(routeName) {
+    if (!routeName) return false;
+    return getFavoriteHighwayRoutes().includes(routeName);
+}
+function toggleHighwayRouteFavorite(routeName) {
+    if (!routeName) return false;
+    const list = getFavoriteHighwayRoutes();
+    const idx = list.indexOf(routeName);
+    let active = false;
+    if (idx >= 0) {
+        list.splice(idx, 1);
+    } else {
+        list.unshift(routeName);
+        active = true;
+    }
+    try { localStorage.setItem(HIGHWAY_FAV_STORAGE_KEY, JSON.stringify(list)); } catch (_) {}
+    return active;
+}
+
+// === 저장 탭: 즐겨찾기(장소·고속도로 노선·국내 CCTV·세계 라이브) + 최근 검색 ===
 function renderSavedPage() {
     const root = $('#saved-list');
     if (!root) return;
@@ -1858,7 +1889,8 @@ function renderSavedPage() {
     let favoriteWorldCams = [];
     try { favoriteCctvs = getFavoriteCctvs(); } catch (_) {}
     try { favoriteWorldCams = getFavoriteWorldTourCams(); } catch (_) {}
-    const total = bookmarks.length + favoriteCctvs.length + favoriteWorldCams.length;
+    const favoriteHighways = getFavoriteHighwayRoutes();
+    const total = bookmarks.length + favoriteHighways.length + favoriteCctvs.length + favoriteWorldCams.length;
     const section = (title, count, body) => `
         <section class="saved-section">
             <h2 class="saved-section-title">${title}${count ? `<span class="search-section-count" data-lds-roll>${count}</span>` : ''}</h2>
@@ -1868,6 +1900,19 @@ function renderSavedPage() {
     if (total > 0) {
         const groups = [];
         if (bookmarks.length) groups.push(section('장소', bookmarks.length, bookmarks.map(item => renderSearchItem(item, true, { showDelete: false })).join('')));
+        if (favoriteHighways.length) {
+            groups.push(section('고속도로 노선', favoriteHighways.length, favoriteHighways.map(routeName => `
+                <div class="search-result-item saved-highway-item" data-saved-highway="${escapeHtml(routeName)}">
+                    <div class="search-result-info">
+                        <div class="search-result-name">${escapeHtml(routeName)}</div>
+                        <div class="search-result-address">고속도로 노선 상세 · 실시간 소통·CCTV</div>
+                    </div>
+                    <div class="search-result-actions">
+                        <button type="button" class="btn-delete-history" data-action="unfav-highway" data-hw-route="${escapeHtml(routeName)}" aria-label="${escapeHtml(routeName)} 저장 해제" title="저장 해제">&times;</button>
+                    </div>
+                </div>
+            `).join('')));
+        }
         if (favoriteCctvs.length) groups.push(section('국내 CCTV', favoriteCctvs.length, favoriteCctvs.map(renderCctvFavoriteSearchItem).join('')));
         if (favoriteWorldCams.length) groups.push(section('세계 라이브', favoriteWorldCams.length, favoriteWorldCams.map(renderWorldTourFavoriteSearchItem).join('')));
         html += groups.join('');
@@ -1875,8 +1920,12 @@ function renderSavedPage() {
         html += `
         <div class="saved-empty" role="status">
             <p class="saved-empty-title">아직 저장한 항목이 없습니다</p>
-            <p class="saved-empty-text">검색 결과나 영상 화면의 별표를 누르면 장소·CCTV·세계 라이브가 여기에 모입니다.</p>
-            <button type="button" class="saved-empty-action" data-saved-action="search">장소 검색하기</button>
+            <p class="saved-empty-text">검색 결과나 영상·노선 화면의 별표를 누르면 장소·고속도로 노선·CCTV·세계 라이브가 여기에 모입니다.</p>
+            <div class="saved-empty-actions">
+                <button type="button" class="saved-empty-action is-primary" data-saved-action="search">장소 검색하기</button>
+                <button type="button" class="saved-empty-action" data-saved-action="highway">고속도로 노선 보기</button>
+                <button type="button" class="saved-empty-action" data-saved-action="world">세계 라이브 보기</button>
+            </div>
         </div>`;
     }
     const bookmarkNameSet = new Set(bookmarks.map(b => b.name));
@@ -1908,6 +1957,28 @@ function setupSavedPage(handleItemClick) {
             switchMode('video');
             const input = $('#search-input');
             if (input) { input.value = ''; input.focus(); }
+            return;
+        }
+        if (event.target.closest('[data-saved-action="highway"]')) {
+            pushModeHistory('highway');
+            switchMode('highway');
+            return;
+        }
+        if (event.target.closest('[data-saved-action="world"]')) {
+            pushModeHistory('world');
+            switchMode('world');
+            return;
+        }
+        const unfavHwBtn = event.target.closest('[data-action="unfav-highway"]');
+        if (unfavHwBtn) {
+            event.stopPropagation();
+            toggleHighwayRouteFavorite(unfavHwBtn.dataset.hwRoute);
+            renderSavedPage();
+            return;
+        }
+        const savedHwItem = event.target.closest('[data-saved-highway]');
+        if (savedHwItem) {
+            openHighwayRouteDetail(savedHwItem.dataset.savedHighway);
             return;
         }
         const item = event.target.closest('.search-result-item');
@@ -13771,6 +13842,28 @@ function renderHighwayRouteMapCard(routeName, cctvs, ranked, coloredSegments = [
         }).join('')}</div>`
         : '';
 
+    // F17: 목록·상세·지도 3화면 CCTV 숫자 기준 통일(전체·재생 가능)
+    const routeItem = getHighwayRouteItem(routeName);
+    const totalCctvCount = routeItem?.cctvs?.length || cctvs.length;
+    const playableCctvCount = cctvs.length;
+
+    // F19: 지도에서 다른 노선으로 바로 전환(이전·선택·다음)
+    const catalogRoutes = getHighwayRouteCatalog()
+        .slice()
+        .sort((a, b) => b.cctvs.length - a.cctvs.length || a.routeName.localeCompare(b.routeName, 'ko'));
+    const currentIdx = catalogRoutes.findIndex(r => r.routeName === routeName);
+    const prevRoute = currentIdx > 0 ? catalogRoutes[currentIdx - 1].routeName : (catalogRoutes.length > 1 ? catalogRoutes[catalogRoutes.length - 1].routeName : null);
+    const nextRoute = currentIdx >= 0 && currentIdx < catalogRoutes.length - 1 ? catalogRoutes[currentIdx + 1].routeName : (catalogRoutes.length > 1 ? catalogRoutes[0].routeName : null);
+    const switcherHtml = catalogRoutes.length > 1
+        ? `<div class="highway-route-map-switcher" aria-label="다른 노선으로 이동">
+            <button type="button" class="highway-route-switch-btn" data-switch-route="${escapeHtml(prevRoute || '')}" aria-label="이전 노선" title="이전 노선: ${escapeHtml(prevRoute || '')}">‹</button>
+            <select class="highway-route-map-select" aria-label="고속도로 노선 선택">
+                ${catalogRoutes.map(r => `<option value="${escapeHtml(r.routeName)}"${r.routeName === routeName ? ' selected' : ''}>${escapeHtml(r.routeName)}</option>`).join('')}
+            </select>
+            <button type="button" class="highway-route-switch-btn" data-switch-route="${escapeHtml(nextRoute || '')}" aria-label="다음 노선" title="다음 노선: ${escapeHtml(nextRoute || '')}">›</button>
+        </div>`
+        : '';
+
     const card = document.createElement('div');
     card.id = 'highway-route-map-card';
     card.className = `highway-route-map-card tone-${gradeMeta?.tone || 'free'}`;
@@ -13787,6 +13880,7 @@ function renderHighwayRouteMapCard(routeName, cctvs, ranked, coloredSegments = [
                 <strong>${escapeHtml(routeName)}</strong>
             </div>
         </div>
+        ${switcherHtml}
         <div class="highway-route-map-card-meta">
             <div class="highway-route-map-card-traffic-row">
                 <span class="highway-route-map-card-traffic tone-${gradeMeta?.tone || 'free'}">${escapeHtml(trafficText)}</span>
@@ -13798,7 +13892,7 @@ function renderHighwayRouteMapCard(routeName, cctvs, ranked, coloredSegments = [
                 <span class="legend-item tone-slow"><i></i>서행</span>
                 <span class="legend-item tone-jam"><i></i>정체</span>
             </div>
-            <span>CCTV ${cctvs.length}대 · 속도 배지나 지점을 눌러 영상 보기</span>
+            <span>CCTV ${totalCctvCount}대 (재생 ${playableCctvCount}대) · 속도 배지나 지점을 눌러 영상 보기</span>
         </div>
         <div class="highway-route-map-card-actions">
             ${bottleneck ? `<button type="button" class="highway-route-map-card-jam">${jamBtnLabel}</button>` : ''}
@@ -13827,6 +13921,16 @@ function renderHighwayRouteMapCard(routeName, cctvs, ranked, coloredSegments = [
     card.querySelector('.highway-route-map-card-detail')?.addEventListener('click', () => {
         openHighwayRouteDetail(routeName);
     });
+    card.querySelectorAll('[data-switch-route]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const target = btn.dataset.switchRoute;
+            if (target && target !== routeName) showHighwayRouteOnMap(target, { pushHistory: false });
+        });
+    });
+    card.querySelector('.highway-route-map-select')?.addEventListener('change', (e) => {
+        const target = e.target.value;
+        if (target && target !== routeName) showHighwayRouteOnMap(target, { pushHistory: false });
+    });
 }
 
 function renderHighwayRoutePointChips(routeName, points) {
@@ -13843,7 +13947,7 @@ function renderHighwayRoutePointChips(routeName, points) {
                 const traffic = getHighwayTrafficForCctv(point.cctv);
                 const tone = HIGHWAY_GRADE_META[traffic?.grade]?.tone || 'free';
                 const speedChip = traffic?.scope === 'section' && Number.isFinite(traffic.speed)
-                    ? ` <b class="highway-route-point-speed">${Math.round(traffic.speed)}</b>`
+                    ? ` <b class="highway-route-point-speed">${Math.round(traffic.speed)}km/h</b>`
                     : '';
                 return `<button type="button" class="highway-route-point-chip tone-${tone}" data-point-index="${index}">${escapeHtml(info?.point || point.cctv.name || '지점')}${speedChip}</button>`;
             }).join('')}
@@ -14394,6 +14498,70 @@ function renderHighwayRouteThumb(route) {
         </span>`;
 }
 
+// F18: 소통 정보 도착 전에는 정렬을 고정하고, 주요 노선순 / 정체순 / 이름순을 지원한다.
+function sortHighwayRoutes(routes, sortMode = 'major', hasTrafficData = false) {
+    const list = [...(routes || [])];
+    if (sortMode === 'name') {
+        return list.sort((a, b) => String(a.routeName || '').localeCompare(String(b.routeName || ''), 'ko'));
+    }
+    if (sortMode === 'congestion' && hasTrafficData) {
+        return list.sort((a, b) => {
+            const gradeA = a.summary?.grade || 0;
+            const gradeB = b.summary?.grade || 0;
+            if (gradeA !== gradeB) return gradeB - gradeA;
+            const speedA = Number.isFinite(a.summary?.avgSpeed) ? a.summary.avgSpeed : 999;
+            const speedB = Number.isFinite(b.summary?.avgSpeed) ? b.summary.avgSpeed : 999;
+            if (speedA !== speedB) return speedA - speedB;
+            return (b.cctvs?.length || 0) - (a.cctvs?.length || 0);
+        });
+    }
+    // 기본값('major') 또는 소통 도착 전: CCTV 수 많은 주요 노선순으로 고정해 목록 점프 방지
+    return list.sort((a, b) => {
+        const diff = (b.cctvs?.length || 0) - (a.cctvs?.length || 0);
+        if (diff !== 0) return diff;
+        return String(a.routeName || '').localeCompare(String(b.routeName || ''), 'ko');
+    });
+}
+
+// F15: 노선 상세 구간 소통을 가나다순이 아닌 실제 노선 진행 순서(시점→종점)로 정렬한다.
+function orderHighwayRouteSections(sections, routeCctvs) {
+    const list = [...(sections || [])];
+    if (list.length <= 1) return list;
+    const validCctvs = (routeCctvs || [])
+        .filter(c => Number.isFinite(Number(c?.lat)) && Number.isFinite(Number(c?.lng)))
+        .map(c => ({ ...c, lat: Number(c.lat), lng: Number(c.lng) }));
+    if (!validCctvs.length) {
+        return list.sort((a, b) => (a.conzoneName || '').localeCompare(b.conzoneName || '', 'ko'));
+    }
+    const orderedPoints = orderHighwayRoutePoints(clusterHighwayRoutePoints(validCctvs));
+    const pointTokens = orderedPoints.map((pt, idx) => {
+        const raw = getHighwayCctvInfo(pt.cctv)?.point || pt.cctv?.name || '';
+        const norm = String(raw).replace(/(IC|JC|TG|SA|JCT|분기점|나들목|영업소|휴게소|터널|교|대교)/gi, '').replace(/s+/g, '');
+        return { idx, norm };
+    }).filter(t => t.norm.length >= 2);
+
+    const scoreSection = (section) => {
+        const name = String(section.conzoneName || '');
+        const parts = name.split(/[-–—~]/).map(s => s.replace(/(IC|JC|TG|SA|JCT|분기점|나들목|영업소|휴게소)/gi, '').replace(/s+/g, '')).filter(s => s.length >= 2);
+        const matchedIndices = [];
+        for (const part of parts) {
+            const found = pointTokens.find(t => t.norm.includes(part) || part.includes(t.norm));
+            if (found) matchedIndices.push(found.idx);
+        }
+        if (matchedIndices.length) {
+            return matchedIndices.reduce((a, b) => a + b, 0) / matchedIndices.length;
+        }
+        return Number.POSITIVE_INFINITY;
+    };
+
+    const scored = list.map(section => ({ section, pos: scoreSection(section) }));
+    scored.sort((a, b) => {
+        if (a.pos !== b.pos) return a.pos - b.pos;
+        return (a.section.conzoneName || '').localeCompare(b.section.conzoneName || '', 'ko');
+    });
+    return scored.map(item => item.section);
+}
+
 function renderHighwayRouteList() {
     if (!highwayRouteExtraLoaded) {
         highwayRouteExtraLoaded = true;
@@ -14425,15 +14593,16 @@ function renderHighwayRouteList() {
         }
     }
 
-    const routes = getHighwayRouteCatalog().map(route => {
-        const summary = index?.routes.get(route.routeName) || null;
-        return { ...route, summary };
-    }).sort((a, b) => {
-        const gradeA = a.summary?.grade || 0;
-        const gradeB = b.summary?.grade || 0;
-        if (gradeA !== gradeB) return gradeB - gradeA;
-        return b.cctvs.length - a.cctvs.length;
-    });
+    const sortMode = state.highwayRouteSort || 'major';
+    const hasTrafficData = Boolean(index && index.routes && index.routes.size > 0);
+    const routes = sortHighwayRoutes(
+        getHighwayRouteCatalog().map(route => ({
+            ...route,
+            summary: index?.routes.get(route.routeName) || null
+        })),
+        sortMode,
+        hasTrafficData
+    );
 
     if (routes.length === 0) {
         list.innerHTML = '<div class="highway-route-empty">고속도로 CCTV 목록을 불러오는 중입니다.</div>';
@@ -14475,6 +14644,7 @@ function renderHighwayRouteList() {
                     ? `<span class="highway-grade-pill tone-${gradeMeta.tone}">${gradeMeta.label}${Number.isFinite(route.summary.avgSpeed) ? ` · ${route.summary.avgSpeed}km/h` : ''}</span>`
                     : '';
                 const pointCount = getHighwayRoutePointNames(route).length;
+                const playableCount = route.cctvs.filter(isPlayableHighwayCandidate).length;
                 const sectionNames = (matchedPoints.get(route.routeName) || []).length
                     ? matchedPoints.get(route.routeName)
                     : getHighwayRouteSectionEntries(route, 2).map(entry => entry.name);
@@ -14487,7 +14657,7 @@ function renderHighwayRouteList() {
                                 ${pill}
                             </span>
                             <span class="highway-route-card-meta">
-                                <span><b>${route.cctvs.length}</b>대 CCTV</span>
+                                <span><b>CCTV ${route.cctvs.length}대</b> (재생 ${playableCount}대)</span>
                                 <span class="highway-route-card-dot" aria-hidden="true">·</span>
                                 <span>지점 ${pointCount}곳</span>
                             </span>
@@ -14509,35 +14679,41 @@ function renderHighwayRouteDetail(routeName) {
     if (!route) return;
 
     const { summary, gradeMeta, trafficText } = buildHighwayRouteSummary(routeName, route.cctvs);
-    const sections = (highwayTrafficState.data?.sections || [])
-        .filter(section => normalizeHighwayRouteName(section.routeName) === routeName)
-        .sort((a, b) => (a.conzoneName || '').localeCompare(b.conzoneName || ''));
+    const rawSections = (highwayTrafficState.data?.sections || [])
+        .filter(section => normalizeHighwayRouteName(section.routeName) === routeName);
+    const sections = orderHighwayRouteSections(rawSections, route.cctvs);
     const points = getHighwayRoutePointNames(route, 60);
     const pointsCapped = points.length >= 60;
     const playableCount = route.cctvs.filter(isPlayableHighwayCandidate).length;
+    const isFavRoute = isHighwayRouteFavorite(routeName);
 
     detail.innerHTML = `
         <div class="highway-detail-head">
-            <button type="button" class="highway-detail-back" data-hw-back>
-                <span aria-hidden="true">←</span> 노선 목록
-            </button>
+            <div class="highway-detail-topbar">
+                <button type="button" class="highway-detail-back" data-hw-back>
+                    <span aria-hidden="true">←</span> 노선 목록
+                </button>
+                <button type="button" class="highway-detail-fav${isFavRoute ? ' active' : ''}" data-hw-fav aria-pressed="${isFavRoute ? 'true' : 'false'}" aria-label="${escapeHtml(routeName)} ${isFavRoute ? '저장 해제' : '노선 저장'}">
+                    <span aria-hidden="true">${isFavRoute ? '★' : '☆'}</span> ${isFavRoute ? '저장됨' : '노선 저장'}
+                </button>
+            </div>
             <span class="highway-detail-kicker">고속도로 노선</span>
             <div class="highway-detail-title-row">
                 <h2 class="highway-detail-title">${escapeHtml(routeName)}</h2>
                 ${gradeMeta ? `<span class="highway-grade-pill tone-${gradeMeta.tone}">${escapeHtml(trafficText)}</span>` : ''}
             </div>
-            <p class="highway-detail-meta">CCTV ${route.cctvs.length}대 · 재생 가능 ${playableCount}대 · 지점 ${pointsCapped ? '최대 ' : ''}${points.length}곳</p>
+            <p class="highway-detail-meta">CCTV ${route.cctvs.length}대 (재생 ${playableCount}대) · 지점 ${pointsCapped ? '최대 ' : ''}${points.length}곳</p>
             <div class="highway-detail-actions">
                 <button type="button" class="highway-detail-action is-primary" data-hw-action="map">지도에서 노선 보기</button>
                 <button type="button" class="highway-detail-action" data-hw-action="split">4분할로 재생</button>
             </div>
         </div>
         <section class="highway-detail-section" aria-label="구간 소통">
-            <h3>구간 소통${sections.length ? ` <span>${sections.length}구간</span>` : ''}</h3>
+            <h3>구간 소통${sections.length ? ` <span>${sections.length}구간 · 노선 진행순</span>` : ''}</h3>
             ${sections.length
                 ? `<ul class="highway-detail-rows">
                     ${sections.map(section => {
-                        const tone = HIGHWAY_GRADE_META[section.grade]?.tone || 'free';
+                        const tone = HIGHWAY_GRADE_META[section.grade]?.tone || 'unknown';
                         const label = HIGHWAY_GRADE_META[section.grade]?.label || '정보 없음';
                         return `<li>
                             <span class="highway-detail-row-name">${escapeHtml(String(section.conzoneName || '').replace(/\s*-\s*/g, '–'))}</span>
@@ -14558,8 +14734,16 @@ function renderHighwayRouteDetail(routeName) {
     detail.hidden = false;
     const listEl = $('#highway-route-list');
     if (listEl) listEl.hidden = true;
+    detail.closest('.page-highway')?.classList.add('is-detail');
 
     detail.querySelector('[data-hw-back]')?.addEventListener('click', () => closeHighwayRouteDetail());
+    detail.querySelector('[data-hw-fav]')?.addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        const active = toggleHighwayRouteFavorite(routeName);
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        btn.innerHTML = `<span aria-hidden="true">${active ? '★' : '☆'}</span> ${active ? '저장됨' : '노선 저장'}`;
+    });
     detail.querySelectorAll('[data-hw-action]').forEach(button => {
         button.addEventListener('click', () => {
             const action = button.dataset.hwAction;
@@ -14624,6 +14808,7 @@ function closeHighwayRouteDetail(options = {}) {
     state.highwayDetailRoute = null;
     detail.hidden = true;
     detail.innerHTML = '';
+    detail.closest('.page-highway')?.classList.remove('is-detail');
     const listEl = $('#highway-route-list');
     if (listEl) listEl.hidden = false;
     const savedScroll = Number(state.highwayListScrollTop) || 0;
@@ -14674,6 +14859,20 @@ function toggleHighwayPanel() {
 }
 
 function initHighwayTrafficUi() {
+    $('#highway-route-sort')?.addEventListener('click', event => {
+        const chip = event.target.closest('[data-hw-sort]');
+        if (!chip) return;
+        const nextSort = chip.dataset.hwSort;
+        if (!nextSort || nextSort === state.highwayRouteSort) return;
+        state.highwayRouteSort = nextSort;
+        $$('#highway-route-sort [data-hw-sort]').forEach(btn => {
+            const active = btn.dataset.hwSort === nextSort;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        renderHighwayRouteList();
+    });
+
     $('#highway-route-list')?.addEventListener('click', event => {
         const actionBtn = event.target.closest('[data-hw-card-action]');
         if (actionBtn) {
