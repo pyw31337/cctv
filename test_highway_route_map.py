@@ -80,6 +80,25 @@ class HighwaySectionModelTest(unittest.TestCase):
         self.assertEqual((out["near"], out["far"], out["none"], out["empty"]), ("B–C", None, [], None))
 
 
+@unittest.skipUnless(shutil.which("node"), "node 필요")
+class HighwayTrafficFallbackTest(unittest.TestCase):
+    def run_case(self, primary, backup):
+        code = "const HIGHWAY_TRAFFIC_HEDGE_MS=40;\n" + js_function("fetchHighwayTrafficFromAny") + """
+            const plan = {a: %s, b: %s}, calls = [];
+            const fetchHighwayTrafficSnapshot = url => { calls.push(url); const [ms, ok] = plan[url];
+                return new Promise((res, rej) => setTimeout(() => ok ? res(url) : rej(new Error(url)), ms)); };
+            fetchHighwayTrafficFromAny(['a', 'b']).then(v => v, e => 'error ' + e.message)
+                .then(r => setTimeout(() => console.log(JSON.stringify([r, calls])), 80));""" % (json.dumps(primary), json.dumps(backup))
+        return json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True, timeout=20).stdout)
+
+    def test_backup_is_used_only_when_primary_is_slow_or_fails(self):
+        self.assertEqual(self.run_case([5, True], [5, True]), ["a", ["a"]])
+        self.assertEqual(self.run_case([5, False], [5, True]), ["b", ["a", "b"]])
+        self.assertEqual(self.run_case([400, False], [5, True]), ["b", ["a", "b"]])
+        self.assertEqual(self.run_case([90, True], [300, False]), ["a", ["a", "b"]])
+        self.assertEqual(self.run_case([5, False], [5, False]), ["error b", ["a", "b"]])
+
+
 class HighwayRouteMapWiringTest(unittest.TestCase):
     def test_kakao_line_layer_is_not_collapsed_by_shared_css(self):
         self.assertRegex(CSS, r"#kakao-map svg,\s*#kakao-map img \{ max-width: none; \}")

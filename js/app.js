@@ -12798,7 +12798,9 @@ function renderRecentCctvSearchItem(cctv) {
 const HIGHWAY_TRAFFIC_URL = `${PUBLIC_PROXY_BASE}/highway-traffic`;
 const HIGHWAY_TRAFFIC_REFRESH_MS = 3 * 60 * 1000;
 const HIGHWAY_TRAFFIC_FAILURE_RETRY_MS = 60 * 1000;
-const HIGHWAY_TRAFFIC_TIMEOUT_MS = 8000;
+const HIGHWAY_TRAFFIC_TIMEOUT_MS = 20000;
+const HIGHWAY_TRAFFIC_HEDGE_MS = 2000;
+const HIGHWAY_ROUTE_RETRY_MS = 15000;
 // The relay/upstream can keep serving an old snapshot; don't present hours-old
 // congestion as current. Older snapshots are treated as unavailable.
 const HIGHWAY_TRAFFIC_MAX_OBSERVED_AGE_MS = 90 * 60 * 1000;
@@ -13077,6 +13079,32 @@ async function fetchHighwayTrafficSnapshot(url) {
     }
 }
 
+// 기본 서버가 실패하거나 2초 안에 답하지 않으면 예비 서버도 함께 불러 먼저 온 값을 쓴다.
+function fetchHighwayTrafficFromAny(urls) {
+    return new Promise((resolve, reject) => {
+        let next = 0;
+        let failed = 0;
+        let timer = null;
+        const start = () => {
+            clearTimeout(timer);
+            if (next >= urls.length) return;
+            const url = urls[next];
+            next += 1;
+            if (next < urls.length) timer = setTimeout(start, HIGHWAY_TRAFFIC_HEDGE_MS);
+            fetchHighwayTrafficSnapshot(url).then(data => {
+                clearTimeout(timer);
+                next = urls.length;
+                resolve(data);
+            }, error => {
+                failed += 1;
+                if (failed === urls.length) reject(error);
+                else start();
+            });
+        };
+        start();
+    });
+}
+
 async function loadHighwayTraffic(options = {}) {
     if (!options.force && highwayTrafficIsFresh()) return highwayTrafficState.data;
     if (highwayTrafficState.pending) return highwayTrafficState.pending;
@@ -13088,18 +13116,15 @@ async function loadHighwayTraffic(options = {}) {
     highwayTrafficState.lastAttemptAt = Date.now();
     highwayTrafficState.pending = (async () => {
         try {
-            let data = null;
-            let lastError = null;
-            // 한 서버의 값이 낡거나 응답이 없으면 예비 서버에서 받는다.
-            for (const url of [HIGHWAY_TRAFFIC_URL, `${GITS_PROXY_BASE}/highway-traffic`]) {
-                try { data = await fetchHighwayTrafficSnapshot(url); break; } catch (error) { lastError = error; }
-            }
-            if (!data) {
+            let data;
+            try {
+                data = await fetchHighwayTrafficFromAny([HIGHWAY_TRAFFIC_URL, `${GITS_PROXY_BASE}/highway-traffic`]);
+            } catch (error) {
                 if (highwayTrafficState.data && isHighwayTrafficOutdated(highwayTrafficState.data)) {
                     highwayTrafficState.data = null;
                     highwayTrafficState.index = null;
                 }
-                throw lastError;
+                throw error;
             }
             highwayTrafficState.data = data;
             highwayTrafficState.index = buildHighwayTrafficIndex(data);
@@ -13504,6 +13529,7 @@ function detachHighwayRouteMapListener() {
 
 function clearHighwayRouteView(options = {}) {
     const { restoreMarkers = true, silent = false } = options;
+    clearTimeout(state.highwayRouteRefreshTimer);
     detachHighwayRouteMapListener();
     clearHighwayRouteSpeedOverlays();
     (state.highwayRouteOverlays || []).forEach(overlay => {
@@ -14477,8 +14503,26 @@ function refreshHighwayCameraMarkers() {
         });
 }
 
+// 노선을 보고 있는 동안 속도를 새로 받아, 값이 바뀌면 보던 위치 그대로 다시 그린다.
+function scheduleHighwayRouteRefresh(routeName) {
+    clearTimeout(state.highwayRouteRefreshTimer);
+    const isCurrent = () => state.highwayRouteActive && state.highwayRouteName === routeName;
+    state.highwayRouteRefreshTimer = setTimeout(async () => {
+        if (!isCurrent()) return;
+        const before = state.highwayRouteObservedAt;
+        const data = document.hidden ? null : await loadHighwayTraffic({ force: true });
+        if (!isCurrent()) return;
+        const reading = document.querySelector('.highway-route-tip.is-pinned');
+        if (data && data.observed_at !== before && !reading) {
+            showHighwayRouteOnMap(routeName, { pushHistory: false, keepView: true });
+        } else {
+            scheduleHighwayRouteRefresh(routeName);
+        }
+    }, highwayTrafficState.data ? HIGHWAY_TRAFFIC_REFRESH_MS : HIGHWAY_ROUTE_RETRY_MS);
+}
+
 async function showHighwayRouteOnMap(routeName, options = {}) {
-    const { pushHistory = true } = options;
+    const { pushHistory = true, keepView = false } = options;
     if (state.mode !== 'map') {
         if (pushHistory && typeof pushModeHistory === 'function') pushModeHistory('map');
         switchMode('map');
@@ -14491,9 +14535,18 @@ async function showHighwayRouteOnMap(routeName, options = {}) {
         alert('지도를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
         return;
     }
+    const view = keepView
+        ? { center: map.getCenter(), level: map.getLevel(), chips: $('#highway-route-points')?.scrollLeft || 0 }
+        : null;
     clearHighwayRouteView({ restoreMarkers: false, silent: true });
 
-    await Promise.allSettled([loadHighwayTraffic(), loadHighwayPolylines(), loadHighwaySections()]);
+    // 속도가 늦으면 4초까지만 기다리고 선부터 보여 준다. 속도는 도착하는 대로 다시 칠한다.
+    const traffic = loadHighwayTraffic();
+    await Promise.allSettled([
+        Promise.race([traffic, new Promise(resolve => setTimeout(resolve, 4000))]),
+        loadHighwayPolylines(), loadHighwaySections()
+    ]);
+    const drawnTraffic = highwayTrafficState.data;
 
     const osmLines = getHighwayRoutePolylineLatLngs(routeName);
     // 원천 좌표가 틀려 노선에서 멀리 떨어진 카메라는 지도에 찍지 않는다(목록·4분할에는 남는다).
@@ -14567,7 +14620,10 @@ async function showHighwayRouteOnMap(routeName, options = {}) {
         bounds.extend(new kakao.maps.LatLng(p.lat, p.lng));
         boundCount += 1;
     });
-    if (boundCount > 1) {
+    if (view) {
+        map.setLevel(view.level);
+        map.setCenter(view.center);
+    } else if (boundCount > 1) {
         // 안내 카드·하단 바에 노선이 가려지지 않게 그만큼 비워 둔다(위, 오른쪽, 아래, 왼쪽).
         if (window.innerWidth <= 640) map.setBounds(bounds, 340, 24, 210, 24);
         else map.setBounds(bounds, 60, 90, 220, 370);
@@ -14590,6 +14646,7 @@ async function showHighwayRouteOnMap(routeName, options = {}) {
 
     renderHighwayRouteMapCard(routeName, cctvs, ranked, coloredSegments, points, summary);
     renderHighwayRoutePointChips(routeName, markerPoints);
+    if (view && $('#highway-route-points')) $('#highway-route-points').scrollLeft = view.chips;
 
     // 3) 구간별·노선별 현재 속도(km/h) 숫자 배지를 화면 픽셀 충돌 검사로 겹치지 않게 올린다.
     state.highwayRouteSpeedCandidates = sectionModels.some(model => Number.isFinite(model.speed))
@@ -14623,6 +14680,15 @@ async function showHighwayRouteOnMap(routeName, options = {}) {
     }
     bindHighwayTipDismiss();
     if (typeof syncUrlState === 'function') syncUrlState();
+    state.highwayRouteObservedAt = drawnTraffic?.observed_at || '';
+    scheduleHighwayRouteRefresh(routeName);
+    if (!drawnTraffic) {
+        traffic.then(data => {
+            if (data && state.highwayRouteActive && state.highwayRouteName === routeName) {
+                showHighwayRouteOnMap(routeName, { pushHistory: false, keepView: true });
+            }
+        });
+    }
 }
 
 const HIGHWAY_INITIALS = ['ㄱ','ㄴ','ㄷ','ㄹ','ㅁ','ㅂ','ㅅ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
