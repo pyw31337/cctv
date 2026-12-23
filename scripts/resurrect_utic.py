@@ -224,6 +224,12 @@ def expected_stream_id(cam):
 def try_resurrect(cam):
     """단일 카메라 부활 시도. (cctv_id, status, new_url or None)"""
     cid = cam["id"]
+    # 제주 ITS(kind=K)는 UTIC 정보 API가 비어도 제주 사이트에서 재생된다.
+    # 카탈로그 URL에 이미 스트림 id 가 있으므로 그 주소를 앱과 같은 /jeju 경로로 확인한다.
+    if jeju_stream_id(cam.get("url")):
+        if verify_url(cam["url"]):
+            return cid, "alive", cam["url"]
+        return cid, "worker_still_404", None
     info = fetch_api_info(cid)
     if not info:
         return cid, "api_dead", None

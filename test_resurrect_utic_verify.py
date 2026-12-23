@@ -89,3 +89,18 @@ class JejuRoutingTests(unittest.TestCase):
         from scripts import audit_utic_broken as au
         self.assertTrue(au.resolver_target(au.WORKER, self.URL).endswith("/jeju?id=C92"))
         self.assertIn("/utic?", au.resolver_target(au.WORKER, self.URL.replace("kind=K", "kind=Z3")))
+
+
+class JejuResurrectTests(unittest.TestCase):
+    URL = "https://www.utic.go.kr/jsp/map/openDataCctvStream.jsp?cctvid=L380010&kind=K&cctvip=7&id=C10&cctvpasswd=1.2.3.4"
+
+    def test_jeju_skips_utic_info_api(self):
+        cam = {"id": "L380010", "url": self.URL}
+        with mock.patch.object(ru, "fetch_api_info", side_effect=AssertionError("must not call")), \
+             mock.patch.object(ru, "verify_url", return_value=True):
+            self.assertEqual(ru.try_resurrect(cam), ("L380010", "alive", self.URL))
+
+    def test_jeju_unverified_stays_hidden(self):
+        cam = {"id": "L380010", "url": self.URL}
+        with mock.patch.object(ru, "verify_url", return_value=False):
+            self.assertEqual(ru.try_resurrect(cam)[1], "worker_still_404")
