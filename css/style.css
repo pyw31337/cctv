@@ -8079,6 +8079,10 @@ body.highway-video-active #video-sort-bar {
     align-items: flex-start;
     gap: 6px;
 }
+/* 좁은 화면에서는 가운데 검색창과 겹치므로 그 위로 올린다. */
+@media (max-width: 900px) {
+    .map-legend-control { bottom: calc(var(--bottom-bar-space) + env(safe-area-inset-bottom, 0px)); }
+}
 body.highway-route-active .map-legend-control { display: none; }
 .map-legend-toggle {
     display: inline-flex;
@@ -8129,6 +8133,35 @@ body.highway-route-active .map-legend-control { display: none; }
 }
 .legend-swatch.is-ok { background: #22c55e; }
 .legend-swatch.is-muted { background: #94a3b8; }
+.legend-swatch.is-warn { background: #f59e0b; }
+.legend-swatch.is-danger { background: #ef4444; }
+.legend-swatch.is-cluster { background: #15803d; border-radius: 3px; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }
+.map-legend-total { font-size: 13px; font-weight: 800; }
+
+/* 카메라 묶음 — 낱개 카메라(원)와 구분되도록 둥근 네모 */
+.map-cluster {
+    display: grid;
+    place-items: center;
+    min-width: 40px;
+    height: 40px;
+    padding: 0 6px;
+    border: 2px solid #fff;
+    border-radius: 12px;
+    background: #15803d;
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35);
+}
+.map-cluster.is-sm { min-width: 32px; height: 32px; padding: 0 4px; border-radius: 10px; }
+.map-cluster.is-lg { min-width: 46px; height: 46px; font-size: 14px; background: #166534; }
+.map-cluster.is-xl { min-width: 54px; height: 50px; font-size: 15px; background: #14532d; }
+.map-cluster:hover { filter: brightness(1.12); }
+.map-cluster:focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }
 .legend-swatch.is-ring { background: #38bdf8; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
 .legend-swatch.is-pin { background: #ef4444; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
 
