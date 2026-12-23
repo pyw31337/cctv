@@ -663,10 +663,14 @@ const state = {
     highwayRouteActive: false,
     highwayRouteName: null,
     highwayRouteOverlays: [],
+    highwayRouteSpeedOverlays: [],
+    highwayRouteSpeedCandidates: [],
+    highwayRouteMapListener: null,
     highwayRouteCctvs: [],
     highwayRouteFilter: 'all',
     highwayRouteSearch: '',
     highwayDetailRoute: null,
+    highwayListScrollTop: 0,
     highwayInitialRoute: null,
     highwayInitialMapRoute: null,
     worldPageLimit: 120,
@@ -13044,12 +13048,32 @@ function createHighwayRouteMarkerImage(grade) {
     return image;
 }
 
+function clearHighwayRouteSpeedOverlays() {
+    (state.highwayRouteSpeedOverlays || []).forEach(overlay => {
+        try { overlay.setMap(null); } catch (_) {}
+    });
+    state.highwayRouteSpeedOverlays = [];
+}
+
+function detachHighwayRouteMapListener() {
+    if (state.highwayRouteMapListener && map && window.kakao?.maps?.event?.removeListener) {
+        try {
+            kakao.maps.event.removeListener(map, 'idle', state.highwayRouteMapListener);
+            kakao.maps.event.removeListener(map, 'zoom_changed', state.highwayRouteMapListener);
+        } catch (_) {}
+    }
+    state.highwayRouteMapListener = null;
+}
+
 function clearHighwayRouteView(options = {}) {
     const { restoreMarkers = true, silent = false } = options;
+    detachHighwayRouteMapListener();
+    clearHighwayRouteSpeedOverlays();
     (state.highwayRouteOverlays || []).forEach(overlay => {
         try { overlay.setMap(null); } catch (_) {}
     });
     state.highwayRouteOverlays = [];
+    state.highwayRouteSpeedCandidates = [];
     state.highwayRouteCctvs = [];
     state.highwayRouteActive = false;
     state.highwayRouteName = null;
@@ -13236,6 +13260,217 @@ function buildColoredHighwayRouteSegments(polylineLines, routeCctvs, fallbackGra
         }
     }
     return segments;
+}
+
+// 노선의 구간별·노선별 현재 속도(km/h) 후보 목록을 우선순위(정체→서행→원활, 저속 우선)로 모은다.
+function collectHighwaySpeedCandidates(routeName, points, polylineLines, summary) {
+    const bySection = new Map();
+    for (const point of points || []) {
+        if (!Number.isFinite(point?.lat) || !Number.isFinite(point?.lng) || !point?.cctv) continue;
+        const traffic = getHighwayTrafficForCctv(point.cctv);
+        if (!traffic || traffic.scope !== 'section' || !Number.isFinite(traffic.speed)) continue;
+        const sectionKey = traffic.sectionName || getHighwayCctvInfo(point.cctv)?.point || point.cctv.name;
+        const info = getHighwayCctvInfo(point.cctv);
+        const candidate = {
+            lat: point.lat,
+            lng: point.lng,
+            grade: traffic.grade || 1,
+            speed: Math.round(traffic.speed),
+            label: info?.point || sectionKey || routeName,
+            sectionName: traffic.sectionName || '',
+            scope: 'section',
+            cctv: point.cctv
+        };
+        const prev = bySection.get(sectionKey);
+        if (!prev || candidate.grade > prev.grade || (candidate.grade === prev.grade && candidate.speed < prev.speed)) {
+            bySection.set(sectionKey, candidate);
+        }
+    }
+
+    const sorted = Array.from(bySection.values()).sort((a, b) => {
+        if (b.grade !== a.grade) return b.grade - a.grade;
+        return a.speed - b.speed;
+    });
+
+    if (!sorted.length && summary && Number.isFinite(summary.avgSpeed)) {
+        let anchor = null;
+        if (Array.isArray(polylineLines) && polylineLines.length) {
+            const longest = [...polylineLines].sort((a, b) => b.length - a.length)[0];
+            anchor = longest[Math.floor(longest.length / 2)];
+        } else if (points && points.length) {
+            anchor = points[Math.floor(points.length / 2)];
+        }
+        if (anchor && Number.isFinite(anchor.lat) && Number.isFinite(anchor.lng)) {
+            sorted.push({
+                lat: anchor.lat,
+                lng: anchor.lng,
+                grade: summary.grade || 1,
+                speed: Math.round(summary.avgSpeed),
+                label: routeName,
+                sectionName: '',
+                scope: 'route',
+                cctv: points?.[Math.floor((points.length || 1) / 2)]?.cctv || null
+            });
+        }
+    }
+    return sorted;
+}
+
+function getHighwaySpeedLabelLimit(isMobile, zoomLevel) {
+    const level = Number.isFinite(Number(zoomLevel)) ? Number(zoomLevel) : 11;
+    if (isMobile) {
+        if (level <= 7) return 10;
+        if (level <= 9) return 7;
+        return 5;
+    }
+    if (level <= 7) return 14;
+    if (level <= 9) return 11;
+    return 8;
+}
+
+function estimateHighwaySpeedPillBox(item, isMobile = false) {
+    const rawLabel = String(item?.label || '');
+    const shortLen = Math.min(rawLabel.length, 9);
+    const speedDigits = String(Math.round(Number(item?.speed) || 0)).length;
+    if (isMobile) {
+        return {
+            width: Math.max(76, Math.round(44 + shortLen * 9.5 + speedDigits * 6.5)),
+            height: 26
+        };
+    }
+    return {
+        width: Math.max(92, Math.round(54 + shortLen * 11 + speedDigits * 7.5)),
+        height: 30
+    };
+}
+
+function rectsOverlap(a, b) {
+    return !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
+}
+
+// 화면 픽셀 좌표 기준으로 겹침을 검사해, 겹치면 위·아래로 비켜 놓거나 낮은 우선순위 배지를 숨긴다.
+function layoutHighwaySpeedLabels(candidates, projectFn, options = {}) {
+    const {
+        maxLabels = 8,
+        isMobile = false,
+        viewport = null,
+        avoidRects = [],
+        padX = 8,
+        padY = 6
+    } = options;
+    const placed = [];
+    const placedBoxes = [];
+    const slots = [
+        { yAnchor: 1.35, offsetMul: -1.35 },
+        { yAnchor: -0.35, offsetMul: 0.35 },
+        { yAnchor: 2.85, offsetMul: -2.85 }
+    ];
+
+    for (const candidate of candidates || []) {
+        if (placed.length >= maxLabels) break;
+        const pt = projectFn ? projectFn(candidate) : null;
+        if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
+        if (viewport && (pt.x < -16 || pt.x > viewport.width + 16 || pt.y < -12 || pt.y > viewport.height + 12)) {
+            continue;
+        }
+        const { width, height } = estimateHighwaySpeedPillBox(candidate, isMobile);
+        let chosen = null;
+        for (const slot of slots) {
+            const top = pt.y + Math.round(height * slot.offsetMul);
+            const box = {
+                left: pt.x - width / 2 - padX,
+                right: pt.x + width / 2 + padX,
+                top: top - padY,
+                bottom: top + height + padY
+            };
+            if (viewport && (box.left < -4 || box.right > viewport.width + 4 || box.top < -4 || box.bottom > viewport.height + 4)) {
+                continue;
+            }
+            const collidesPlaced = placedBoxes.some(existing => rectsOverlap(existing, box));
+            if (collidesPlaced) continue;
+            const collidesAvoid = avoidRects.some(rect => rectsOverlap(rect, box));
+            if (collidesAvoid) continue;
+            chosen = { slot, box };
+            break;
+        }
+        if (chosen) {
+            placed.push({ ...candidate, yAnchor: chosen.slot.yAnchor, screenX: pt.x, screenY: pt.y });
+            placedBoxes.push(chosen.box);
+        }
+    }
+    return placed;
+}
+
+function refreshHighwayRouteSpeedLabels() {
+    clearHighwayRouteSpeedOverlays();
+    if (!state.highwayRouteActive || !map || typeof kakao?.maps?.CustomOverlay !== 'function') return;
+    const candidates = state.highwayRouteSpeedCandidates || [];
+    if (!candidates.length) return;
+
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 640;
+    const zoomLevel = typeof map.getLevel === 'function' ? map.getLevel() : 11;
+    const maxLabels = getHighwaySpeedLabelLimit(isMobile, zoomLevel);
+    const projection = typeof map.getProjection === 'function' ? map.getProjection() : null;
+    const mapEl = $('#map');
+    const mapRect = mapEl && typeof mapEl.getBoundingClientRect === 'function' ? mapEl.getBoundingClientRect() : null;
+    const viewport = mapRect && mapRect.width > 0 && mapRect.height > 0
+        ? { width: mapRect.width, height: mapRect.height }
+        : null;
+
+    const avoidRects = [];
+    const cardEl = $('#highway-route-map-card');
+    if (cardEl && mapRect && typeof cardEl.getBoundingClientRect === 'function') {
+        const cr = cardEl.getBoundingClientRect();
+        if (cr.width > 0 && cr.height > 0) {
+            avoidRects.push({
+                left: cr.left - mapRect.left - 4,
+                right: cr.right - mapRect.left + 4,
+                top: cr.top - mapRect.top - 4,
+                bottom: cr.bottom - mapRect.top + 4
+            });
+        }
+    }
+    const pointsBar = $('#highway-route-points');
+    if (pointsBar && mapRect && typeof pointsBar.getBoundingClientRect === 'function') {
+        const pr = pointsBar.getBoundingClientRect();
+        if (pr.width > 0 && pr.height > 0) {
+            avoidRects.push({
+                left: pr.left - mapRect.left - 4,
+                right: pr.right - mapRect.left + 4,
+                top: pr.top - mapRect.top - 4,
+                bottom: pr.bottom - mapRect.top + 4
+            });
+        }
+    }
+
+    let placed = [];
+    if (projection && typeof projection.containerPointFromCoords === 'function') {
+        placed = layoutHighwaySpeedLabels(
+            candidates,
+            item => {
+                try {
+                    const p = projection.containerPointFromCoords(new kakao.maps.LatLng(item.lat, item.lng));
+                    return p ? { x: Number(p.x), y: Number(p.y) } : null;
+                } catch (_) {
+                    return null;
+                }
+            },
+            { maxLabels, isMobile, viewport, avoidRects }
+        );
+    } else {
+        placed = candidates.slice(0, maxLabels).map(item => ({ ...item, yAnchor: 1.35 }));
+    }
+
+    placed.forEach(item => {
+        const overlay = new kakao.maps.CustomOverlay({
+            map,
+            position: new kakao.maps.LatLng(item.lat, item.lng),
+            content: buildHighwaySpeedLabelElement(item),
+            yAnchor: item.yAnchor ?? 1.35,
+            zIndex: 6
+        });
+        state.highwayRouteSpeedOverlays.push(overlay);
+    });
 }
 
 // 지도 위에 겹치지 않게 올릴 구간별·노선별 현재 속도(km/h) 숫자 라벨을 고른다.
@@ -13508,22 +13743,7 @@ async function showHighwayRouteOnMap(routeName, options = {}) {
         state.highwayRouteOverlays.push(marker);
     });
 
-    // 2) 구간별·노선별 현재 속도(km/h) 숫자 배지를 지도 위에 올린다.
-    const speedLabels = selectHighwaySpeedLabels(routeName, points, baseLines, summary);
-    if (typeof kakao.maps.CustomOverlay === 'function') {
-        speedLabels.forEach(item => {
-            const overlay = new kakao.maps.CustomOverlay({
-                map,
-                position: new kakao.maps.LatLng(item.lat, item.lng),
-                content: buildHighwaySpeedLabelElement(item),
-                yAnchor: 1.35,
-                zIndex: 6
-            });
-            state.highwayRouteOverlays.push(overlay);
-        });
-    }
-
-    // 3) 전체 노선 선형 + CCTV 좌표가 모두 들어오도록 지도 범위를 맞춘다.
+    // 2) 전체 노선 선형 + CCTV 좌표가 모두 들어오도록 지도 범위를 먼저 맞춘다.
     const bounds = new kakao.maps.LatLngBounds();
     let boundCount = 0;
     baseLines.forEach(line => line.forEach(p => {
@@ -13555,6 +13775,23 @@ async function showHighwayRouteOnMap(routeName, options = {}) {
 
     renderHighwayRouteMapCard(routeName, cctvs, ranked);
     renderHighwayRoutePointChips(routeName, markerPoints);
+
+    // 3) 구간별·노선별 현재 속도(km/h) 숫자 배지를 화면 픽셀 충돌 검사로 겹치지 않게 올린다.
+    state.highwayRouteSpeedCandidates = collectHighwaySpeedCandidates(routeName, points, baseLines, summary);
+    refreshHighwayRouteSpeedLabels();
+    setTimeout(() => {
+        if (state.highwayRouteActive && state.highwayRouteName === routeName) {
+            refreshHighwayRouteSpeedLabels();
+        }
+    }, 120);
+    if (window.kakao?.maps?.event?.addListener) {
+        const onMapChange = debounce(() => {
+            if (state.highwayRouteActive) refreshHighwayRouteSpeedLabels();
+        }, 90);
+        state.highwayRouteMapListener = onMapChange;
+        kakao.maps.event.addListener(map, 'idle', onMapChange);
+        kakao.maps.event.addListener(map, 'zoom_changed', onMapChange);
+    }
     if (typeof syncUrlState === 'function') syncUrlState();
 }
 
@@ -14132,20 +14369,36 @@ function renderHighwayRouteDetail(routeName) {
     if (pageEl) pageEl.scrollTop = 0;
 }
 
+function pushHighwayDetailHistory(routeName) {
+    const params = new URLSearchParams(window.location.search);
+    params.set('mode', 'highway');
+    params.set('route', routeName);
+    if (state.activeCctvId) params.set('cctv', state.activeCctvId);
+    else params.delete('cctv');
+    const url = `${window.location.origin}${window.location.pathname}?${params.toString()}#highway`;
+    if (url === window.location.href) return;
+    try {
+        window.history.pushState({ mode: 'highway', route: routeName, highwayDetail: true }, '', url);
+    } catch (_) { /* history unavailable */ }
+}
+
 function openHighwayRouteDetail(routeName, options = {}) {
     if (!routeName) return;
     const { silent = false } = options;
     if (state.mode !== 'highway') {
-        if (!silent && typeof pushModeHistory === 'function') pushModeHistory('highway');
         state.highwayDetailRoute = routeName;
         switchMode('highway');
         renderHighwayRouteDetail(routeName);
-        if (!silent && typeof syncUrlState === 'function') syncUrlState();
+        if (!silent) pushHighwayDetailHistory(routeName);
         return;
+    }
+    if (!state.highwayDetailRoute) {
+        const listPageEl = $('#highway-route-list')?.closest('.page');
+        if (listPageEl) state.highwayListScrollTop = listPageEl.scrollTop || 0;
     }
     state.highwayDetailRoute = routeName;
     renderHighwayRouteDetail(routeName);
-    if (!silent && typeof syncUrlState === 'function') syncUrlState();
+    if (!silent) pushHighwayDetailHistory(routeName);
 }
 
 function closeHighwayRouteDetail(options = {}) {
@@ -14159,6 +14412,13 @@ function closeHighwayRouteDetail(options = {}) {
     detail.innerHTML = '';
     const listEl = $('#highway-route-list');
     if (listEl) listEl.hidden = false;
+    const savedScroll = Number(state.highwayListScrollTop) || 0;
+    const pageEl = detail.closest('.page');
+    if (pageEl && savedScroll > 0) {
+        const restore = () => { pageEl.scrollTop = savedScroll; };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(restore);
+        else restore();
+    }
     if (!options.silent) syncUrlState();
 }
 
@@ -14169,7 +14429,7 @@ function enterHighwayPage() {
     if (state.highwayInitialRoute) {
         const initialRoute = state.highwayInitialRoute;
         state.highwayInitialRoute = null;
-        loadHighwayRouteExtra().then(() => openHighwayRouteDetail(initialRoute));
+        loadHighwayRouteExtra().then(() => openHighwayRouteDetail(initialRoute, { silent: true }));
     }
     Promise.all([loadHighwayTraffic(), loadZ3Cache()]).then(() => {
         if (state.mode !== 'highway') return;

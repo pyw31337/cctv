@@ -235,5 +235,66 @@ class HighwayTokenNoticeTests(unittest.TestCase):
         self.assertIn("setTimeout", self.js)
 
 
+
+
+class HighwayP0UxAuditTests(unittest.TestCase):
+    """P0 사용성 점검(F1: 노선 상세 뒤로가기·스크롤 복원, F2: 지도 속도 배지 픽셀 겹침 방지) 검증."""
+
+    def setUp(self):
+        root = Path(__file__).resolve().parent
+        self.js = (root / "js" / "app.js").read_text(encoding="utf-8")
+
+    def test_f1_detail_pushes_history_and_restores_list_scroll(self):
+        self.assertIn("function pushHighwayDetailHistory(routeName)", self.js)
+        detail_fn = self.js[
+            self.js.index("function openHighwayRouteDetail("):self.js.index("function enterHighwayPage(")
+        ]
+        self.assertIn("pushHighwayDetailHistory(routeName)", detail_fn)
+        self.assertIn("state.highwayListScrollTop", detail_fn)
+        self.assertIn("pageEl.scrollTop = savedScroll", detail_fn)
+
+    def test_f2_speed_label_pixel_collision_and_zoom_limits(self):
+        # Extract pure layout helpers and execute in Node to verify collision avoidance
+        start = self.js.index("function getHighwaySpeedLabelLimit(")
+        end = self.js.index("function refreshHighwayRouteSpeedLabels(")
+        snippet = self.js[start:end]
+        script = snippet + """
+const cands = [
+  { lat: 36.45, lng: 127.43, grade: 3, speed: 28, label: '신탄진', scope: 'section' },
+  { lat: 36.44, lng: 127.44, grade: 2, speed: 52, label: '금강', scope: 'section' },
+  { lat: 36.44, lng: 127.44, grade: 1, speed: 88, label: '옥천', scope: 'section' },
+  { lat: 36.44, lng: 127.44, grade: 1, speed: 92, label: '영동', scope: 'section' },
+  { lat: 37.45, lng: 127.05, grade: 1, speed: 95, label: '양재', scope: 'section' },
+];
+const proj = (c) => ({ x: c.lat > 37 ? 200 : 150, y: c.lat > 37 ? 120 : 300 });
+const placed = layoutHighwaySpeedLabels(cands, proj, {
+  maxLabels: 5,
+  isMobile: true,
+  viewport: { width: 390, height: 700 },
+  avoidRects: [{ left: 0, right: 100, top: 0, bottom: 100 }]
+});
+// 3 candidates share (150, 300) -> max 3 slots exist, 4th overlapping one must be hidden
+const sameSpot = placed.filter(p => p.screenX === 150 && p.screenY === 300);
+console.log(JSON.stringify({
+  totalPlaced: placed.length,
+  sameSpotCount: sameSpot.length,
+  sameSpotAnchors: sameSpot.map(p => p.yAnchor),
+  mobileOverviewLimit: getHighwaySpeedLabelLimit(true, 11),
+  mobileZoomedLimit: getHighwaySpeedLabelLimit(true, 7),
+  desktopOverviewLimit: getHighwaySpeedLabelLimit(false, 11),
+  desktopZoomedLimit: getHighwaySpeedLabelLimit(false, 7),
+}));
+"""
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=15, check=True)
+        out = json.loads(result.stdout.strip().splitlines()[-1])
+        # Only 3 slots exist at identical pixel coords so the 4th overlapping lower-priority pill is dropped
+        self.assertEqual(out["sameSpotCount"], 3)
+        self.assertEqual(len(set(out["sameSpotAnchors"])), 3)
+        self.assertEqual(out["totalPlaced"], 4)
+        self.assertLessEqual(out["mobileOverviewLimit"], 5)
+        self.assertGreater(out["mobileZoomedLimit"], out["mobileOverviewLimit"])
+        self.assertGreater(out["desktopZoomedLimit"], out["desktopOverviewLimit"])
+
+
 if __name__ == "__main__":
     unittest.main()
