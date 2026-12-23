@@ -110,7 +110,7 @@ class HighwayFrontendTests(unittest.TestCase):
     def setUpClass(cls):
         start = APP_JS.index(MARKER)
         script = HARNESS % {"section": APP_JS[start:], "snapshot": json.dumps(SNAPSHOT, ensure_ascii=False)}
-        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, check=True)
+        result = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, timeout=30, check=True)
         cls.out = json.loads(result.stdout.strip().splitlines()[-1])
 
     def test_names_are_parsed_by_route_prefix(self):
