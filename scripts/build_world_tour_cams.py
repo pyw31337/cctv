@@ -5134,6 +5134,12 @@ def has_confirmed_failure(item):
 
 def validate_youtube_item(item):
     confirmed_failure_id = item.get('videoId') if has_confirmed_failure(item) else None
+    # 소스 페이지에서 새 영상 ID 를 받아오면 그 영상은 아직 검증 전이므로,
+    # 아래 '검사 차단 시 verified 보존' 은 같은 videoId 일 때만 적용한다.
+    previous_video_id = item.get('videoId')
+    previous_verified = (item.get('playbackStatus') == 'verified'
+                         and not item.get('sourceOnly')
+                         and bool(previous_video_id))
     item = refresh_source_video_id(item)
     video_id = item.get('videoId')
     if not video_id:
@@ -5195,6 +5201,19 @@ def validate_youtube_item(item):
         # A 429, timeout, or parser failure is an observation failure, not a
         # provider playback failure. Keep the YouTube candidate visible and
         # let the browser IFrame API perform the actual embed check.
+        if previous_verified and video_id == previous_video_id:
+            # 같은 영상이 이미 임베드 재생으로 검증된 항목이다. 유튜브 봇 확인(429 포함)으로
+            # 이번에 확인하지 못했다는 이유만으로 verified 를 unchecked 로 강등하지 않는다
+            # (2026-12-23 수집분에서 608대가 강등되고 Pages 배포 가드에 막혔다).
+            item['playbackStatus'] = 'verified'
+            item.setdefault('directPlaybackStatus', 'youtube_embed_verified')
+            item['sourceOnly'] = False
+            item.pop('sourceOnlyReason', None)
+            item['stabilityScore'] = max(
+                int(item.get('stabilityScore') or 0),
+                max(75, int(float(item.get('priority') or 60))),
+            )
+            return item
         item['playbackStatus'] = 'unchecked'
         item['directPlaybackStatus'] = 'youtube_embed_unchecked'
         item['sourceOnly'] = False
@@ -5287,6 +5306,16 @@ def validate_items(items, known_ids=frozenset()):
     ]
 
 
+def identity_title_key(title):
+    """제목 비교용 정규화. 유니코드 문자·숫자는 스크립트와 무관하게 모두 남긴다.
+
+    예전 정규식 `[^a-z0-9가-힣]` 은 중국어·일본어 제목을 통째로 지워 버려서 같은 도시의
+    서로 다른 카메라가 모두 `|도시|국가` 라는 같은 신원 키로 합쳐졌다
+    (2026-12-23 갱신에서 twlivecam 201대를 포함한 276대가 이 키 충돌로 삭제됨).
+    """
+    return ''.join(ch for ch in str(title or '').lower() if ch.isalnum())
+
+
 def dedupe_items(items):
     by_video = {}
     for item in items:
@@ -5299,10 +5328,15 @@ def dedupe_items(items):
 
     by_identity = {}
     for item in by_video.values():
+        # 서로 다른 영상(videoId/embedUrl)은 제목이 같아도 다른 카메라다.
+        # 예: 같은 도시 검색 결과의 '베네치아' 5대는 모두 다른 라이브 스트림이다.
+        # 스트림 키가 없는 항목만 제목·도시·국가로 중복을 접는다.
+        stream_key = item.get('videoId') or item.get('embedUrl') or ''
         identity_key = '|'.join([
-            re.sub(r'[^a-z0-9가-힣]+', '', str(item.get('title', '')).lower()),
+            identity_title_key(item.get('title', '')),
             str(item.get('city', '')).lower(),
             str(item.get('country', '')).lower(),
+            str(stream_key).lower(),
         ])
         current_identity = by_identity.get(identity_key)
         if current_identity and calculate_quality_score(current_identity) >= calculate_quality_score(item):
@@ -5340,17 +5374,39 @@ def curated_playable_items():
     return result
 
 
+def should_restore_curated_verified(item, curated):
+    """검사 차단(CHECK_ERROR)으로 unchecked 로 내려간 같은 영상에 검증 스냅샷을 되돌린다.
+
+    유튜브 봇 확인·429 로 이번 검사가 막힌 것은 실패 증거가 아니다. 마지막으로 verified
+    였던 curated 항목(같은 id·같은 videoId)이 있으면 그 상태를 되살린다. 종료·삭제·
+    임베드 금지처럼 확정된 실패(unavailable·embed_disabled·source-only)는 건드리지 않는다.
+    """
+    return bool(
+        isinstance(item, dict)
+        and curated.get('playbackStatus') == 'verified'
+        and not curated.get('sourceOnly')
+        and curated.get('videoId')
+        and str(curated.get('videoId')) == str(item.get('videoId'))
+        and item.get('playbackStatus') == 'unchecked'
+        and item.get('youtubePlayabilityStatus') == 'CHECK_ERROR'
+    )
+
+
 def main():
     base = existing_playable_items()
-    existing_ids = {item.get('id') for item in base if item.get('id')}
+    existing_index = {item.get('id'): idx for idx, item in enumerate(base) if item.get('id')}
     existing_vids = {item.get('videoId') for item in base if item.get('videoId')}
     for curated in curated_playable_items():
         cid = curated.get('id')
         vid = curated.get('videoId')
-        if cid in existing_ids or (vid and vid in existing_vids):
+        if cid in existing_index:
+            if should_restore_curated_verified(base[existing_index[cid]], curated):
+                base[existing_index[cid]] = curated
             continue
+        if vid and vid in existing_vids:
+            continue
+        existing_index[cid] = len(base)
         base.append(curated)
-        existing_ids.add(cid)
         if vid:
             existing_vids.add(vid)
     known_ids = {item.get('id') for item in base if item.get('id')}
