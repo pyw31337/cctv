@@ -5966,16 +5966,57 @@ body.map-moving *::after {
     line-height: 1.45;
 }
 
+.highway-route-map-card-traffic-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--lds-sp-2, 8px);
+}
+
 .highway-route-map-card-traffic {
     align-self: flex-start;
     padding: var(--lds-sp-1, 4px) var(--lds-sp-3, 12px);
     border-radius: var(--radius-full);
     font-weight: 800;
+    font-variant-numeric: tabular-nums;
     background: rgba(34, 197, 94, 0.14);
     color: #86efac;
 }
 .highway-route-map-card-traffic.tone-slow { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
 .highway-route-map-card-traffic.tone-jam { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+
+.highway-route-map-card-time {
+    color: var(--text-secondary);
+    font-size: var(--lds-fs-caption, 12px);
+    font-variant-numeric: tabular-nums;
+}
+
+.highway-route-map-legend {
+    display: flex;
+    align-items: center;
+    gap: var(--lds-sp-3, 12px);
+    margin-top: 2px;
+    font-size: var(--lds-fs-caption, 12px);
+    color: var(--text-secondary);
+}
+
+.highway-route-map-legend .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 600;
+}
+
+.highway-route-map-legend .legend-item i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.highway-route-map-legend .legend-item.tone-free i { background: #22c55e; }
+.highway-route-map-legend .legend-item.tone-slow i { background: #f59e0b; }
+.highway-route-map-legend .legend-item.tone-jam i { background: #ef4444; }
 
 .highway-route-map-card-actions {
     display: flex;
@@ -5983,18 +6024,102 @@ body.map-moving *::after {
     margin-top: var(--lds-sp-3, 12px);
 }
 
-.highway-route-map-card-split {
-    min-height: 34px;
+.highway-route-map-card-split,
+.highway-route-map-card-detail {
+    min-height: 36px;
     padding: 0 var(--lds-sp-4, 16px);
-    border: 1px solid rgba(110, 231, 183, 0.4);
     border-radius: var(--radius-full);
-    background: rgba(34, 197, 94, 0.12);
-    color: #86efac;
     font: inherit;
     font-size: var(--lds-fs-caption, 12px);
     font-weight: 800;
     cursor: pointer;
+    transition: background var(--transition), border-color var(--transition);
 }
+
+.highway-route-map-card-split {
+    border: 1px solid rgba(110, 231, 183, 0.45);
+    background: rgba(34, 197, 94, 0.14);
+    color: #86efac;
+}
+.highway-route-map-card-split:hover {
+    background: rgba(34, 197, 94, 0.24);
+}
+
+.highway-route-map-card-detail {
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(15, 23, 42, 0.72);
+    color: var(--text-primary);
+}
+.highway-route-map-card-detail:hover {
+    background: rgba(30, 41, 59, 0.88);
+    border-color: rgba(148, 163, 184, 0.48);
+}
+
+/* 지도 위 구간별·노선별 현재 속도(km/h) 숫자 배지 */
+.highway-map-speed-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border: 1.5px solid rgba(34, 197, 94, 0.72);
+    border-radius: 999px;
+    background: rgba(7, 17, 31, 0.92);
+    color: #f8fafc;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.15;
+    white-space: nowrap;
+    box-shadow: 0 6px 18px rgba(2, 6, 23, 0.58);
+    cursor: pointer;
+    pointer-events: auto;
+    transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.highway-map-speed-pill:hover,
+.highway-map-speed-pill:focus-visible {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 22px rgba(2, 6, 23, 0.72);
+    outline: none;
+}
+.highway-map-speed-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    background: #22c55e;
+}
+.highway-map-speed-name {
+    color: #cbd5e1;
+    font-weight: 600;
+    font-size: 11px;
+}
+.highway-map-speed-num {
+    color: #86efac;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+.highway-map-speed-unit {
+    color: #94a3b8;
+    font-size: 10px;
+    font-weight: 700;
+    margin-left: -3px;
+}
+.highway-map-speed-pill.tone-slow { border-color: rgba(245, 158, 11, 0.8); }
+.highway-map-speed-pill.tone-slow .highway-map-speed-dot { background: #f59e0b; }
+.highway-map-speed-pill.tone-slow .highway-map-speed-num { color: #fde68a; }
+.highway-map-speed-pill.tone-jam { border-color: rgba(239, 68, 68, 0.85); }
+.highway-map-speed-pill.tone-jam .highway-map-speed-dot { background: #ef4444; }
+.highway-map-speed-pill.tone-jam .highway-map-speed-num { color: #fca5a5; }
+.highway-map-speed-pill.is-route { padding: 5px 11px; font-size: 13px; }
+
+.highway-route-point-speed {
+    margin-left: 4px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.9;
+}
+.highway-route-point-chip.tone-free .highway-route-point-speed { color: #86efac; }
+.highway-route-point-chip.tone-slow .highway-route-point-speed { color: #fde68a; }
+.highway-route-point-chip.tone-jam .highway-route-point-speed { color: #fca5a5; }
 
 .highway-route-points {
     position: absolute;
@@ -6065,6 +6190,8 @@ body.map-moving *::after {
         gap: var(--lds-sp-2, 8px);
     }
     .highway-route-points-label { display: none; }
+    .highway-map-speed-pill { padding: 3px 7px; font-size: 11px; gap: 4px; }
+    .highway-map-speed-name { font-size: 10px; }
 }
 
 /* === Auth Lock Screen & Password Management === */
@@ -6710,13 +6837,51 @@ body.map-moving *::after {
 }
 
 .highway-route-card-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--lds-fs-lg, 17px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    text-align: left;
+    cursor: pointer;
+    transition: color var(--transition);
+}
+.highway-route-card-name-text {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--lds-fs-lg, 17px);
-    font-weight: 800;
-    letter-spacing: -0.03em;
+}
+.highway-route-card-chevron {
+    flex: 0 0 auto;
+    font-size: 18px;
+    line-height: 1;
+    color: var(--text-secondary);
+    opacity: 0.55;
+    transition: opacity var(--transition), transform var(--transition), color var(--transition);
+}
+.highway-route-card-name:hover,
+.highway-route-card-name:focus-visible {
+    color: #86efac;
+    outline: none;
+}
+.highway-route-card-name:hover .highway-route-card-chevron,
+.highway-route-card-name:focus-visible .highway-route-card-chevron {
+    color: #86efac;
+    opacity: 1;
+    transform: translateX(2px);
+}
+.highway-route-card-name:focus-visible {
+    text-decoration: underline;
+    text-underline-offset: 4px;
 }
 
 .highway-route-card-meta {
