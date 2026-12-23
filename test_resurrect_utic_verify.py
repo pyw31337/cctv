@@ -69,3 +69,23 @@ class VerifyResolverTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JejuRoutingTests(unittest.TestCase):
+    URL = "https://www.utic.go.kr/jsp/map/openDataCctvStream.jsp?cctvid=L380004&kind=K&cctvip=7208&id=C92&cctvpasswd=1.2.3.4"
+
+    def test_kind_k_short_id_uses_jeju_path(self):
+        self.assertEqual(ru.jeju_stream_id(self.URL), "C92")
+        with mock.patch.object(ru, "verify_resolver", return_value=True) as m:
+            self.assertTrue(ru.verify_url(self.URL))
+        self.assertTrue(m.call_args[0][0].endswith("/jeju"))
+        self.assertEqual(m.call_args[0][1], "id=C92")
+
+    def test_other_kinds_are_not_rerouted(self):
+        self.assertIsNone(ru.jeju_stream_id(self.URL.replace("kind=K", "kind=Z3")))
+        self.assertIsNone(ru.jeju_stream_id(self.URL.replace("id=C92", "id=72943%2FVg")))
+
+    def test_audit_target_matches_app_path(self):
+        from scripts import audit_utic_broken as au
+        self.assertTrue(au.resolver_target(au.WORKER, self.URL).endswith("/jeju?id=C92"))
+        self.assertIn("/utic?", au.resolver_target(au.WORKER, self.URL.replace("kind=K", "kind=Z3")))
