@@ -25,6 +25,7 @@ import urllib.parse
 import urllib.request
 import urllib.error
 import ssl
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from cctv_runtime import atomic_write_json, first_env, public_proxy_base, sanitize_utic_payload, worker_proxy_base
 
@@ -128,12 +129,12 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=ctx))
 
 
-def verify_resolver(resolver_base, qs, opener=None):
+def verify_resolver(resolver_base, qs, opener=None, timeout=None):
     """Call a /utic resolver; True when it yields a playable stream."""
     opener = opener or _NO_REDIRECT_OPENER
     target = f"{resolver_base}?{qs}"
     try:
-        r = opener.open(urllib.request.Request(target, headers=HEADERS), timeout=TIMEOUT)
+        r = opener.open(urllib.request.Request(target, headers=HEADERS), timeout=timeout or TIMEOUT)
         body = r.read(500).decode(errors="replace").strip()
         return body.startswith("http") or body.startswith("#EXTM3U")
     except urllib.error.HTTPError as exc:
@@ -145,7 +146,7 @@ def verify_resolver(resolver_base, qs, opener=None):
             return True
         location = urllib.parse.urljoin(resolver_base, location)
         try:
-            r = urllib.request.urlopen(urllib.request.Request(location, headers=HEADERS), timeout=TIMEOUT, context=ctx)
+            r = urllib.request.urlopen(urllib.request.Request(location, headers=HEADERS), timeout=timeout or TIMEOUT, context=ctx)
             return r.read(500).decode(errors="replace").strip().startswith("#EXTM3U")
         except Exception:
             return False
@@ -182,6 +183,8 @@ def verify_direct_stream(url):
         return False
 
 
+JEJU_TIMEOUT = 20
+_JEJU_SLOTS = threading.Semaphore(3)
 JEJU_SHORT_ID = re.compile(r"^[A-Za-z]\d{1,5}$")
 
 
@@ -195,7 +198,9 @@ def jeju_stream_id(url):
 def verify_url(url):
     jeju_id = jeju_stream_id(url)
     if jeju_id:
-        return verify_resolver(f"{public_proxy_base()}/jeju", urllib.parse.urlencode({"id": jeju_id}))
+        # 제주는 가정망 중계를 거치고 사이트가 대량 토큰 수집을 금지하므로 천천히 확인한다.
+        with _JEJU_SLOTS:
+            return verify_resolver(f"{public_proxy_base()}/jeju", urllib.parse.urlencode({"id": jeju_id}), timeout=JEJU_TIMEOUT)
     parsed = urllib.parse.urlparse(url or "")
     if parsed.path.endswith((".m3u8", ".mp4")):
         return verify_direct_stream(url)
