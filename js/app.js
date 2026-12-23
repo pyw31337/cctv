@@ -2766,7 +2766,7 @@ function renderSearchItem(item, isBookmarked, options = {}) {
             </div>
             <div class="search-result-actions">
                 ${(isWorld || hasPoint) ? `<button class="btn-share-search" data-action="share-video" title="${isWorld ? '글로벌 영상 링크 복사' : '4분할 영상 링크 복사'}" aria-label="${isWorld ? '글로벌 영상 링크 복사' : '4분할 영상 링크 복사'}">${SEARCH_VIDEO_SHARE_SVG}</button>` : ''}
-                <button class="btn-bookmark ${bookmarkClass}" data-action="bookmark" data-lds-heart="true" title="${isBookmarked ? '즐겨찾기 해제' : '즐겨찾기 추가'}" aria-pressed="${isBookmarked}" aria-label="${isBookmarked ? '즐겨찾기 해제' : '즐겨찾기 추가'}">
+                <button class="btn-bookmark ${bookmarkClass}" data-action="bookmark" data-lds-heart="true" data-lds-burst-shape="star" title="${isBookmarked ? '즐겨찾기 해제' : '즐겨찾기 추가'}" aria-pressed="${isBookmarked}" aria-label="${isBookmarked ? '즐겨찾기 해제' : '즐겨찾기 추가'}">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="${isBookmarked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
                         <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
                     </svg>
@@ -11010,7 +11010,7 @@ function renderCctvFavoriteButton(cctv) {
     const active = isCctvFavorite(cctv);
     const title = active ? '즐겨찾기 해제' : '즐겨찾기 추가';
     return `
-        <button id="video-layer-favorite" class="layer-action-btn favorite-toggle ${active ? 'active' : ''}" data-lds-heart="true" title="${title}" aria-pressed="${active}" aria-label="${title}">
+        <button id="video-layer-favorite" class="layer-action-btn favorite-toggle ${active ? 'active' : ''}" data-lds-heart="true" data-lds-burst-shape="star" title="${title}" aria-pressed="${active}" aria-label="${title}">
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="${active ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
             </svg>
@@ -11409,7 +11409,7 @@ function openVideoLayer(cctv, options = {}) {
         favoriteBtn.setAttribute('aria-label', t);
         const svg = favoriteBtn.querySelector('svg');
         if (svg) svg.setAttribute('fill', nowActive ? 'currentColor' : 'none');
-        /* LDS §32-1 하트 터뜨리기 — 즐겨찾기를 새로 담을 때만 1회 */
+        /* LDS §32-1 별 터뜨리기(버튼 아이콘과 같은 모양) — 즐겨찾기를 새로 담을 때만 1회 */
         if (nowActive) whenMotion(m => m.heartBurst(favoriteBtn, { size: 96 }));
     };
 

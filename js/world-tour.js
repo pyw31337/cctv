@@ -99,7 +99,7 @@ function renderWorldTourFavoriteButton(cam, variant = 'card') {
             type="button"
             class="world-tour-favorite-btn world-tour-favorite-btn-${escapeWorldTourHtml(variant)} ${isActive ? 'active' : ''}"
             data-world-tour-favorite="${escapeWorldTourHtml(cam.id)}"
-            data-lds-heart="true"
+            data-lds-heart="true" data-lds-burst-shape="star"
             aria-pressed="${isActive}"
             aria-label="${escapeWorldTourHtml(`${cam.title} ${title}`)}"
             title="${escapeWorldTourHtml(title)}"
@@ -1509,7 +1509,7 @@ function bindWorldTourListPanel(root, cams, selected) {
         if (favoriteButton) {
             event.preventDefault();
             event.stopPropagation();
-            /* LDS §32-1 하트 터뜨리기 — 새로 담을 때만 1회 */
+            /* LDS §32-1 별 터뜨리기(버튼 아이콘과 같은 모양) — 새로 담을 때만 1회 */
             if (favoriteButton.getAttribute('aria-pressed') !== 'true') whenMotion(m => m.heartBurst(favoriteButton, { size: 96 }));
             toggleWorldTourFavorite(favoriteButton.dataset.worldTourFavorite);
             rerenderWithList();
@@ -1854,7 +1854,7 @@ function renderWorldPageCard(cam, selectedId) {
                 ${cam.inSeason === false ? '<span class="wp-card-offseason">비시즌</span>' : ''}
                 <button type="button" class="wp-card-fav${favorite ? ' is-on' : ''}"
                     data-world-tour-favorite="${id}"
-                    data-lds-heart="true"
+                    data-lds-heart="true" data-lds-burst-shape="star"
                     aria-pressed="${favorite}"
                     aria-label="${escapeWorldTourHtml(cam.title)} 즐겨찾기 ${favorite ? '해제' : '추가'}"
                     title="${favorite ? '즐겨찾기 해제' : '즐겨찾기 추가'}">${WORLD_TOUR_STAR_SVG}</button>
@@ -1882,7 +1882,7 @@ function renderWorldPageSelected(selected) {
             <div class="wp-selected-title-row">
                 <h2 class="wp-selected-title">${escapeWorldTourHtml(selected.title)}</h2>
                 <button type="button" class="wp-card-fav wp-selected-fav${favorite ? ' is-on' : ''}"
-                    data-world-tour-favorite="${id}" data-lds-heart="true" aria-pressed="${favorite}"
+                    data-world-tour-favorite="${id}" data-lds-heart="true" data-lds-burst-shape="star" aria-pressed="${favorite}"
                     aria-label="즐겨찾기 ${favorite ? '해제' : '추가'}" title="즐겨찾기">${WORLD_TOUR_STAR_SVG}</button>
             </div>
             <p class="wp-selected-sub">${escapeWorldTourHtml(selected.subtitle || `${selected.city || ''} · ${getWorldTourCountryLabel(selected.country)}`)}</p>

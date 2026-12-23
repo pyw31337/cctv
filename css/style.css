@@ -7108,8 +7108,6 @@ body.map-moving *::after {
 /* 노선 상세를 열면 초성 칩은 잠시 숨긴다(검색은 그대로 두어 바로 다른 노선으로 이동). */
 #highway-view:has(#highway-route-detail:not([hidden])) .highway-route-filter { display: none; }
 
-#world-view .page { padding-left: var(--lds-sp-5, 20px); padding-right: var(--lds-sp-5, 20px); }
-
 .wp-loading,
 .wp-empty {
     padding: var(--lds-sp-12, 48px) var(--lds-sp-2, 8px);
@@ -7123,7 +7121,9 @@ body.map-moving *::after {
     display: flex;
     flex-direction: column;
     gap: var(--lds-sp-5, 20px);
-    max-width: 1240px;
+    /* 제목(.page-head)·고속도로·저장 페이지와 같은 폭 */
+    width: 100%;
+    max-width: var(--page-max-width, var(--lds-page-max, 1320px));
     margin: 0 auto;
 }
 

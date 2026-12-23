@@ -39,5 +39,16 @@ class MobileShapeDensityTest(unittest.TestCase):
         self.assertIn("한국도로공사 실시간 소통${observed ? ` ${observed} 기준` : ''}\\n정체 ${jamCount}구간", APP)
 
 
+    def test_world_body_uses_the_shared_page_width(self):
+        rule = re.search(r"\n\.wp-shell \{([^}]*)\}", CSS).group(1)
+        self.assertIn("max-width: var(--page-max-width, var(--lds-page-max, 1320px))", rule)
+        self.assertNotIn("#world-view .page { padding", CSS)
+
+    def test_star_buttons_burst_stars(self):
+        world = (ROOT / "js/world-tour.js").read_text(encoding="utf-8")
+        for source in (APP, world):
+            self.assertGreater(source.count("data-lds-heart"), 0)
+            self.assertEqual(source.count("data-lds-heart"), source.count('data-lds-heart="true" data-lds-burst-shape="star"'))
+
 if __name__ == "__main__":
     unittest.main()
