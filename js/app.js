@@ -673,6 +673,9 @@ const state = {
     highwayListScrollTop: 0,
     highwayInitialRoute: null,
     highwayInitialMapRoute: null,
+    highwayInitialVideoRoute: null,
+    activeHighwayVideoRoute: null,
+    backupKeyword: null,
     worldPageLimit: 120,
     mapInitialized: false,
     searchMarker: null, // Reference to the red marker
@@ -850,6 +853,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     switchMode(state.mode);
     if (!isInitialWorldTour) {
         syncUrlState();
+    }
+
+    if (state.highwayInitialVideoRoute && state.mode === 'video') {
+        const pendingVideoRoute = state.highwayInitialVideoRoute;
+        state.highwayInitialVideoRoute = null;
+        loadHighwayTraffic().finally(() => showHighwayRouteCctvs(pendingVideoRoute, null, 'video'));
     }
 
     if (state.initialSelectionId) {
@@ -1646,6 +1655,8 @@ function restoreInitialViewState() {
         state.highwayInitialRoute = initialRoute;
     } else if (initialRoute && (mode === 'map' || hashMode === 'map')) {
         state.highwayInitialMapRoute = initialRoute;
+    } else if (initialRoute && (mode === 'video' || hashMode === 'video' || (!mode && !hashMode))) {
+        state.highwayInitialVideoRoute = initialRoute;
     }
 
     $('#search-input').value = state.keyword;
@@ -2075,6 +2086,54 @@ function setupEventListeners() {
 
     // Dim Overlay
     $('#dim-overlay').addEventListener('click', closeAllOverlays);
+
+    // F12: 지도 범례 접기/펼치기
+    const legendToggle = $('#map-legend-toggle');
+    const legendBody = $('#map-legend-body');
+    if (legendToggle && legendBody) {
+        legendToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const expanded = legendToggle.getAttribute('aria-expanded') === 'true';
+            legendToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+            legendBody.hidden = expanded;
+        });
+    }
+
+    // F13: 단독 영상 Esc 닫기 및 아래로 쓸기(swipe-down) 닫기
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const moreMenu = $('#video-layer-more-menu');
+        if (moreMenu && !moreMenu.hidden) {
+            moreMenu.hidden = true;
+            $('#video-layer-more')?.setAttribute('aria-expanded', 'false');
+            return;
+        }
+        if ($('#video-layer')?.classList.contains('active')) {
+            e.preventDefault();
+            closeVideoLayer();
+        }
+    });
+    const videoLayerEl = $('#video-layer');
+    if (videoLayerEl) {
+        let swipeStartX = 0;
+        let swipeStartY = 0;
+        let swipeActive = false;
+        videoLayerEl.addEventListener('touchstart', (e) => {
+            if (!videoLayerEl.classList.contains('active') || e.touches.length !== 1) return;
+            swipeStartX = e.touches[0].clientX;
+            swipeStartY = e.touches[0].clientY;
+            swipeActive = true;
+        }, { passive: true });
+        videoLayerEl.addEventListener('touchend', (e) => {
+            if (!swipeActive || !e.changedTouches.length) return;
+            swipeActive = false;
+            const dx = Math.abs(e.changedTouches[0].clientX - swipeStartX);
+            const dy = e.changedTouches[0].clientY - swipeStartY;
+            if (dy > 80 && dx < 60) {
+                closeVideoLayer();
+            }
+        }, { passive: true });
+    }
 
     // Weather
     $('#weather-btn')?.addEventListener('click', toggleWeather);
@@ -4905,12 +4964,46 @@ function bindStreamLoadingIndicator(wrapper, media, indicator) {
         if (indicator.parentElement) indicator.remove();
     };
 
-    // 오래 걸리는 회선에서 '연결 중'만 남지 않게 — 20초가 지나도 준비되지 않으면 다음 행동을 알려준다.
+    // F11: 10초가 지나도 준비되지 않으면 '연결이 늦어지고 있어요'와 '다시 시도'·'다른 카메라' 버튼을 보여준다.
     const slowTimer = setTimeout(() => {
-        if (settled) return;
-        const copy = indicator.querySelector('.video-loading-copy span');
-        if (copy) copy.textContent = '아직 연결되지 않았습니다. 조금 더 기다리거나 다른 카메라를 골라 보세요.';
-    }, 20000);
+        if (settled || !indicator.isConnected) return;
+        indicator.classList.add('is-slow');
+        const titleEl = indicator.querySelector('.video-loading-copy strong');
+        const copyEl = indicator.querySelector('.video-loading-copy span');
+        if (titleEl) titleEl.textContent = '연결이 늦어지고 있어요';
+        if (copyEl) copyEl.textContent = '회선이 느리거나 응답이 지연되고 있습니다.';
+        if (!indicator.querySelector('.video-loading-actions')) {
+            const actions = document.createElement('div');
+            actions.className = 'video-loading-actions';
+            actions.innerHTML = `
+                <button type="button" class="video-loading-btn is-retry" data-loading-retry>다시 시도</button>
+                <button type="button" class="video-loading-btn is-swap" data-loading-swap>다른 카메라</button>
+            `;
+            const panel = wrapper.closest ? wrapper.closest('.video-panel') : null;
+            actions.querySelector('[data-loading-retry]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const cctv = panel ? getPanelCctv(panel) : (media._activeCctv || null);
+                clear();
+                if (panel && cctv && typeof populatePanel === 'function') {
+                    populatePanel(panel, cctv, Number(panel.dataset.slotIndex || 0));
+                } else if (cctv) {
+                    openVideoLayer(cctv, { keepIntent: false });
+                } else {
+                    renderVideoGrid();
+                }
+            });
+            actions.querySelector('[data-loading-swap]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (panel) {
+                    const trigger = panel.querySelector('.cctv-select-trigger');
+                    if (trigger) trigger.click();
+                } else if (typeof navigateVideoLayer === 'function') {
+                    navigateVideoLayer(1);
+                }
+            });
+            indicator.appendChild(actions);
+        }
+    }, 10000);
     cleanupFns.push(() => clearTimeout(slowTimer));
 
     if (media.tagName === 'VIDEO') {
@@ -5514,6 +5607,9 @@ function buildShareUrl(cctv) {
     params.set('mode', state.mode);
     if (state.mode === 'map' && state.highwayRouteActive && state.highwayRouteName) {
         params.set('route', state.highwayRouteName);
+    } else if (state.mode === 'video' && state.activeHighwayVideoRoute) {
+        params.set('route', state.activeHighwayVideoRoute);
+        params.set('name', state.activeHighwayVideoRoute);
     }
     if (cctv && cctv.id) {
         params.set('cctv', cctv.id);
@@ -11267,40 +11363,60 @@ function openVideoLayer(cctv, options = {}) {
         }).catch(() => whenMotion(m => { m.setButtonLoading(shareBtn, false); m.shake(shareBtn); }));
     };
 
-    let reportBtn = $('#video-layer-report');
-    if (!reportBtn) {
-        reportBtn = document.createElement('button');
-        reportBtn.id = 'video-layer-report';
-        reportBtn.className = 'layer-action-btn';
-        reportBtn.title = '문제 신고';
-        reportBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" x2="12" y1="9" y2="13"/><line x1="12" x2="12.01" y1="17" y2="17"/></svg>`;
-        actionContainer.insertBefore(reportBtn, $('#video-layer-close'));
-    }
-    reportBtn.onclick = () => openIssueReporter(displayCctv);
+    // F13: 보조 버튼(확대·신고)을 '더보기' 메뉴로 묶어 모바일 헤더 공간 확보
+    let moreWrap = $('#video-layer-more-wrap');
+    if (!moreWrap) {
+        moreWrap = document.createElement('div');
+        moreWrap.id = 'video-layer-more-wrap';
+        moreWrap.className = 'video-layer-more-wrap';
+        moreWrap.innerHTML = `
+            <button type="button" id="video-layer-more" class="layer-action-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="video-layer-more-menu" title="더보기" aria-label="더보기">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+            </button>
+            <div id="video-layer-more-menu" class="video-layer-more-menu" role="menu" hidden>
+                <button type="button" id="video-layer-toggle" class="video-layer-more-item" role="menuitem">전체 화면 확대</button>
+                <button type="button" id="video-layer-report" class="video-layer-more-item" role="menuitem">문제 신고</button>
+            </div>
+        `;
+        actionContainer.insertBefore(moreWrap, $('#video-layer-close'));
 
-    let toggleBtn = $('#video-layer-toggle');
-    if (!toggleBtn) {
-        toggleBtn = document.createElement('button');
-        toggleBtn.id = 'video-layer-toggle';
-        toggleBtn.className = 'layer-toggle-btn';
-        toggleBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>`;
-
-        // Insert before close button in the container
-        const closeBtn = $('#video-layer-close');
-        actionContainer.insertBefore(toggleBtn, closeBtn);
-
-        toggleBtn.addEventListener('click', () => {
+        const moreBtn = moreWrap.querySelector('#video-layer-more');
+        const moreMenu = moreWrap.querySelector('#video-layer-more-menu');
+        moreBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = !moreMenu.hidden;
+            moreMenu.hidden = isOpen;
+            moreBtn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+        });
+        document.addEventListener('click', (e) => {
+            if (!moreMenu.hidden && !moreWrap.contains(e.target)) {
+                moreMenu.hidden = true;
+                moreBtn?.setAttribute('aria-expanded', 'false');
+            }
+        });
+        const toggleBtn = moreWrap.querySelector('#video-layer-toggle');
+        toggleBtn?.addEventListener('click', () => {
             const content = $('.video-layer-content');
             const isMaximized = content.classList.toggle('maximized');
-
-            if (isMaximized) {
-                toggleBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M10 14L3 21"/></svg>`;
-            } else {
-                toggleBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>`;
-            }
-
-            setTimeout(updateUticLayout, 350); // Recalculate layout after transition
+            toggleBtn.textContent = isMaximized ? '원래 크기로' : '전체 화면 확대';
+            moreMenu.hidden = true;
+            moreBtn?.setAttribute('aria-expanded', 'false');
+            setTimeout(updateUticLayout, 350);
         });
+    }
+    const reportBtn = $('#video-layer-report');
+    if (reportBtn) {
+        reportBtn.onclick = () => {
+            const moreMenu = $('#video-layer-more-menu');
+            if (moreMenu) moreMenu.hidden = true;
+            $('#video-layer-more')?.setAttribute('aria-expanded', 'false');
+            openIssueReporter(displayCctv);
+        };
+    }
+    const toggleBtn = $('#video-layer-toggle');
+    if (toggleBtn) {
+        const isMax = $('.video-layer-content')?.classList.contains('maximized');
+        toggleBtn.textContent = isMax ? '원래 크기로' : '전체 화면 확대';
     }
 
     /* LDS §32-2 그 자리에서 펼치기 — 누른 카드/항목 자리에서 영상 레이어가 펼쳐진다 */
@@ -11322,6 +11438,9 @@ function revealVideoLayer(layer, from) {
 function closeVideoLayer() {
     const layer = $('#video-layer');
     const frame = $('#video-frame');
+    const moreMenu = $('#video-layer-more-menu');
+    if (moreMenu) moreMenu.hidden = true;
+    $('#video-layer-more')?.setAttribute('aria-expanded', 'false');
 
     cleanupVideo(frame);
     layer.classList.remove('active');
@@ -12332,7 +12451,8 @@ function showPrecipitationBanner(points) {
 
 // Shared "temporary CCTV selection" banner (rain, highway congestion, route).
 // messageHtml must already be escaped by the caller.
-function showCctvRestoreBanner(messageHtml) {
+function showCctvRestoreBanner(messageHtml, options = {}) {
+    const { buttonLabel = '원래 위치로 복귀', action = 'restore' } = options;
     let banner = document.getElementById('precip-restore-banner');
     if (!banner) {
         banner = document.createElement('div');
@@ -12340,19 +12460,47 @@ function showCctvRestoreBanner(messageHtml) {
         banner.className = 'precip-restore-banner';
         document.body.appendChild(banner);
     }
+    const onclickAttr = action === 'highway-list' ? 'returnToHighwayListFromVideo()' : 'restoreOriginalCctvs()';
     banner.innerHTML = `
         <div class="precip-banner-content" style="display:flex;align-items:center;gap:12px;">
             <span>${messageHtml}</span>
-            <button class="precip-restore-btn" onclick="restoreOriginalCctvs()">원래 위치로 복귀</button>
+            <button type="button" class="precip-restore-btn" onclick="${onclickAttr}">${escapeHtml(buttonLabel)}</button>
             <button type="button" class="precip-restore-close" onclick="dismissCctvRestoreBanner()" aria-label="알림 닫기">\u00d7</button>
         </div>
     `;
     banner.classList.add('active');
+    document.body.classList.add('has-restore-banner');
 }
+
+function clearHighwayVideoMode() {
+    state.activeHighwayVideoRoute = null;
+    document.body.classList.remove('highway-video-active');
+    if (state.backupKeyword !== null) {
+        state.keyword = state.backupKeyword;
+        const input = $('#search-input');
+        if (input) input.value = state.backupKeyword;
+        state.backupKeyword = null;
+    }
+}
+
+function returnToHighwayListFromVideo() {
+    clearRestoredGridCctvs();
+    if (state.backupNearestCctvs) {
+        state.nearestCctvs = [...state.backupNearestCctvs];
+        state.backupNearestCctvs = null;
+    }
+    clearHighwayVideoMode();
+    const banner = document.getElementById('precip-restore-banner');
+    if (banner) banner.classList.remove('active');
+    document.body.classList.remove('has-restore-banner');
+    switchMode('highway');
+}
+window.returnToHighwayListFromVideo = returnToHighwayListFromVideo;
 
 function restoreOriginalCctvs() {
     // Fix 3: 원래 선택으로 돌아가면 ?cams= 복원 기록도 끝난다.
     clearRestoredGridCctvs();
+    clearHighwayVideoMode();
     if (state.backupNearestCctvs) {
         state.nearestCctvs = [...state.backupNearestCctvs];
         state.backupNearestCctvs = null;
@@ -12361,8 +12509,10 @@ function restoreOriginalCctvs() {
     if (banner) {
         banner.classList.remove('active');
     }
+    document.body.classList.remove('has-restore-banner');
     updateNearestCctvs();
     renderVideoGrid();
+    syncUrlState();
 }
 window.restoreOriginalCctvs = restoreOriginalCctvs;
 
@@ -12372,6 +12522,7 @@ function dismissCctvRestoreBanner() {
     if (banner) {
         banner.classList.remove('active');
     }
+    document.body.classList.remove('has-restore-banner');
 }
 window.dismissCctvRestoreBanner = dismissCctvRestoreBanner;
 
@@ -12913,7 +13064,8 @@ function formatHighwayCctvCount(count) {
     return count >= NEAREST_RESULT_LIMIT ? `최대 ${count}개` : `${count}개`;
 }
 
-function applyHighwayCctvSelection(targetCctvs, bannerHtml) {
+function applyHighwayCctvSelection(targetCctvs, bannerHtml, options = {}) {
+    const { routeName = null } = options;
     // Fix 3: 노선 선택이 그리드를 바꾸면 ?cams= 복원은 끝난다.
     clearRestoredGridCctvs();
     // Fix 2: 방어선 — 이 함수를 거치는 모든 선택은 물리 피드당 최대 한
@@ -12928,21 +13080,32 @@ function applyHighwayCctvSelection(targetCctvs, bannerHtml) {
         ...dedupedTargets.map(decorateHighwaySelection),
         ...state.nearestCctvs.filter(cctv => !seenIds.has(cctv.id))
     ].slice(0, NEAREST_RESULT_LIMIT);
+    if (routeName) {
+        if (state.backupKeyword === null) state.backupKeyword = state.keyword || '';
+        state.activeHighwayVideoRoute = routeName;
+        document.body.classList.add('highway-video-active');
+        const searchInput = $('#search-input');
+        if (searchInput) searchInput.value = routeName;
+    }
     if (typeof applySplitMode === 'function') applySplitMode('4');
     closeHighwayRouteDetail({ silent: true });
     if (state.mode !== 'video') {
         if (typeof pushModeHistory === 'function') pushModeHistory('video');
         switchMode('video');
     }
-    showCctvRestoreBanner(bannerHtml);
+    showCctvRestoreBanner(
+        bannerHtml,
+        routeName ? { buttonLabel: '노선 목록으로', action: 'highway-list' } : {}
+    );
     renderVideoGrid();
+    if (typeof syncUrlState === 'function') syncUrlState();
     return true;
 }
 
 // 6. Highway route selector (SERVICE_ANALYSIS Phase 2 "Highway list selector").
 // target: 'video'(4분할) | 'map'(지도 위 노선). 없으면 지금 보는 페이지를 따른다.
 async function showHighwayRouteCctvs(routeName, buttonEl, target) {
-    const origText = buttonEl ? buttonEl.textContent : '';
+    const origHtml = buttonEl ? buttonEl.innerHTML : '';
     if (buttonEl) {
         buttonEl.disabled = true;
         buttonEl.textContent = '불러오는 중...';
@@ -13008,12 +13171,14 @@ async function showHighwayRouteCctvs(routeName, buttonEl, target) {
 
         applyHighwayCctvSelection(
             dedupedRanked,
-            `🛣 <strong>${escapeHtml(routeName)}</strong> CCTV ${formatHighwayCctvCount(dedupedRanked.length)}${summaryText ? ` · ${escapeHtml(summaryText)}` : ''}`
+            `🛣 <strong>${escapeHtml(routeName)}</strong> CCTV ${formatHighwayCctvCount(dedupedRanked.length)}${summaryText ? ` · ${escapeHtml(summaryText)}` : ''}`,
+            { routeName }
         );
     } finally {
         if (buttonEl) {
             buttonEl.disabled = false;
-            buttonEl.textContent = origText || '도로보기';
+            if (origHtml) buttonEl.innerHTML = origHtml;
+            else buttonEl.textContent = '4분할 영상';
         }
     }
 }
@@ -13081,7 +13246,12 @@ function clearHighwayRouteView(options = {}) {
     $('#highway-route-points')?.remove();
     document.body.classList.remove('highway-route-active');
     if (map && typeof map.setMaxLevel === 'function') map.setMaxLevel(10);
-    if (restoreMarkers) renderMapMarkers();
+    if (restoreMarkers) {
+        if (state.searchMarker && map) {
+            try { state.searchMarker.setMap(map); } catch (_) {}
+        }
+        renderMapMarkers();
+    }
     if (!silent && typeof syncUrlState === 'function') syncUrlState();
 }
 
@@ -13574,26 +13744,55 @@ function buildHighwaySpeedLabelElement(item) {
     return el;
 }
 
-function renderHighwayRouteMapCard(routeName, cctvs, ranked) {
+function renderHighwayRouteMapCard(routeName, cctvs, ranked, coloredSegments = [], routePoints = []) {
     $('#highway-route-map-card')?.remove();
     const { summary, gradeMeta, trafficText } = buildHighwayRouteSummary(routeName, cctvs);
     const observed = formatHighwayObservedTime(summary?.observed_at || highwayTrafficState.data?.observed_at);
+
+    // F4: 가장 막히는 구간 찾기(정체→서행, 저속 우선)
+    const bottleneck = (routePoints || [])
+        .map(p => ({ point: p, traffic: p?.cctv ? getHighwayTrafficForCctv(p.cctv) : null }))
+        .filter(item => item.traffic?.scope === 'section' && item.traffic.grade >= 2)
+        .sort((a, b) => {
+            if (b.traffic.grade !== a.traffic.grade) return b.traffic.grade - a.traffic.grade;
+            return (a.traffic.speed ?? 999) - (b.traffic.speed ?? 999);
+        })[0] || null;
+    const jamBtnLabel = bottleneck
+        ? (bottleneck.traffic.grade === 3 ? '정체 구간으로' : '서행 구간으로')
+        : '';
+
+    // F4: 노선 전체 한 줄 소통 띠
+    const stripSegments = (coloredSegments || []).filter(s => Array.isArray(s.points) && s.points.length >= 2);
+    const stripHtml = stripSegments.length
+        ? `<div class="highway-route-strip" aria-label="노선 구간별 소통 요약">${stripSegments.map(seg => {
+            const segTone = HIGHWAY_GRADE_META[seg.grade]?.tone || 'free';
+            const weight = Math.max(1, seg.points.length - 1);
+            return `<span class="highway-route-strip-seg tone-${segTone}" style="flex:${weight} 1 0"></span>`;
+        }).join('')}</div>`
+        : '';
+
     const card = document.createElement('div');
     card.id = 'highway-route-map-card';
     card.className = `highway-route-map-card tone-${gradeMeta?.tone || 'free'}`;
     card.innerHTML = `
+        <div class="highway-route-map-card-nav">
+            <button type="button" class="highway-route-map-card-back" aria-label="고속도로 노선 목록으로 돌아가기">
+                <span aria-hidden="true">←</span> 노선 목록
+            </button>
+            <button type="button" class="highway-route-map-card-close" aria-label="노선 표시 닫기" title="노선 표시 닫기">×</button>
+        </div>
         <div class="highway-route-map-card-head">
             <div>
                 <span class="highway-route-map-card-kicker">고속도로 노선</span>
                 <strong>${escapeHtml(routeName)}</strong>
             </div>
-            <button type="button" class="highway-route-map-card-close" aria-label="노선 닫기">×</button>
         </div>
         <div class="highway-route-map-card-meta">
             <div class="highway-route-map-card-traffic-row">
                 <span class="highway-route-map-card-traffic tone-${gradeMeta?.tone || 'free'}">${escapeHtml(trafficText)}</span>
                 ${observed ? `<span class="highway-route-map-card-time">${escapeHtml(observed)} 기준</span>` : ''}
             </div>
+            ${stripHtml}
             <div class="highway-route-map-legend" aria-label="소통 속도 범례">
                 <span class="legend-item tone-free"><i></i>원활</span>
                 <span class="legend-item tone-slow"><i></i>서행</span>
@@ -13602,16 +13801,28 @@ function renderHighwayRouteMapCard(routeName, cctvs, ranked) {
             <span>CCTV ${cctvs.length}대 · 속도 배지나 지점을 눌러 영상 보기</span>
         </div>
         <div class="highway-route-map-card-actions">
+            ${bottleneck ? `<button type="button" class="highway-route-map-card-jam">${jamBtnLabel}</button>` : ''}
             <button type="button" class="highway-route-map-card-split">4분할로 보기</button>
             <button type="button" class="highway-route-map-card-detail">노선 상세</button>
         </div>
     `;
     $('#map-view')?.appendChild(card);
+    card.querySelector('.highway-route-map-card-back')?.addEventListener('click', () => {
+        clearHighwayRouteView({ restoreMarkers: false, silent: true });
+        switchMode('highway');
+    });
     card.querySelector('.highway-route-map-card-close')?.addEventListener('click', () => clearHighwayRouteView());
+    card.querySelector('.highway-route-map-card-jam')?.addEventListener('click', () => {
+        if (!bottleneck || !map) return;
+        const pos = new kakao.maps.LatLng(bottleneck.point.lat, bottleneck.point.lng);
+        if (typeof map.setLevel === 'function') map.setLevel(7);
+        if (typeof map.panTo === 'function') map.panTo(pos);
+        setTimeout(() => { if (state.highwayRouteActive) refreshHighwayRouteSpeedLabels(); }, 180);
+    });
     card.querySelector('.highway-route-map-card-split')?.addEventListener('click', () => {
         const banner = `🛣 <strong>${escapeHtml(routeName)}</strong> CCTV ${formatHighwayCctvCount(ranked.length)}${summary ? ` · ${escapeHtml(trafficText)}` : ''}`;
         clearHighwayRouteView({ restoreMarkers: false, silent: true });
-        applyHighwayCctvSelection(ranked, banner);
+        applyHighwayCctvSelection(ranked, banner, { routeName });
     });
     card.querySelector('.highway-route-map-card-detail')?.addEventListener('click', () => {
         openHighwayRouteDetail(routeName);
@@ -13719,8 +13930,11 @@ async function showHighwayRouteOnMap(routeName, options = {}) {
     // 모바일에서도 전 구간이 보이도록 노선 보기 중에만 14까지 허용한다.
     if (typeof map.setMaxLevel === 'function') map.setMaxLevel(14);
 
-    // 기존 근처 카메라 마커는 노선 보기 동안 숨긴다.
+    // 기존 근처 카메라 마커 및 검색 위치 핀(F3)은 노선 보기 동안 숨긴다.
     state.markers.forEach(marker => { try { marker.setMap(null); } catch (_) {} });
+    if (state.searchMarker) {
+        try { state.searchMarker.setMap(null); } catch (_) {}
+    }
 
     const facilityPoints = points.filter(point => isHighwayFacilityPoint(point.cctv));
     const facilitySource = facilityPoints.length >= 6 ? facilityPoints : points;
@@ -13773,7 +13987,7 @@ async function showHighwayRouteOnMap(routeName, options = {}) {
         })
         .slice(0, NEAREST_RESULT_LIMIT);
 
-    renderHighwayRouteMapCard(routeName, cctvs, ranked);
+    renderHighwayRouteMapCard(routeName, cctvs, ranked, coloredSegments, points);
     renderHighwayRoutePointChips(routeName, markerPoints);
 
     // 3) 구간별·노선별 현재 속도(km/h) 숫자 배지를 화면 픽셀 충돌 검사로 겹치지 않게 올린다.
@@ -14279,8 +14493,8 @@ function renderHighwayRouteList() {
                             </span>
                             <span class="highway-route-card-sections">${sectionNames.map(name => escapeHtml(name)).join(' · ')}</span>
                             <span class="highway-route-card-actions">
-                                <button type="button" class="highway-route-card-action is-video" data-hw-card-action="video" aria-label="${escapeHtml(route.routeName)} 4분할 영상 보기">영상</button>
-                                <button type="button" class="highway-route-card-action is-route" data-hw-card-action="route" aria-label="${escapeHtml(route.routeName)} 지도에서 노선·속도 보기">노선</button>
+                                <button type="button" class="highway-route-card-action is-video" data-hw-card-action="video" aria-label="${escapeHtml(route.routeName)} 4분할 영상 보기"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg><span>4분할 영상</span></button>
+                                <button type="button" class="highway-route-card-action is-route" data-hw-card-action="route" aria-label="${escapeHtml(route.routeName)} 지도에서 노선·속도 보기"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg><span>지도로 보기</span></button>
                             </span>
                         </span>
                     </article>`;
