@@ -8166,6 +8166,8 @@ body.highway-route-active .map-legend-control { display: none; }
     display: flex;
     flex-direction: column;
     gap: 6px;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
     backdrop-filter: blur(10px);
     box-shadow: 0 8px 24px rgba(2, 6, 23, 0.45);
 }
@@ -8211,6 +8213,63 @@ body.highway-route-active .map-legend-control { display: none; }
     box-shadow: 0 0 0 1.5px #ffffff, 0 1px 3px rgba(15, 23, 42, 0.45);
 }
 .map-legend-total { font-size: 13px; font-weight: 800; }
+/* 비활성·404 마커 기본 숨김 + 범례 토글 */
+.map-legend-hidden-inline {
+    font-size: 11px;
+    font-weight: 600;
+    color: #94a3b8;
+    white-space: nowrap;
+}
+.map-legend-hidden-inline[hidden] { display: none; }
+.map-legend-toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(148, 163, 184, 0.22);
+    white-space: nowrap;
+    cursor: pointer;
+}
+.map-legend-checkbox {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border: 1.5px solid #64748b;
+    border-radius: 4px;
+    background: rgba(15, 23, 42, 0.55);
+    cursor: pointer;
+}
+.map-legend-checkbox:checked {
+    border-color: #10b981;
+    background: #10b981;
+}
+.map-legend-checkbox:checked::after {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 1px;
+    width: 5px;
+    height: 9px;
+    border: solid #ffffff;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+.map-legend-checkbox:focus-visible {
+    outline: 2px solid #34d399;
+    outline-offset: 2px;
+}
+.map-legend-hidden-note {
+    font-size: 11px;
+    line-height: 1.35;
+    color: #94a3b8;
+    white-space: nowrap;
+}
+.map-legend-hidden-note[hidden] { display: none; }
 
 /* 카메라 묶음 — 낱개 카메라(원)와 구분되도록 둥근 네모 */
 .map-cluster {

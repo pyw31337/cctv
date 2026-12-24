@@ -118,6 +118,125 @@ class KnownUnavailableFailoverTests(unittest.TestCase):
         self.assertEqual(app_version.group(1), cache_version.group(1))
 
 
+class HideUnavailableMarkersMarkupTests(unittest.TestCase):
+    """404·비활성 마커는 지도에 기본 숨김, 범례 토글(localStorage)로 다시 표시."""
+
+    def test_legend_has_unavailable_toggle_off_by_default(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="map-unavailable-toggle"', html)
+        self.assertIn('for="map-unavailable-toggle"', html)
+        self.assertIn("비활성·404 카메라 표시", html)
+        self.assertIn('id="map-hidden-unavailable-count"', html)
+        self.assertIn('id="map-hidden-unavailable-note"', html)
+        # 기본 OFF — 체크박스에 checked 속성이 없어야 한다.
+        tag = re.search(r'<input[^>]*id="map-unavailable-toggle"[^>]*>', html).group(0)
+        self.assertNotIn("checked", tag)
+        self.assertIn('type="checkbox"', tag)
+
+    def test_css_styles_toggle_and_hidden_note(self):
+        css = (ROOT / "css" / "style.css").read_text(encoding="utf-8")
+        for token in (".map-legend-toggle-row", ".map-legend-checkbox", ".map-legend-hidden-note",
+                      ".map-legend-hidden-inline", "max-width: calc(100vw - 24px)"):
+            self.assertIn(token, css)
+
+    def test_hidden_default_wiring_in_app_js(self):
+        app_js = APP_JS
+        self.assertIn("const SHOW_UNAVAILABLE_CAMERAS_STORAGE_KEY = 'cctv_show_unavailable_cameras';", app_js)
+        self.assertIn("showUnavailableCameras: false", app_js)
+        self.assertIn("function isUnavailableMapCamera(cctv)", app_js)
+        self.assertIn("function applyUnavailableMarkerVisibility(showUnavailable)", app_js)
+        body = function_body("applyUnavailableMarkerVisibility")
+        self.assertIn("localStorage.setItem(SHOW_UNAVAILABLE_CAMERAS_STORAGE_KEY", body)
+        self.assertIn("invalidateMapPointCache()", body)
+        self.assertIn("renderMapMarkers()", body)
+        points = function_body("getMapPoints")
+        self.assertIn("const hideUnavailable = !state.showUnavailableCameras;", points)
+        self.assertIn("isUnavailableMapCamera(cctv)", points)
+        self.assertIn("mapPointCache.hiddenPoints = hideUnavailable ? collectMapPoints(hiddenCameras) : [];", points)
+        # 기본 숨김이 URL·검색으로 직접 연 카메라의 안내 화면(PR #197)을 막지 않는다.
+        self.assertNotIn("applyUnavailableMarkerVisibility", function_body("openVideoLayer"))
+        self.assertIn("createUnavailableCameraPanel(displayCctv)", function_body("openVideoLayer"))
+
+    def test_direct_url_selection_still_opens_unavailable_notice(self):
+        app_js = APP_JS
+        restore = function_body("restoreInitialViewState")
+        self.assertIn("state.initialSelectionId = cctvId;", restore)
+        self.assertIn("const initialCctv = findCctvById(state.initialSelectionId);", app_js)
+        self.assertIn("if (initialCctv) {\n            openVideoLayer(initialCctv);", app_js)
+
+
+@unittest.skipUnless(shutil.which("node"), "node 필요")
+class HideUnavailableMarkersLogicTests(unittest.TestCase):
+    def run_node(self, script):
+        out = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, check=True)
+        return json.loads(out.stdout.strip().splitlines()[-1])
+
+    def test_failed_markers_hidden_by_default_and_shown_after_toggle(self):
+        cache_line = re.search(r"^const mapPointCache = .*$", APP_JS, re.M).group(0)
+        script = "\n".join([
+            "const SAME_SCENE_PROXIMITY_KM = 0.15;",
+            cache_line,
+            "const state = { showUnavailableCameras: false, cctvData: [",
+            "  { id: 'L903721', name: '스타필드동측', lat: 37.5437, lng: 127.2260, failed: true },",
+            "  { id: 'GITS_STAR', name: '스타필드동측', lat: 37.5438, lng: 127.2261, failed: false },",
+            "  { id: 'OK1', name: '정상카메라', lat: 37.5500, lng: 127.1700, failed: false },",
+            "  { id: 'DUPE', name: '정상카메라', lat: 37.5501, lng: 127.1701, failed: false },",
+            "  { id: 'OFF', name: '비활성카메라', lat: 37.5600, lng: 127.1800, failed: true, status: 'disabled' }",
+            "] };",
+            "const CctvVisibilityEngine = { isVisibleOnMap: c => String(c.status || '') !== 'disabled' };",
+            "const getCurrentlyPlayingCameraIds = () => new Set();",
+            "const isUnavailableMapCamera = c => !!c.failed;",
+            "const projectMapPoint = (lat, lng) => ({ x: lng * 89500, y: lat * 110950 });",
+            "const normalizeCctvSceneName = n => String(n || '').replace(/\\s+/g, '');",
+            js_function_block("invalidateMapPointCache"),
+            js_function_block("collectMapPoints"),
+            js_function_block("getMapPoints"),
+            "const p1 = getMapPoints();",
+            "const first = { visible: p1.map(p => p.id), hidden: mapPointCache.hiddenPoints.map(p => p.id), sameRef: getMapPoints() === p1 };",
+            "state.showUnavailableCameras = true;",
+            "invalidateMapPointCache();",
+            "const p2 = getMapPoints();",
+            "const second = { visible: p2.map(p => p.id), hidden: mapPointCache.hiddenPoints.map(p => p.id) };",
+            "console.log(JSON.stringify({ first, second }));",
+        ])
+        r = self.run_node(script)
+        # 기본: 404 실패(L903721)·비활성(OFF) 숨김, 같은 장면의 활성 카메라(GITS_STAR)는 표시.
+        self.assertEqual(sorted(r["first"]["visible"]), ["GITS_STAR", "OK1"])
+        self.assertEqual(sorted(r["first"]["hidden"]), ["L903721"])
+        self.assertTrue(r["first"]["sameRef"])
+        # 토글 ON: 숨겼던 404 마커가 다시 보이고 카운트 대상에 들어간다.
+        # (같은 장면의 활성 카메라 GITS_STAR 는 한 장면 하나 규칙으로 대표 L903721 에 합쳐진다.)
+        self.assertEqual(sorted(r["second"]["visible"]), ["L903721", "OK1"])
+        self.assertEqual(r["second"]["hidden"], [])
+
+    def test_camera_count_reports_hidden_unavailable_in_view(self):
+        script = "\n".join([
+            "const els = {};",
+            "const $ = sel => (els[sel] = els[sel] || { textContent: '', hidden: false });",
+            js_function_block("updateMapCameraCount"),
+            "updateMapCameraCount(30, 15249, 8);",
+            "const shown = { count: els['#map-camera-count'].textContent, total: els['#map-camera-total'].textContent, inline: els['#map-hidden-unavailable-count'].textContent, inlineHidden: els['#map-hidden-unavailable-count'].hidden, note: els['#map-hidden-unavailable-note'].textContent, noteHidden: els['#map-hidden-unavailable-note'].hidden };",
+            "updateMapCameraCount(33, 17257, 0);",
+            "const cleared = { count: els['#map-camera-count'].textContent, total: els['#map-camera-total'].textContent, inlineHidden: els['#map-hidden-unavailable-count'].hidden, noteHidden: els['#map-hidden-unavailable-note'].hidden };",
+            "console.log(JSON.stringify({ shown, cleared }));",
+        ])
+        r = self.run_node(script)
+        self.assertEqual(r["shown"], {
+            "count": "이 화면 30대",
+            "total": "전국 카메라 15,249대",
+            "inline": "· 8대 숨김",
+            "inlineHidden": False,
+            "note": "현재 화면 비활성·404 8대 숨김",
+            "noteHidden": False,
+        })
+        self.assertEqual(r["cleared"], {
+            "count": "이 화면 33대",
+            "total": "전국 카메라 17,257대",
+            "inlineHidden": True,
+            "noteHidden": True,
+        })
+
+
 @unittest.skipUnless(shutil.which("node"), "node 필요")
 class UnavailableCameraLogicTests(unittest.TestCase):
     def run_node(self, script):

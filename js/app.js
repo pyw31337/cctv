@@ -81,6 +81,8 @@ const PLAYBACK_HEALTH_SCHEMA_VERSION = 2;
 const PLAYBACK_HEALTH_OK_TTL_MS = 15 * 60 * 1000;
 const PLAYBACK_HEALTH_PROBLEM_TTL_MS = 45 * 60 * 1000;
 const PLAYBACK_HEALTH_MAX_ENTRIES = 160;
+// 비활성·404(확정 실패) 마커는 지도에 기본으로 숨긴다. 범례 토글 ON 이면 표시.
+const SHOW_UNAVAILABLE_CAMERAS_STORAGE_KEY = 'cctv_show_unavailable_cameras';
 const QUALITY_CONFIG = window.CCTV_QUALITY_CONFIG || RUNTIME_CONFIG.quality || {};
 // Empty means the telemetry Worker is not deployed (see js/runtime-config.js);
 // the quality summary then comes from the static snapshot only.
@@ -661,6 +663,7 @@ const state = {
     cctvFavorites: new Set(),
     geoIndex: new Map(),
     mapItems: new Map(), // 지도에 올라간 묶음·카메라 마커 {key: {view, look}}
+    showUnavailableCameras: false, // 범례 토글: 비활성·404 마커 표시(기본 OFF)
     highwayRouteActive: false,
     highwayRouteName: null,
     highwayRouteOverlays: [],
@@ -763,6 +766,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     restoreInitialViewState();
     restoreQualityPreferences();
     hydrateStoredPlaybackHealth();
+    try {
+        state.showUnavailableCameras = localStorage.getItem(SHOW_UNAVAILABLE_CAMERAS_STORAGE_KEY) === '1';
+    } catch (_) { /* storage unavailable */ }
+    const unavailableLegendToggle = $('#map-unavailable-toggle');
+    if (unavailableLegendToggle) unavailableLegendToggle.checked = state.showUnavailableCameras;
 
     // Setup Event Listeners
     setupEventListeners();
@@ -899,6 +907,8 @@ function scheduleDeferredLoads() {
         if (!loaded) return;
         renderServiceStatusBanner();
         if (!document.body.classList.contains('world-tour-active')) refreshVisiblePanelHealth();
+        invalidateMapPointCache();
+        renderMapMarkers();
     }));
 
     enqueueDeferredLoad('quality-summary', 'quality-summary', () => loadQualitySummary().then((loaded) => {
@@ -908,6 +918,7 @@ function scheduleDeferredLoads() {
         if (!document.body.classList.contains('world-tour-active')) {
             refreshVisiblePanelHealth();
         }
+        invalidateMapPointCache();
         renderMapMarkers();
     }));
 
@@ -922,6 +933,7 @@ function scheduleDeferredLoads() {
         updateNearestCctvs();
         renderServiceStatusBanner();
         refreshVisiblePanelHealth();
+        invalidateMapPointCache();
         renderMapMarkers();
     }));
 
@@ -929,6 +941,7 @@ function scheduleDeferredLoads() {
         updateNearestCctvs();
         renderServiceStatusBanner();
         refreshVisiblePanelHealth();
+        invalidateMapPointCache();
         renderMapMarkers();
         updateHighwayMenuAvailability();
     }));
@@ -2167,6 +2180,15 @@ function setupEventListeners() {
             const expanded = legendToggle.getAttribute('aria-expanded') === 'true';
             legendToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
             legendBody.hidden = expanded;
+        });
+    }
+
+    // 지도 범례: 비활성·404 마커 표시 토글(기본 OFF, localStorage 저장)
+    const unavailableToggle = $('#map-unavailable-toggle');
+    if (unavailableToggle) {
+        unavailableToggle.checked = state.showUnavailableCameras;
+        unavailableToggle.addEventListener('change', () => {
+            applyUnavailableMarkerVisibility(unavailableToggle.checked);
         });
     }
 
@@ -10372,17 +10394,53 @@ function clusterMapPoints(items, level) {
     }));
 }
 
-const mapPointCache = { source: null, points: [], byLevel: new Map() };
+const mapPointCache = { source: null, hideUnavailable: null, points: [], hiddenPoints: [], byLevel: new Map() };
 
-/** 지도에 올릴 전국 카메라. 주소가 아예 없는 카메라와, 여러 기관이 함께 올린 같은 장면은 하나만 남긴다. */
-function getMapPoints() {
-    if (mapPointCache.source === state.cctvData) return mapPointCache.points;
+function invalidateMapPointCache() {
+    mapPointCache.source = null;
+    mapPointCache.byLevel.clear();
+}
+
+/**
+ * 지도 마커가 빨간 슬래시(확정 실패)로 그려지는 카메라인가.
+ * 기본 숨김 대상 판정은 renderMapMarkers 의 isMarkerFailureState 와 같은 기준을
+ * 쓰되, 카메라 2만 대를 한 번에 판정하므로 display-health 의 danger 조건을 조회
+ * 없이 재현한다(재생 중인 카메라 판정은 getMapPoints 가 한 번만 모아 거른다).
+ */
+function isUnavailableMapCamera(cctv) {
+    if (!cctv) return false;
+    if (isKnownUnavailableCamera(cctv)) return true;
+    const health = getCameraHealthMeta(cctv);
+    // 지역/소스 집계 경고(DOWN 등)는 개별 카메라 고장으로 보지 않는다(display-health 와 같은 규칙).
+    if (health?.tone === 'danger' && !isAggregateOnlyHealthWarning(cctv, health)) return true;
+    if (['PROBE_FAILING', 'CAMERA_CRITICAL', 'CAMERA_INVESTIGATE', 'UNSUPPORTED', 'QUALITY_DOWN', 'PLAYBACK_ERROR'].includes(health?.status)) return true;
+    const playbackHealth = cctv.id ? state.cameraPlaybackHealth.get(cctv.id) : null;
+    if (playbackHealth && isStoredPlaybackHealthFresh(playbackHealth)
+        && (playbackHealth.status === 'PLAYBACK_ERROR' || playbackHealth.tone === 'danger')) return true;
+    const metrics = normalizeQualitySummary(getCameraQualitySummary(cctv));
+    if (metrics && isRecentQualityEvidence(metrics) && metrics.samples >= 5
+        && (metrics.failureRate >= 0.25 || metrics.successRate < 0.72)) return true;
+    return false;
+}
+
+/** 지금 실제 프레임이 나오고 있는 <video> 의 카메라 id 집합(한 번의 DOM 조회). */
+function getCurrentlyPlayingCameraIds() {
+    const ids = new Set();
+    if (typeof document === 'undefined') return ids;
+    document.querySelectorAll('video[data-active-cctv-id]').forEach(video => {
+        if (video.readyState >= 2 && video.videoWidth > 0 && video.dataset.activeCctvId) {
+            ids.add(video.dataset.activeCctvId);
+        }
+    });
+    return ids;
+}
+
+/** 같은 장면(이름+근접) 중복을 하나만 남기고 지도 좌표 목록으로 만든다. */
+function collectMapPoints(cameras) {
     const scenes = new Map();
     const points = [];
     const cellMeters = SAME_SCENE_PROXIMITY_KM * 1000;
-    (state.cctvData || [])
-        .filter(cctv => cctv && cctv.id && !cctv._noUrl && CctvVisibilityEngine.isVisibleOnMap(cctv)
-            && Number.isFinite(cctv.lat) && Number.isFinite(cctv.lng))
+    cameras
         // 재생이 확인된 카메라가 대표로 남도록 먼저 본다(1 재생 확인, 0 기록 없음, 2 반복 실패).
         .sort((a, b) => [1, 0, 2][a._probeVerdict || 0] - [1, 0, 2][b._probeVerdict || 0])
         .forEach(cctv => {
@@ -10403,10 +10461,46 @@ function getMapPoints() {
             }
             points.push({ id: cctv.id, x, y, cctv });
         });
-    mapPointCache.source = state.cctvData;
-    mapPointCache.points = points;
-    mapPointCache.byLevel.clear();
     return points;
+}
+
+/**
+ * 지도에 올릴 전국 카메라. 주소가 아예 없는 카메라와, 여러 기관이 함께 올린 같은 장면은 하나만 남긴다.
+ * 비활성·404(확정 실패) 마커는 범례 토글(state.showUnavailableCameras)이 OFF 이면 빼고,
+ * 숨긴 카메라는 화면 밖 안내(숨김 대수) 계산을 위해 hiddenPoints 에 따로 담는다.
+ */
+function getMapPoints() {
+    const hideUnavailable = !state.showUnavailableCameras;
+    if (mapPointCache.source === state.cctvData && mapPointCache.hideUnavailable === hideUnavailable) return mapPointCache.points;
+    const candidates = (state.cctvData || [])
+        .filter(cctv => cctv && cctv.id && !cctv._noUrl && CctvVisibilityEngine.isVisibleOnMap(cctv)
+            && Number.isFinite(cctv.lat) && Number.isFinite(cctv.lng));
+    const playingIds = getCurrentlyPlayingCameraIds();
+    const visibleCameras = [];
+    const hiddenCameras = [];
+    candidates.forEach(cctv => {
+        // 지금 이 화면에서 프레임이 나오고 있는 카메라는 실패로 보지 않는다(display-health 와 같음).
+        if (hideUnavailable && !playingIds.has(cctv.id) && isUnavailableMapCamera(cctv)) hiddenCameras.push(cctv);
+        else visibleCameras.push(cctv);
+    });
+    mapPointCache.source = state.cctvData;
+    mapPointCache.hideUnavailable = hideUnavailable;
+    mapPointCache.points = collectMapPoints(visibleCameras);
+    mapPointCache.hiddenPoints = hideUnavailable ? collectMapPoints(hiddenCameras) : [];
+    mapPointCache.byLevel.clear();
+    return mapPointCache.points;
+}
+
+/** 범례 토글: 비활성·404 마커를 다시 보이거나 숨긴다(선택을 localStorage 에 저장). */
+function applyUnavailableMarkerVisibility(showUnavailable) {
+    state.showUnavailableCameras = Boolean(showUnavailable);
+    const toggle = $('#map-unavailable-toggle');
+    if (toggle) toggle.checked = state.showUnavailableCameras;
+    try {
+        localStorage.setItem(SHOW_UNAVAILABLE_CAMERAS_STORAGE_KEY, state.showUnavailableCameras ? '1' : '0');
+    } catch (_) { /* storage unavailable */ }
+    invalidateMapPointCache();
+    renderMapMarkers();
 }
 
 function hideNearbyMapMarkers() {
@@ -10488,7 +10582,8 @@ function renderMapMarkers() {
         state.mapItems.set(group.key, { view: marker, look });
     });
 
-    updateMapCameraCount(points.filter(point => inside(point)).length, points.length);
+    const hiddenInView = mapPointCache.hiddenPoints.filter(point => inside(point)).length;
+    updateMapCameraCount(points.filter(point => inside(point)).length, points.length, hiddenInView);
 }
 
 function createCameraMarkerImage(cctv, health, isSelected = false) {
@@ -10535,11 +10630,22 @@ function zoomIntoMapCluster(items) {
     map.setCenter(new kakao.maps.LatLng((minY + maxY) / 2 / 110950, (minX + maxX) / 2 / 89500));
 }
 
-function updateMapCameraCount(inView, total) {
+function updateMapCameraCount(inView, total, hiddenInView = 0) {
     const label = $('#map-camera-count');
     if (label) label.textContent = `이 화면 ${inView.toLocaleString('ko-KR')}대`;
     const totalLabel = $('#map-camera-total');
     if (totalLabel) totalLabel.textContent = `전국 카메라 ${total.toLocaleString('ko-KR')}대`;
+    const hidden = Math.max(0, Number(hiddenInView) || 0);
+    const hiddenInline = $('#map-hidden-unavailable-count');
+    if (hiddenInline) {
+        hiddenInline.hidden = hidden === 0;
+        hiddenInline.textContent = hidden ? `· ${hidden.toLocaleString('ko-KR')}대 숨김` : '';
+    }
+    const hiddenNote = $('#map-hidden-unavailable-note');
+    if (hiddenNote) {
+        hiddenNote.hidden = hidden === 0;
+        hiddenNote.textContent = hidden ? `현재 화면 비활성·404 ${hidden.toLocaleString('ko-KR')}대 숨김` : '';
+    }
 }
 
 // D안 지도 마커: 다크 스쿼클 + 광학 렌즈 링(활성) · 레드 테두리 + 그레이 렌즈 사선(확정 실패).
