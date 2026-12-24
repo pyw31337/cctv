@@ -195,12 +195,29 @@ def jeju_stream_id(url):
     return sid if q.get("kind") == "K" and JEJU_SHORT_ID.match(sid) else None
 
 
+def is_proxy_wrapped_stream_url(url):
+    """프록시가 감싼 직접 스트림(`/proxy?url=<...m3u8|mp4>`)인가."""
+    try:
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(url or "").query)
+    except Exception:
+        return False
+    inner = (q.get("url") or [""])[0]
+    if not inner.startswith(("http://", "https://")):
+        return False
+    try:
+        return urllib.parse.urlparse(inner).path.lower().endswith((".m3u8", ".mp4"))
+    except Exception:
+        return False
+
+
 def verify_url(url):
     jeju_id = jeju_stream_id(url)
     if jeju_id:
         # 제주는 가정망 중계를 거치고 사이트가 대량 토큰 수집을 금지하므로 천천히 확인한다.
         with _JEJU_SLOTS:
             return verify_resolver(f"{public_proxy_base()}/jeju", urllib.parse.urlencode({"id": jeju_id}), timeout=JEJU_TIMEOUT)
+    if is_proxy_wrapped_stream_url(url):
+        return verify_direct_stream(url)
     parsed = urllib.parse.urlparse(url or "")
     if parsed.path.endswith((".m3u8", ".mp4")):
         return verify_direct_stream(url)
@@ -227,6 +244,13 @@ def try_resurrect(cam):
     # 제주 ITS(kind=K)는 UTIC 정보 API가 비어도 제주 사이트에서 재생된다.
     # 카탈로그 URL에 이미 스트림 id 가 있으므로 그 주소를 앱과 같은 /jeju 경로로 확인한다.
     if jeju_stream_id(cam.get("url")):
+        if verify_url(cam["url"]):
+            return cid, "alive", cam["url"]
+        return cid, "worker_still_404", None
+    if is_proxy_wrapped_stream_url(cam.get("url")):
+        # HRFCO 하천 카메라처럼 프록시로 감싼 직접 HLS(.m3u8) 는 UTIC 정보 API 로
+        # 다시 만들어지는 주소가 아니다. 지금 감싼 주소가 다시 재생되는지 주기적으로
+        # 확인해서 살아나면 그대로 active 로 복귀한다.
         if verify_url(cam["url"]):
             return cid, "alive", cam["url"]
         return cid, "worker_still_404", None

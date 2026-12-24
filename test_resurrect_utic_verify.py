@@ -67,6 +67,49 @@ class VerifyResolverTests(unittest.TestCase):
         self.assertEqual(calls, [ru.ORACLE, ru.WORKER])
 
 
+class ProxyWrappedStreamTests(unittest.TestCase):
+    """프록시로 감싼 직접 HLS(/proxy?url=...m3u8) — 오래 404 로 굳지 않고 주기적으로 재확인한다."""
+
+    PROXY_URL = "https://158.179.194.163.sslip.io/proxy?url=https%3A%2F%2Fcctvlo.hrfco.go.kr%2Flive%2Fcctv116032%2Fhls.m3u8"
+    UTIC_URL = "https://www.utic.go.kr/jsp/map/openDataCctvStream.jsp?cctvid=E1&kind=BB"
+
+    def test_proxy_wrapped_m3u8_is_detected(self):
+        self.assertTrue(ru.is_proxy_wrapped_stream_url(self.PROXY_URL))
+        self.assertFalse(ru.is_proxy_wrapped_stream_url(self.UTIC_URL))
+        self.assertFalse(ru.is_proxy_wrapped_stream_url("https://x/proxy?url=https%3A%2F%2Fexample.com%2Fpage"))
+
+    def test_verify_url_uses_direct_stream_probe(self):
+        with mock.patch.object(ru, "verify_direct_stream", return_value=True) as direct, \
+             mock.patch.object(ru, "verify_resolver") as resolver, \
+             mock.patch.object(ru, "verify_worker") as worker:
+            self.assertTrue(ru.verify_url(self.PROXY_URL))
+        direct.assert_called_once_with(self.PROXY_URL)
+        resolver.assert_not_called()
+        worker.assert_not_called()
+
+    def test_proxy_cam_resurrects_only_when_current_url_plays(self):
+        cam = {"id": "E600001", "url": self.PROXY_URL}
+        with mock.patch.object(ru, "verify_url", return_value=True), \
+             mock.patch.object(ru, "fetch_api_info", side_effect=AssertionError("must not call")):
+            self.assertEqual(ru.try_resurrect(cam), ("E600001", "alive", self.PROXY_URL))
+        with mock.patch.object(ru, "verify_url", return_value=False), \
+             mock.patch.object(ru, "fetch_api_info", side_effect=AssertionError("must not call")):
+            self.assertEqual(ru.try_resurrect(cam), ("E600001", "worker_still_404", None))
+
+    def test_audit_probes_proxy_wrapped_stream_directly(self):
+        from scripts import audit_utic_broken as au
+        self.assertTrue(au.is_direct_stream_url(self.PROXY_URL))
+        self.assertFalse(au.is_direct_stream_url(self.UTIC_URL))
+        cam = {"id": "E600001", "url": self.PROXY_URL}
+        with mock.patch.object(au, "probe_direct_stream", return_value="ok") as direct, \
+             mock.patch.object(au, "probe_resolver") as resolver:
+            self.assertEqual(au.check_one(cam), ("E600001", "ok"))
+        direct.assert_called_once_with(self.PROXY_URL)
+        resolver.assert_not_called()
+        with mock.patch.object(au, "probe_direct_stream", return_value="404"):
+            self.assertEqual(au.check_one(cam), ("E600001", "404"))
+
+
 if __name__ == "__main__":
     unittest.main()
 

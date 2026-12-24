@@ -69,6 +69,25 @@ def is_target(cam):
     return cid.startswith("L") or cid.startswith("E")
 
 
+def is_proxy_wrapped_stream_url(url):
+    """프록시가 감싼 직접 스트림(`/proxy?url=<...m3u8|mp4>`)인가.
+
+    HRFCO 하천 카메라처럼 `https://.../proxy?url=https%3A%2F%2F...m3u8` 형태인
+    주소는 UTIC 해석기(`/utic?cctvid=...`)가 아니라 직접 재생하는 스트림이다.
+    """
+    try:
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(url or "").query)
+    except Exception:
+        return False
+    inner = (q.get("url") or [""])[0]
+    if not inner.startswith(("http://", "https://")):
+        return False
+    try:
+        return urllib.parse.urlparse(inner).path.lower().endswith((".m3u8", ".mp4"))
+    except Exception:
+        return False
+
+
 def is_direct_stream_url(url):
     """이 URL이 이미 재생 가능한 직접 스트림 주소인가.
 
@@ -76,12 +95,14 @@ def is_direct_stream_url(url):
     거치지 않고 그 주소를 직접 찔러야 한다. 워커는 쿼리가 없는 직접 URL에 404를
     내서 멀쩡한 직영 카메라(L180075 마석사거리, L180076 마석윗3)를 broken으로
     찍었다. 직접 스트림은 HTTP 200·정상 HLS 매니페스트로 확인됐다.
+    프록시가 감싼 스트림(/proxy?url=...m3u8)도 같은 이유로 직접 찔러야 한다 —
+    /utic?url=... 로 잘못 물으면 영원히 404 로 남아 복귀하지 못했다.
     """
     try:
         path = urllib.parse.urlparse(url).path.lower()
     except Exception:
         return False
-    return path.endswith(".m3u8") or path.endswith(".mp4") or ".m3u8" in path
+    return path.endswith(".m3u8") or path.endswith(".mp4") or ".m3u8" in path or is_proxy_wrapped_stream_url(url)
 
 
 def probe_direct_stream(url):
