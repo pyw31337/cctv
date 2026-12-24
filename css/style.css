@@ -8528,3 +8528,87 @@ body.highway-route-active .map-legend-control { display: none; }
         padding-right: var(--page-pad-x-mobile);
     }
 }
+
+/* ==========================================================================
+   볼 수 없는 카메라 안내 (2026-12-24)
+   지도에서 누른 빨간(점검) 마커를 다른 카메라로 몰래 바꾸지 않고, 그 카메라의
+   이름·위치·출처·사유를 보여 주며 원할 때만 가까운 정상 카메라로 갈 수 있다.
+   ========================================================================== */
+.video-placeholder.error.unavailable-camera-notice {
+    gap: var(--lds-sp-4, 16px);
+    padding: var(--lds-sp-5, 20px) var(--lds-sp-4, 16px);
+    overflow-y: auto;
+}
+.video-placeholder.error.unavailable-camera-notice .error-message-block {
+    max-width: 420px;
+    align-items: center;
+}
+.unavailable-camera-facts {
+    display: grid;
+    gap: 4px;
+    margin: 2px 0 0;
+    padding: 0;
+    max-width: 380px;
+    font-size: var(--lds-fs-caption, 12px);
+    line-height: 1.45;
+    color: var(--text-secondary);
+    text-align: left;
+}
+.unavailable-camera-facts > div {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+}
+.unavailable-camera-facts dt {
+    flex: 0 0 32px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+.unavailable-camera-facts dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.video-placeholder.error.unavailable-camera-notice .error-actions {
+    justify-content: center;
+    max-width: 100%;
+}
+.nearest-healthy-btn {
+    border: none;
+    padding: var(--lds-sp-3, 12px) var(--lds-sp-5, 20px);
+    border-radius: var(--radius-full);
+    font-size: var(--lds-fs-sm, 13px);
+    font-weight: 700;
+    line-height: 1.35;
+    white-space: normal;
+    word-break: keep-all;
+    max-width: 100%;
+    cursor: pointer;
+    background: var(--accent);
+    color: var(--bg-primary);
+    transition: transform 0.2s ease;
+}
+.nearest-healthy-btn:hover {
+    transform: translateY(-1px);
+}
+.nearest-healthy-btn.pressed {
+    transform: scale(0.96);
+}
+.unavailable-camera-nearest {
+    margin: 0;
+    font-size: var(--lds-fs-caption, 12px);
+    line-height: 1.4;
+    color: var(--text-secondary);
+    text-wrap: balance;
+}
+
+/* 모바일의 영상 레이어는 16:9(56.25vw)라 320px에서 높이 180px뿐이다.
+   볼 수 없는 카메라 안내는 읽을 것(위치·출처·사유·버튼)이 있으므로 안내가
+   열려 있을 때만 프레임을 넉넉한 높이로 열어 준다. */
+@media (max-width: 768px) {
+    .video-layer.is-unavailable-camera .video-layer-content:not(.maximized) .video-frame {
+        aspect-ratio: auto;
+        min-height: min(86vh, 460px);
+        max-height: min(86vh, 460px);
+    }
+}
