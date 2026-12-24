@@ -217,8 +217,6 @@ Object.defineProperty(window, 'LIVE_HEALTH_STATUS_URL', {
     get: () => QUALITY_CONFIG.healthStatusUrl || `${PUBLIC_PROXY_BASE}/health-status`,
     configurable: true
 });
-const MARKER_DANGER_FILTER = 'hue-rotate(145deg) saturate(1.85) contrast(1.08)';
-const MARKER_WARN_FILTER = 'hue-rotate(185deg) saturate(1.55) contrast(1.05)';
 const DEFAULT_QUALITY_SORT_MODE = 'nearest';
 const QUALITY_SORT_MODES = ['nearest', 'urban', 'traffic', 'stability'];
 const QUALITY_SORT_LABELS = {
@@ -367,10 +365,10 @@ const BLOCKED_YOUTUBE_VIDEO_IDS = new Set([
 const SOURCE_META = {
     SPATIC: { label: '서울교통정보', color: '#3b82f6' },
     TOPIS: { label: 'TOPIS', color: '#2563eb' },
-    UTIC: { label: 'UTIC', color: '#94a3b8' },
-    UTIC_DIRECT: { label: 'UTIC 직접영상', color: '#64748b' },
-    UTIC_LEGACY: { label: 'UTIC 구형', color: '#64748b' },
-    UTIC_Z3: { label: 'UTIC 국도', color: '#64748b' },
+    UTIC: { label: 'UTIC', color: '#60a5fa' },
+    UTIC_DIRECT: { label: 'UTIC 직접영상', color: '#93c5fd' },
+    UTIC_LEGACY: { label: 'UTIC 구형', color: '#93c5fd' },
+    UTIC_Z3: { label: 'UTIC 국도', color: '#93c5fd' },
     NTIC: { label: '고속도로', color: '#0ea5e9' },
     BUSAN_ITS: { label: '부산 ITS', color: '#06b6d4' },
     INCHEON_ITS: { label: '인천 ITS', color: '#14b8a6' },
@@ -391,13 +389,13 @@ const SOURCE_META = {
     YT_CUSTOM: { label: 'YouTube', color: '#dc2626' },
     YT: { label: 'YouTube', color: '#dc2626' },
     ICITS: { label: '인천도시공사', color: '#0ea5e9' },
-    UNKNOWN: { label: '기타', color: '#94a3b8' }
+    UNKNOWN: { label: '기타', color: '#cbd5e1' }
 };
 
 function getSourceMeta(cctv) {
     if (!cctv) return SOURCE_META.UNKNOWN;
     const key = (cctv.source || '').toUpperCase();
-    return SOURCE_META[key] || { label: cctv.source || '기타', color: '#94a3b8' };
+    return SOURCE_META[key] || { label: cctv.source || '기타', color: '#cbd5e1' };
 }
 
 function escapeHtml(value) {
@@ -696,7 +694,6 @@ const state = {
 let map = null;
 let syncWindyMap = null;
 const SEARCH_MARKER_SRC = 'https://t1.daumcdn.net/localimg/localimages/07/mapapidoc/marker_red.png';
-const YOUTUBE_MARKER_SRC = 'https://img.icons8.com/color/48/youtube-play.png';
 const markerImageCache = new Map();
 let playbackHealthPersistTimer = null;
 let qualityTelemetryFlushTimer = null;
@@ -10452,18 +10449,26 @@ function renderMapMarkers() {
         }
         const health = getCameraDisplayHealthMeta(cctv, getCameraHealthMeta(cctv));
         const title = `${cctv.name} · ${health.shortLabel}`;
-        const look = `${health.tone}|${title}`;
+        const isSelected = state.activeCctvId === cctv.id;
+        const look = `${health.tone}|${isMarkerFailureState(cctv, health) ? 'failure' : 'active'}|${isSelected ? 'selected' : 'default'}|${title}`;
         const position = new kakao.maps.LatLng(lat, lng);
         if (previous) {
             previous.view.setPosition(position);
             if (previous.look !== look) {
-                previous.view.setImage(createCameraMarkerImage(cctv, health));
+                previous.view.setImage(createCameraMarkerImage(cctv, health, isSelected));
                 previous.view.setTitle(title);
+                try { previous.view.setZIndex(isSelected ? 10 : 1); } catch (_) {}
                 previous.look = look;
             }
             return;
         }
-        const marker = new kakao.maps.Marker({ map, position, title, image: createCameraMarkerImage(cctv, health) });
+        const marker = new kakao.maps.Marker({
+            map,
+            position,
+            title,
+            image: createCameraMarkerImage(cctv, health, isSelected),
+            zIndex: isSelected ? 10 : 1
+        });
         kakao.maps.event.addListener(marker, 'click', () => openVideoLayer(cctv));
         state.mapItems.set(group.key, { view: marker, look });
     });
@@ -10471,9 +10476,10 @@ function renderMapMarkers() {
     updateMapCameraCount(points.filter(point => inside(point)).length, points.length);
 }
 
-function createCameraMarkerImage(cctv, health) {
-    if (cctv.source !== 'YOUTUBE') return createHealthMarkerImage(health);
-    return new kakao.maps.MarkerImage(YOUTUBE_MARKER_SRC, new kakao.maps.Size(32, 32), { offset: new kakao.maps.Point(16, 16) });
+function createCameraMarkerImage(cctv, health, isSelected = false) {
+    // A안: 출처(YouTube 포함)와 세부 톤에 상관없이 같은 고대비 팔레트를 쓴다.
+    // 빨간색은 '확정 실패'에만 쓴다.
+    return createHealthMarkerImage(health, cctv, isSelected);
 }
 
 function createMapClusterOverlay(group) {
@@ -10521,86 +10527,76 @@ function updateMapCameraCount(inView, total) {
     if (totalLabel) totalLabel.textContent = `전국 카메라 ${total.toLocaleString('ko-KR')}대`;
 }
 
-function createHealthMarkerImage(health) {
-    if (!window.kakao || !kakao.maps) return null;
+// A안 지도 마커: 단일 고대비 브랜드 그린 + 확정 실패만 레드.
+// 세부 상태(프레임 확인됨·확인 전·주의 등)는 마커 클릭 후 영상 패널/상세 카드에서 보여 준다.
+const MAP_MARKER_PALETTE = {
+    active: '#16a34a',
+    activeShadow: 'rgba(20, 83, 45, 0.42)',
+    failure: '#dc2626',
+    failureShadow: 'rgba(127, 29, 29, 0.42)',
+    outline: '#ffffff',
+    selectedRing: '#0ea5e9'
+};
+const MAP_MARKER_SIZE = 40;
+const MAP_MARKER_SELECTED_SIZE = 50;
 
-    const tone = health?.tone || 'unknown';
-    if (markerImageCache.has(tone)) {
-        return markerImageCache.get(tone);
-    }
+function isMarkerFailureState(cctv, health) {
+    if (health?.tone === 'danger' || health?.status === 'UNSUPPORTED' || health?.status === 'DISPLAY_DANGER') return true;
+    if (cctv && String(cctv.status || '').toLowerCase() === 'disabled') return true;
+    if (cctv && typeof isKnownUnavailableCamera === 'function' && isKnownUnavailableCamera(cctv)) return true;
+    return false;
+}
 
-    const color = getMarkerHealthColor(health);
-    const shadow = tone === 'danger'
-        ? 'rgba(127, 29, 29, 0.32)'
-        : tone === 'warn'
-            ? 'rgba(120, 53, 15, 0.28)'
-            : tone === 'unknown'
-                ? 'rgba(30, 41, 59, 0.24)'
-                : 'rgba(20, 83, 45, 0.24)';
-    const svg = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
-            <circle cx="18" cy="20" r="12.5" fill="${shadow}"/>
-            <circle cx="18" cy="18" r="13" fill="rgba(255,255,255,.94)" stroke="rgba(15,23,42,.26)" stroke-width="1.25"/>
-            <circle cx="18" cy="18" r="9.2" fill="none" stroke="${color}" stroke-width="4.8"/>
-            <circle cx="18" cy="18" r="4.2" fill="${color}"/>
-            <circle cx="15.1" cy="14.6" r="2" fill="rgba(255,255,255,.58)"/>
+function buildHealthMarkerSvg(fill, shadow, isSelected) {
+    const size = isSelected ? MAP_MARKER_SELECTED_SIZE : MAP_MARKER_SIZE;
+    const scale = size / 38;
+    const focusRing = isSelected
+        ? `<circle cx="19" cy="19" r="17" fill="none" stroke="${MAP_MARKER_PALETTE.selectedRing}" stroke-width="2.2"/>`
+        : '';
+    return `
+        <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 38 38">
+            <defs>
+                <filter id="marker-shadow" x="-30%" y="-30%" width="160%" height="160%">
+                    <feDropShadow dx="0" dy="1.2" stdDeviation="1.2" flood-color="${shadow}"/>
+                </filter>
+            </defs>
+            <g transform="scale(${scale})">
+                ${focusRing}
+                <circle cx="19" cy="19" r="14" fill="${fill}" stroke="${MAP_MARKER_PALETTE.outline}" stroke-width="2" filter="url(#marker-shadow)"/>
+                <g fill="none" stroke="${MAP_MARKER_PALETTE.outline}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="11.6" y="13.8" width="10.2" height="10.4" rx="2.4"/>
+                    <path d="M21.8 16.8 L26.6 14.6 V23.4 L21.8 21.2 Z"/>
+                    <circle cx="16.4" cy="18.6" r="1.4" fill="${MAP_MARKER_PALETTE.outline}" stroke="none"/>
+                </g>
+            </g>
         </svg>
     `.trim();
+}
+
+function createHealthMarkerImage(health, cctv = null, isSelected = false) {
+    if (!window.kakao || !kakao.maps) return null;
+
+    const failure = isMarkerFailureState(cctv, health);
+    const variant = `${failure ? 'failure' : 'active'}:${isSelected ? 'selected' : 'default'}`;
+    if (markerImageCache.has(variant)) {
+        return markerImageCache.get(variant);
+    }
+
+    const fill = failure ? MAP_MARKER_PALETTE.failure : MAP_MARKER_PALETTE.active;
+    const shadow = failure ? MAP_MARKER_PALETTE.failureShadow : MAP_MARKER_PALETTE.activeShadow;
+    const size = isSelected ? MAP_MARKER_SELECTED_SIZE : MAP_MARKER_SIZE;
+    const svg = buildHealthMarkerSvg(fill, shadow, isSelected);
     const image = new kakao.maps.MarkerImage(
         `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
-        new kakao.maps.Size(36, 36),
-        { offset: new kakao.maps.Point(18, 18) }
+        new kakao.maps.Size(size, size),
+        { offset: new kakao.maps.Point(size / 2, size / 2) }
     );
-    markerImageCache.set(tone, image);
+    markerImageCache.set(variant, image);
     return image;
 }
 
-function getMarkerHealthColor(health) {
-    if (!health) return '#94a3b8';
-    if (health.status === 'UNSUPPORTED' || (health.status === 'DOWN' && health.tone === 'danger') || health.tone === 'danger') {
-        return '#ef4444';
-    }
-    if (health.status === 'DEGRADED' || health.tone === 'warn') {
-        return '#f59e0b';
-    }
-    if (health.tone === 'ok-soft') {
-        return '#84cc16';
-    }
-    if (health.status === 'OK' || health.tone === 'ok') {
-        return '#22c55e';
-    }
-    return '#94a3b8';
-}
-
-function getMarkerHealthFilter(health) {
-    if (!health) return '';
-    if (health.status === 'UNSUPPORTED' || (health.status === 'DOWN' && health.tone === 'danger') || health.tone === 'danger') {
-        return MARKER_DANGER_FILTER;
-    }
-    if (health.status === 'DEGRADED' || health.tone === 'warn') {
-        return MARKER_WARN_FILTER;
-    }
-    return '';
-}
-
-function applyMarkerHealthFilter(marker, health, title) {
-    const filter = getMarkerHealthFilter(health);
-    if (!filter) return;
-
-    marker.setOpacity(1);
-    requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-            const container = document.getElementById('kakao-map');
-            if (!container) return;
-
-            const markerImages = Array.from(container.querySelectorAll('img'));
-            const image = markerImages.find(img => img.title === title || img.alt === title);
-            if (!image) return;
-
-            image.style.filter = filter;
-            image.style.opacity = '1';
-        });
-    });
+function getMarkerHealthColor(health, cctv = null) {
+    return isMarkerFailureState(cctv, health) ? MAP_MARKER_PALETTE.failure : MAP_MARKER_PALETTE.active;
 }
 
 function updateSearchMarker(lat, lng) {
@@ -11349,6 +11345,7 @@ function showVideoLayerUrlLoading(cctv) {
     if (!layer || !frame) return;
     cleanupVideo(frame);
     state.activeCctvId = cctv.id;
+    renderMapMarkers();
     const titleEl = $('#video-layer-title');
     if (titleEl) titleEl.textContent = cctv.name || 'CCTV';
     showStreamLoadingIndicator(frame, '영상 주소를 받아오는 중', '주소가 도착하면 자동으로 재생합니다.');
@@ -11410,6 +11407,7 @@ function openVideoLayer(cctv, options = {}) {
     state.autoRetryCounts[cctv.id] = 0;
     cleanupVideo(frame);
     state.activeCctvId = cctv.id;
+    renderMapMarkers();
 
     // Update Title & Controls
     const titleEl = $('#video-layer-title');
@@ -11650,6 +11648,7 @@ function closeVideoLayer() {
     cleanupVideo(frame);
     layer.classList.remove('active');
     state.activeCctvId = null;
+    renderMapMarkers();
     syncUrlState();
 }
 
