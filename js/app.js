@@ -10587,7 +10587,7 @@ function renderMapMarkers() {
 }
 
 function createCameraMarkerImage(cctv, health, isSelected = false) {
-    // A안: 출처(YouTube 포함)와 세부 톤에 상관없이 같은 고대비 팔레트를 쓴다.
+    // D안: 출처(YouTube 포함)와 세부 톤에 상관없이 같은 밝은 그린·화이트 팔레트를 쓴다.
     // 빨간색은 '확정 실패'에만 쓴다.
     return createHealthMarkerImage(health, cctv, isSelected);
 }
@@ -10648,27 +10648,37 @@ function updateMapCameraCount(inView, total, hiddenInView = 0) {
     }
 }
 
-// D안 지도 마커: 다크 스쿼클 + 광학 렌즈 링(활성) · 레드 테두리 + 그레이 렌즈 사선(확정 실패).
+// D안 지도 마커: 밝은 그린·화이트.
+// 개별 활성 카메라 = 화이트 원형 + 그린 테두리 + 그린 닷 렌즈(흰 점·밝은 그린 반짝임).
+// 선택 = 솔리드 그린 원 + 화이트 테두리(반전) + 반투명 그린 헤일로·링.
+// 확정 실패 = 화이트 원형 + 레드 테두리 + 그레이 렌즈 + 화이트 컷아웃 레드 사선.
+// 클러스터(둥근 네모)는 CSS(.map-cluster)에서 그린 스쿼클 + 흰 테두리 + 흰 숫자로 그린다.
 // 세부 상태(프레임 확인됨·확인 전·주의 등)는 마커 클릭 후 영상 패널/상세 카드에서 보여 준다.
 const MAP_MARKER_PALETTE = {
-    body: '#18212f',
-    outline: '#ffffff',
-    lens: '#ffffff',
-    lensSelected: '#34d399',
-    selectedBorder: '#10b981',
-    selectedHalo: 'rgba(16, 185, 129, 0.22)',
+    body: '#ffffff',
+    outline: '#16a34a',
+    lens: '#16a34a',
+    lensCore: '#ffffff',
+    sparkle: '#4ade80',
+    selectedBody: '#16a34a',
+    selectedOutline: '#ffffff',
+    selectedLens: '#ffffff',
+    selectedLensCore: '#16a34a',
+    selectedBorder: '#16a34a',
+    selectedHalo: 'rgba(22, 163, 74, 0.22)',
     failureBody: '#ffffff',
     failure: '#e11d48',
     failureLens: '#94a3b8',
-    shadow: 'rgba(15, 23, 42, 0.34)',
-    failureShadow: 'rgba(225, 29, 72, 0.30)'
+    failureHalo: 'rgba(225, 29, 72, 0.20)',
+    shadow: 'rgba(15, 23, 42, 0.32)',
+    failureShadow: 'rgba(225, 29, 72, 0.28)'
 };
 // 마커 SVG 설계 좌표계(중앙 19,19). viewBox가 렌더 크기로 확대하므로
 // 추가 scale() 변환을 겹치면 안 된다(#195: 이중 확대로 선택 마커 링이 잘렸음).
 const MAP_MARKER_DESIGN_SIZE = 38;
 const MAP_MARKER_SIZE = 40;
 const MAP_MARKER_SELECTED_SIZE = 60;
-// 선택 마커는 에메랄드 헤일로(본체 밖 약 4.5)와 그림자가 SVG 경계에 닿지 않도록
+// 선택 마커는 그린 헤일로(본체 밖 약 4.7)와 그림자가 SVG 경계에 닿지 않도록
 // viewBox를 사방 4만큼 넓혀 그린다(잘림 0px).
 const MAP_MARKER_SELECTED_PAD = 4;
 
@@ -10685,45 +10695,48 @@ function buildHealthMarkerSvg(isSelected, failure = false) {
     const pad = isSelected ? MAP_MARKER_SELECTED_PAD : 0;
     const box = MAP_MARKER_DESIGN_SIZE + pad * 2;
     const shadowId = `marker-shadow-${failure ? 'failure' : 'active'}-${isSelected ? 'selected' : 'default'}`;
-    const bodyFill = failure ? P.failureBody : P.body;
-    const border = failure ? P.failure : (isSelected ? P.selectedBorder : P.outline);
-    const borderWidth = isSelected ? 2.6 : 2.2;
     const shadow = failure ? P.failureShadow : P.shadow;
 
-    // 선택: 에메랄드 테두리 + 은은한 반투명 에메랄드 헤일로(사방 여유 확보)
+    // 선택: 반투명 그린 헤일로 + 그린 링. viewBox 사방 여유(4) 안에 들어가 잘리지 않는다.
     const halo = isSelected
-        ? `<rect x="-0.8" y="-0.6" width="39.6" height="39.6" rx="14" fill="${P.selectedHalo}"/>`
+        ? `<circle cx="19" cy="19" r="18.4" fill="${failure ? P.failureHalo : P.selectedHalo}" stroke="${failure ? P.failure : P.selectedBorder}" stroke-width="1.5"/>`
         : '';
 
+    let body;
     let lens;
     if (failure) {
-        // 확정 실패: 흐린 그레이 광학 렌즈 + 화이트 컷아웃 레드 사선
+        // 확정 실패: 화이트 원형 + 레드 테두리 + 흐린 그레이 렌즈 + 화이트 컷아웃 레드 사선
+        body = `<circle cx="19" cy="19" r="13.9" fill="${P.failureBody}" stroke="${P.failure}" stroke-width="2.6" filter="url(#${shadowId})"/>`;
         lens = `
-            <circle cx="19" cy="19" r="7.15" fill="none" stroke="${P.failureLens}" stroke-width="1.95"/>
-            <circle cx="19" cy="19" r="4.05" fill="${P.failureLens}"/>
-            <circle cx="17.9" cy="17.5" r="0.85" fill="${P.failureBody}"/>
-            <line x1="10.9" y1="27.1" x2="27.1" y2="10.9" stroke="${P.failureBody}" stroke-width="4.2" stroke-linecap="round"/>
-            <line x1="10.9" y1="27.1" x2="27.1" y2="10.9" stroke="${P.failure}" stroke-width="2.3" stroke-linecap="round"/>`;
+            <circle cx="19" cy="19" r="6.7" fill="none" stroke="${P.failureLens}" stroke-width="1.9"/>
+            <circle cx="19" cy="19" r="3.8" fill="${P.failureLens}"/>
+            <circle cx="17.9" cy="17.6" r="0.85" fill="${P.failureBody}"/>
+            <line x1="11.2" y1="26.8" x2="26.8" y2="11.2" stroke="${P.failureBody}" stroke-width="4.2" stroke-linecap="round"/>
+            <line x1="11.2" y1="26.8" x2="26.8" y2="11.2" stroke="${P.failure}" stroke-width="2.3" stroke-linecap="round"/>`;
+    } else if (isSelected) {
+        // 선택(반전): 솔리드 그린 원 + 화이트 테두리 + 흰색 링(원판) + 그린 중앙 점
+        body = `<circle cx="19" cy="19" r="13.4" fill="${P.selectedBody}" stroke="${P.selectedOutline}" stroke-width="2.8" filter="url(#${shadowId})"/>`;
+        lens = `
+            <circle cx="19" cy="19" r="7.2" fill="${P.selectedLens}"/>
+            <circle cx="19" cy="19" r="3.1" fill="${P.selectedLensCore}"/>`;
     } else {
-        // 활성: 화이트(선택 시 민트) 광학 렌즈 링 + 코어(좌상단 반사광) + 우상단 미세 LIVE 점
-        const lensColor = isSelected ? P.lensSelected : P.lens;
+        // 개별 기본: 화이트 원형 + 그린 테두리 + 그린 닷 렌즈(흰 중앙 점 + 우상단 밝은 그린 반짝임)
+        body = `<circle cx="19" cy="19" r="13.9" fill="${P.body}" stroke="${P.outline}" stroke-width="2.6" filter="url(#${shadowId})"/>`;
         lens = `
-            <circle cx="19" cy="19" r="7.15" fill="none" stroke="${lensColor}" stroke-width="1.95"/>
-            <circle cx="19" cy="19" r="4.05" fill="${lensColor}"/>
-            <circle cx="17.9" cy="17.5" r="0.9" fill="${P.body}"/>
-            <circle cx="25.9" cy="12.5" r="2.15" fill="${P.body}"/>
-            <circle cx="25.9" cy="12.5" r="1.3" fill="${lensColor}"/>`;
+            <circle cx="19" cy="19" r="6.7" fill="${P.lens}"/>
+            <circle cx="19" cy="19" r="2.15" fill="${P.lensCore}"/>
+            <circle cx="23.4" cy="14.6" r="1.6" fill="${P.sparkle}"/>`;
     }
 
     return `
         <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${-pad} ${-pad} ${box} ${box}">
             <defs>
                 <filter id="${shadowId}" x="-30%" y="-30%" width="160%" height="160%">
-                    <feDropShadow dx="0" dy="1.3" stdDeviation="1.2" flood-color="${shadow}"/>
+                    <feDropShadow dx="0" dy="1.2" stdDeviation="1.15" flood-color="${shadow}"/>
                 </filter>
             </defs>
             ${halo}
-            <rect x="5.6" y="5.6" width="26.8" height="26.8" rx="7.4" fill="${bodyFill}" stroke="${border}" stroke-width="${borderWidth}" filter="url(#${shadowId})"/>
+            ${body}
             ${lens}
         </svg>
     `.trim();
@@ -10750,7 +10763,7 @@ function createHealthMarkerImage(health, cctv = null, isSelected = false) {
 }
 
 function getMarkerHealthColor(health, cctv = null) {
-    return isMarkerFailureState(cctv, health) ? MAP_MARKER_PALETTE.failure : MAP_MARKER_PALETTE.body;
+    return isMarkerFailureState(cctv, health) ? MAP_MARKER_PALETTE.failure : MAP_MARKER_PALETTE.outline;
 }
 
 function updateSearchMarker(lat, lng) {
