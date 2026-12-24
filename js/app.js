@@ -5696,33 +5696,38 @@ function buildShareUrl(cctv) {
     // 목록은 쓰지 않는다: 패널 id(중복 제거) → 현재 그리드 앞 N대 →
     // 복원 기록 순으로 보이는 패널 수만큼 채운다. 렌더 도중에도
     // URL은 온전한 4개를 유지하고, 새로고침 뒤 복원도 그 4개로 된다.
-    const panelCount = document.querySelectorAll('.video-panel').length;
-    const seenGridIds = new Set();
-    const gridIds = [];
-    const pushGridId = (id) => {
-        if (!id || seenGridIds.has(id)) return;
-        seenGridIds.add(id);
-        gridIds.push(id);
-    };
-    document.querySelectorAll('.video-panel').forEach(p => {
-        pushGridId(p.dataset.cctvId);
-    });
-    if (gridIds.length < panelCount && Array.isArray(state.nearestCctvs)) {
-        state.nearestCctvs.forEach(cctv => {
-            if (gridIds.length >= panelCount) return;
-            if (cctv && cctv.id) pushGridId(cctv.id);
+    // cams는 4분할 그리드 복원용이므로 영상(4분할) 화면에서만 남긴다. 지도 탭
+    // URL에 묻으면 지도를 옮긴 뒤에도 옛 지역 그리드가 남아 다음 로드에서 현재
+    // 지도 주변 목록 맨 앞에 끼어든다 (지도 클릭 → 다른 지역 영상 사고).
+    if (state.mode === 'video') {
+        const panelCount = document.querySelectorAll('.video-panel').length;
+        const seenGridIds = new Set();
+        const gridIds = [];
+        const pushGridId = (id) => {
+            if (!id || seenGridIds.has(id)) return;
+            seenGridIds.add(id);
+            gridIds.push(id);
+        };
+        document.querySelectorAll('.video-panel').forEach(p => {
+            pushGridId(p.dataset.cctvId);
         });
-    }
-    // Fix 4: 부트 직후에는 패널의 dataset.cctvId가 아직 안 채워져 있다
-    // (renderVideoGrid의 슬롯 타이머가 비동기로 채운다). 그 상태에서
-    // syncUrlState가 URL을 갈아쓰면 ?cams=가 사라진다. 패널에 id가
-    // 없으면 state에서 같은 그리드를 읽어 URL을 보존한다. 복원 기록이
-    // 있으면 그것을, 없으면 지금 보이는 그리드 앞 4대를 쓴다.
-    if (gridIds.length < panelCount && Array.isArray(state.restoredGridCctvIds)) {
-        state.restoredGridCctvIds.forEach(pushGridId);
-    }
-    if (gridIds.length > 0) {
-        params.set('cams', gridIds.join(','));
+        if (gridIds.length < panelCount && Array.isArray(state.nearestCctvs)) {
+            state.nearestCctvs.forEach(cctv => {
+                if (gridIds.length >= panelCount) return;
+                if (cctv && cctv.id) pushGridId(cctv.id);
+            });
+        }
+        // Fix 4: 부트 직후에는 패널의 dataset.cctvId가 아직 안 채워져 있다
+        // (renderVideoGrid의 슬롯 타이머가 비동기로 채운다). 그 상태에서
+        // syncUrlState가 URL을 갈아쓰면 ?cams=가 사라진다. 패널에 id가
+        // 없으면 state에서 같은 그리드를 읽어 URL을 보존한다. 복원 기록이
+        // 있으면 그것을, 없으면 지금 보이는 그리드 앞 4대를 쓴다.
+        if (gridIds.length < panelCount && Array.isArray(state.restoredGridCctvIds)) {
+            state.restoredGridCctvIds.forEach(pushGridId);
+        }
+        if (gridIds.length > 0) {
+            params.set('cams', gridIds.join(','));
+        }
     }
     return `${window.location.origin}${window.location.pathname}?${params.toString()}#${MODE_TAB_NAMES.includes(state.mode) ? state.mode : 'video'}`;
 }
@@ -5923,6 +5928,8 @@ function syncUrlState() {
     if (state.mode === 'highway') {
         const params = new URLSearchParams(window.location.search);
         params.set('mode', 'highway');
+        // 고속도로 화면은 4분할 그리드가 아니므로 옛 cams= 를 따라다니게 두지 않는다.
+        params.delete('cams');
         if (state.highwayDetailRoute) params.set('route', state.highwayDetailRoute);
         else params.delete('route');
         // Fix 5: 노선 모드에서 단독을 열면 cctv가 URL에 안 남아
@@ -6604,21 +6611,28 @@ function applyLocalPlacePriority(ordered, lat, lng) {
 }
 
 function isJeiHairSearchContext(lat, lng) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+    // 좌표가 실제로 그 장소 근처일 때만 승격한다. 검색어(키워드)만 남은 채 지도를
+    // 다른 지역으로 옮기면 옛 지역 카메라 4대가 현재 주변 목록 맨 앞에 끼어들어
+    // 빨간 마커 클릭·이전/다음이 엉뚱한 지역으로 갔다.
+    const nearJeiHair = getDistance(lat, lng, 37.5980, 127.1432) <= 3.5
+        || getDistance(lat, lng, 37.5943, 127.1296) <= 3.5;
+    if (nearJeiHair) return true;
     const keyword = getCurrentSearchContextKeyword();
     const jeiKeyword = keyword.includes('제이헤어') || keyword.includes('수택동') || keyword.includes('수택');
-    const nearJeiHair = Number.isFinite(lat)
-        && Number.isFinite(lng)
-        && (getDistance(lat, lng, 37.5980, 127.1432) <= 3.5 || getDistance(lat, lng, 37.5943, 127.1296) <= 3.5);
-    return nearJeiHair || jeiKeyword;
+    return jeiKeyword && (getDistance(lat, lng, 37.5980, 127.1432) <= 5
+        || getDistance(lat, lng, 37.5943, 127.1296) <= 5);
 }
 
 function isCrownMotelSearchContext(lat, lng) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+    // 마찬가지로 '크라운모텔' 검색어가 URL·상태에 남아 있어도 지도 중심이
+    // 마석·화도 일대가 아니면 승격하지 않는다 (예: 크라운모텔 → 하남으로 이동).
+    const nearCrownMotel = getDistance(lat, lng, 37.6509, 127.3111) <= 2.5;
+    if (nearCrownMotel) return true;
     const keyword = getCurrentSearchContextKeyword();
     const crownKeyword = keyword.includes('크라운모텔') || keyword.includes('화도읍') || keyword.includes('마석') || keyword.includes('화도');
-    const nearCrownMotel = Number.isFinite(lat)
-        && Number.isFinite(lng)
-        && getDistance(lat, lng, 37.6509, 127.3111) <= 2.5;
-    return nearCrownMotel || crownKeyword;
+    return crownKeyword && getDistance(lat, lng, 37.6509, 127.3111) <= 5;
 }
 
 // (Mobile 1+3 layout removed by user request — keep simple 2×2 / 1×4 grid.)
@@ -7705,14 +7719,12 @@ function createVideoElement(cctv, sourceIndex = 0) {
         return ph;
     }
     if (sourceIndex === 0 && isUnsupportedBrowserStream(cctv)) {
-        const next = findAnotherNearbyCctv(cctv);
-        if (next && next.id !== cctv.id) {
-            console.log(`[Auto-Bypass] Skipping unsupported stream ${cctv.name}, auto-switching to healthy candidate ${next.name}`);
-            return createVideoElement(next, 0);
-        }
+        // 예전에는 다른 카메라를 찾아 자동으로 바꿔 넣었다. 사용자가 고른 카메라를
+        // 몰래 다른 카메라로 바꾸지 않도록 이 카메라의 사유를 그대로 보여 준다.
+        // 다른 카메라 시도는 안내의 버튼(findAnotherNearbyCctv)을 누를 때만 돈다.
         return createErrorPlaceholder({
             message: '이 카메라는 원본 제공처가 구형 전용 플레이어만 지원합니다',
-            detail: '현재 웹 앱에서는 바로 재생할 수 없어, 대체 카메라를 우선 추천합니다.',
+            detail: '현재 웹 앱에서는 바로 재생할 수 없습니다. 다른 카메라를 골라 보세요.',
             cctv
         });
     }
@@ -9134,8 +9146,11 @@ const GridFailoverController = {
         const activeGridIds = this.getActiveGridCctvIds();
         const activeGridReservationKeys = this.getActiveGridReservationKeys();
 
-        const anchorLat = Number(state.center?.lat) || Number(currentCctv.lat) || 37.5665;
-        const anchorLng = Number(state.center?.lng) || Number(currentCctv.lng) || 126.9780;
+        // 페일오버 후보의 거리 기준은 지금 보고 있는 카메라다. 지도 중심을 쓰면
+        // 지도 가장자리에서 연 카메라가 실패했을 때 엉뚱하게 지도 중심 쪽 카메라로
+        // 끌려갈 수 있다.
+        const anchorLat = Number(currentCctv.lat) || Number(state.center?.lat) || 37.5665;
+        const anchorLng = Number(currentCctv.lng) || Number(state.center?.lng) || 126.9780;
 
         const isFailed = (id) => state.failedSessionCams.has(id);
         const isNotDuplicate = (item) => item?.id !== currentCctv.id
@@ -11377,6 +11392,7 @@ function showVideoLayerUrlLoading(cctv) {
     const frame = $('#video-frame');
     if (!layer || !frame) return;
     cleanupVideo(frame);
+    layer.classList.remove('is-unavailable-camera');
     state.activeCctvId = cctv.id;
     renderMapMarkers();
     const titleEl = $('#video-layer-title');
@@ -11397,9 +11413,127 @@ function showVideoLayerUrlLoading(cctv) {
     }, 30000);
 }
 
+// 사용자가 지도에서 직접 누른 카메라가 '볼 수 없는 카메라'(점검·응답 없음 등)로
+// 판정돼 있어도 다른 카메라로 몰래 바꾸지 않는다. 이 카메라의 이름·위치·출처·
+// 사유를 그대로 보여 주고, 원할 때만 누르는 버튼으로 가장 가까운 정상 카메라를
+// 제안한다. 거리 기준은 반드시 이 카메라의 좌표(cctv.lat/lng)이고, 지도 중심
+// 기준 state.nearestCctvs(옛 위치 목록이 섞일 수 있음)는 쓰지 않는다.
+function findNearestPlayableCamera(sourceCctv, options = {}) {
+    if (!sourceCctv) return null;
+    const sourceLat = Number(sourceCctv.lat);
+    const sourceLng = Number(sourceCctv.lng);
+    if (!Number.isFinite(sourceLat) || !Number.isFinite(sourceLng)) return null;
+    const maxKm = Number.isFinite(options.maxKm) ? options.maxKm : 4.5;
+    const pool = Array.isArray(state.cctvData) ? state.cctvData : [];
+    let best = null;
+    let bestDistance = Infinity;
+    for (const candidate of pool) {
+        if (!candidate || !candidate.id || candidate.id === sourceCctv.id) continue;
+        if (shouldExcludeCctv(candidate)) continue;
+        if (isUnsupportedBrowserStream(candidate)) continue;
+        if (isKnownUnavailableCamera(candidate) || shouldIsolateProblemCamera(candidate)) continue;
+        const lat = Number(candidate.lat);
+        const lng = Number(candidate.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        const distance = getDistance(sourceLat, sourceLng, lat, lng);
+        if (distance > maxKm) continue;
+        const betterTie = Math.abs(distance - bestDistance) <= 1e-9 && best
+            && (candidate._probeVerdict === 1) > (best._probeVerdict === 1);
+        if (distance < bestDistance - 1e-9 || betterTie) {
+            best = candidate;
+            bestDistance = distance;
+        }
+    }
+    return best ? { cctv: best, distanceKm: bestDistance } : null;
+}
+
+function formatCameraLocationLabel(cctv) {
+    if (!cctv) return '';
+    const address = String(cctv.address || cctv.roadAddress || '').trim();
+    if (address) return address;
+    const lat = Number(cctv.lat);
+    const lng = Number(cctv.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        return `위도 ${lat.toFixed(5)}, 경도 ${lng.toFixed(5)}`;
+    }
+    return '위치 정보 없음';
+}
+
+function getCameraUnavailableReason(cctv) {
+    if (!cctv) return { label: '점검 중', detail: '카메라 정보를 찾을 수 없습니다.' };
+    const status = String(cctv.status || '').toLowerCase();
+    const rawReason = String(cctv.health_reason || cctv.disabled_reason || cctv.status_note || '').trim();
+    const reason = rawReason.toLowerCase();
+    if (isUnsupportedBrowserStream(cctv)) {
+        return { label: '웹 재생 미지원', detail: '원본 제공처가 구형 전용 플레이어만 지원해 이 웹 앱에서는 재생할 수 없습니다.' };
+    }
+    if (cctv._noUrl || (!cctvHasUrl(cctv) && cctv._boot !== true)) {
+        // 부트 인덱스 카메라는 URL 샤드를 받기 전이라 url 필드가 없을 뿐이다
+        // (_boot === true, hasUrl 행). 그건 '주소 없음'이 아니므로 상태 사유를 본다.
+        return { label: '영상 주소 없음', detail: '이 카메라의 영상 주소가 아직 등록되지 않았습니다.' };
+    }
+    if (status === 'disabled' || /maintenance|점검/.test(reason)) {
+        return { label: '점검 중', detail: '제공처가 이 카메라를 운영 점검 중입니다.' };
+    }
+    if (/(?:http[_ -]?(?:404|410)|not[_ -]?found|no[_ -]?stream|stream[_ -]?missing|invalid[_ -]?(?:url|stream))/.test(reason)) {
+        return { label: '응답 없음', detail: '제공처 서버가 이 카메라의 영상을 찾지 못했습니다(HTTP 404).' };
+    }
+    return { label: '점검 중', detail: '최근 자동 점검에서 이 카메라의 영상이 확인되지 않았습니다.' };
+}
+
+function createUnavailableCameraPanel(cctv) {
+    const health = cctv._health || getCameraHealthMeta(cctv);
+    const reason = getCameraUnavailableReason(cctv);
+    const sourceMeta = getSourceMeta(cctv);
+    const locationText = formatCameraLocationLabel(cctv);
+    const nearest = findNearestPlayableCamera(cctv);
+    const nearestDistance = nearest
+        ? (nearest.distanceKm < 1 ? `${Math.round(nearest.distanceKm * 1000)}m` : `${nearest.distanceKm.toFixed(1)}km`)
+        : '';
+    const nearestMeta = nearest ? getSourceMeta(nearest.cctv) : null;
+
+    const ph = document.createElement('div');
+    ph.className = 'video-placeholder error unavailable-camera-notice';
+    ph.innerHTML = `
+        <div class="error-message-block unavailable-camera-details">
+            <span class="error-message-icon" aria-hidden="true">📡</span>
+            <span class="error-message-title">지금은 볼 수 없는 카메라</span>
+            <span class="error-message-body">${escapeHtml(cctv.name || 'CCTV')} 영상은 현재 <strong>${escapeHtml(reason.label)}</strong> 상태입니다</span>
+            <dl class="unavailable-camera-facts">
+                <div><dt>위치</dt><dd>${escapeHtml(locationText)}</dd></div>
+                <div><dt>출처</dt><dd>${escapeHtml(sourceMeta.label)}</dd></div>
+                <div><dt>사유</dt><dd>${escapeHtml(reason.label)} · ${escapeHtml(reason.detail)}</dd></div>
+            </dl>
+        </div>
+        <div class="error-actions">
+            ${nearest ? '<button type="button" class="nearest-healthy-btn">이 카메라 기준 가장 가까운 정상 카메라 보기</button>' : ''}
+            <button type="button" class="report-btn">문제 제보</button>
+        </div>
+        ${nearest ? `<p class="unavailable-camera-nearest">가장 가까운 정상 카메라: ${escapeHtml(nearest.cctv.name || 'CCTV')} (${escapeHtml(nearestMeta.label)} · ${nearestDistance})</p>` : ''}
+    `;
+    const nearestBtn = ph.querySelector('.nearest-healthy-btn');
+    if (nearestBtn && nearest) {
+        nearestBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            openVideoLayer(nearest.cctv, { from: nearestBtn });
+        });
+    }
+    const reportBtn = ph.querySelector('.report-btn');
+    if (reportBtn) {
+        reportBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            openIssueReporter(cctv);
+        });
+    }
+    return ph;
+}
+
 function openVideoLayer(cctv, options = {}) {
     if (!cctv) return;
-    if (!cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => openVideoLayer(cctv, options), 2, () => {
+    const knownUnavailable = isKnownUnavailableCamera(cctv);
+    if (!knownUnavailable && !cctvHasUrl(cctv) && retryWithCameraUrl(cctv, () => openVideoLayer(cctv, options), 2, () => {
         // P0-1 guard: only open if the layer is still waiting for THIS camera.
         // closeVideoLayer clears state.activeCctvId and opening another camera
         // replaces it, so a stale callback drops silently instead of popping
@@ -11410,19 +11544,10 @@ function openVideoLayer(cctv, options = {}) {
         showVideoLayerUrlLoading(cctv);
         return;
     }
-    if (isKnownUnavailableCamera(cctv)) {
-        const fallback = state.nearestCctvs.find(candidate => candidate
-            && candidate.id !== cctv.id
-            && !isKnownUnavailableCamera(candidate)
-            && !shouldIsolateProblemCamera(candidate));
-        if (fallback) {
-            openVideoLayer(fallback);
-            return;
-        }
-    }
 
     const layer = $('#video-layer');
     const frame = $('#video-frame');
+    if (layer) layer.classList.toggle('is-unavailable-camera', knownUnavailable);
     const health = cctv._health || getCameraHealthMeta(cctv);
     const distance = Number.isFinite(cctv.distance)
         ? cctv.distance
@@ -11505,7 +11630,11 @@ function openVideoLayer(cctv, options = {}) {
         }
     }
 
-    const video = createVideoElement(cctv);
+    // 볼 수 없는 카메라를 클릭했으면 그 카메라의 안내 패널을 그대로 연다.
+    // (다른 카메라로 자동 전환하지 않는다 — 원하면 안내의 버튼으로만 이동)
+    const video = knownUnavailable
+        ? createUnavailableCameraPanel(displayCctv)
+        : createVideoElement(cctv);
     if (video.tagName === 'VIDEO') {
         video.controls = true;
         video.dataset.activeCctvId = displayCctv.id;
@@ -11680,6 +11809,7 @@ function closeVideoLayer() {
 
     cleanupVideo(frame);
     layer.classList.remove('active');
+    layer.classList.remove('is-unavailable-camera');
     state.activeCctvId = null;
     renderMapMarkers();
     syncUrlState();
@@ -12599,6 +12729,11 @@ function updateRestoredGridCctvForSlot(panel, cctv) {
 
 // 7. Restore Initial Cams on URL Load
 function restoreInitialCams() {
+    // ?cams=는 4분할 그리드 복원용이다. 지도·고속도로·세계·저장 화면에는 그리드가
+    // 보이지 않으므로 무시한다. 지도 탭 URL에 남은 옛 지역 cams=가 현재 지도 주변
+    // 목록(state.nearestCctvs) 맨 앞에 끼어들어, 빨간 마커를 눌렀을 때 다른 지역
+    // 영상이 열리던 사고의 한 경로였다.
+    if (state.mode !== 'video') return;
     const params = new URLSearchParams(window.location.search);
     const camsStr = params.get('cams');
     if (!camsStr) return;
