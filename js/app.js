@@ -10527,18 +10527,29 @@ function updateMapCameraCount(inView, total) {
     if (totalLabel) totalLabel.textContent = `전국 카메라 ${total.toLocaleString('ko-KR')}대`;
 }
 
-// A안 지도 마커: 단일 고대비 브랜드 그린 + 확정 실패만 레드.
+// D안 지도 마커: 다크 스쿼클 + 광학 렌즈 링(활성) · 레드 테두리 + 그레이 렌즈 사선(확정 실패).
 // 세부 상태(프레임 확인됨·확인 전·주의 등)는 마커 클릭 후 영상 패널/상세 카드에서 보여 준다.
 const MAP_MARKER_PALETTE = {
-    active: '#16a34a',
-    activeShadow: 'rgba(20, 83, 45, 0.42)',
-    failure: '#dc2626',
-    failureShadow: 'rgba(127, 29, 29, 0.42)',
+    body: '#18212f',
     outline: '#ffffff',
-    selectedRing: '#0ea5e9'
+    lens: '#ffffff',
+    lensSelected: '#34d399',
+    selectedBorder: '#10b981',
+    selectedHalo: 'rgba(16, 185, 129, 0.22)',
+    failureBody: '#ffffff',
+    failure: '#e11d48',
+    failureLens: '#94a3b8',
+    shadow: 'rgba(15, 23, 42, 0.34)',
+    failureShadow: 'rgba(225, 29, 72, 0.30)'
 };
+// 마커 SVG 설계 좌표계(중앙 19,19). viewBox가 렌더 크기로 확대하므로
+// 추가 scale() 변환을 겹치면 안 된다(#195: 이중 확대로 선택 마커 링이 잘렸음).
+const MAP_MARKER_DESIGN_SIZE = 38;
 const MAP_MARKER_SIZE = 40;
-const MAP_MARKER_SELECTED_SIZE = 50;
+const MAP_MARKER_SELECTED_SIZE = 60;
+// 선택 마커는 에메랄드 헤일로(본체 밖 약 4.5)와 그림자가 SVG 경계에 닿지 않도록
+// viewBox를 사방 4만큼 넓혀 그린다(잘림 0px).
+const MAP_MARKER_SELECTED_PAD = 4;
 
 function isMarkerFailureState(cctv, health) {
     if (health?.tone === 'danger' || health?.status === 'UNSUPPORTED' || health?.status === 'DISPLAY_DANGER') return true;
@@ -10547,28 +10558,52 @@ function isMarkerFailureState(cctv, health) {
     return false;
 }
 
-function buildHealthMarkerSvg(fill, shadow, isSelected) {
+function buildHealthMarkerSvg(isSelected, failure = false) {
+    const P = MAP_MARKER_PALETTE;
     const size = isSelected ? MAP_MARKER_SELECTED_SIZE : MAP_MARKER_SIZE;
-    const scale = size / 38;
-    const focusRing = isSelected
-        ? `<circle cx="19" cy="19" r="17" fill="none" stroke="${MAP_MARKER_PALETTE.selectedRing}" stroke-width="2.2"/>`
+    const pad = isSelected ? MAP_MARKER_SELECTED_PAD : 0;
+    const box = MAP_MARKER_DESIGN_SIZE + pad * 2;
+    const shadowId = `marker-shadow-${failure ? 'failure' : 'active'}-${isSelected ? 'selected' : 'default'}`;
+    const bodyFill = failure ? P.failureBody : P.body;
+    const border = failure ? P.failure : (isSelected ? P.selectedBorder : P.outline);
+    const borderWidth = isSelected ? 2.6 : 2.2;
+    const shadow = failure ? P.failureShadow : P.shadow;
+
+    // 선택: 에메랄드 테두리 + 은은한 반투명 에메랄드 헤일로(사방 여유 확보)
+    const halo = isSelected
+        ? `<rect x="-0.8" y="-0.6" width="39.6" height="39.6" rx="14" fill="${P.selectedHalo}"/>`
         : '';
+
+    let lens;
+    if (failure) {
+        // 확정 실패: 흐린 그레이 광학 렌즈 + 화이트 컷아웃 레드 사선
+        lens = `
+            <circle cx="19" cy="19" r="7.15" fill="none" stroke="${P.failureLens}" stroke-width="1.95"/>
+            <circle cx="19" cy="19" r="4.05" fill="${P.failureLens}"/>
+            <circle cx="17.9" cy="17.5" r="0.85" fill="${P.failureBody}"/>
+            <line x1="10.9" y1="27.1" x2="27.1" y2="10.9" stroke="${P.failureBody}" stroke-width="4.2" stroke-linecap="round"/>
+            <line x1="10.9" y1="27.1" x2="27.1" y2="10.9" stroke="${P.failure}" stroke-width="2.3" stroke-linecap="round"/>`;
+    } else {
+        // 활성: 화이트(선택 시 민트) 광학 렌즈 링 + 코어(좌상단 반사광) + 우상단 미세 LIVE 점
+        const lensColor = isSelected ? P.lensSelected : P.lens;
+        lens = `
+            <circle cx="19" cy="19" r="7.15" fill="none" stroke="${lensColor}" stroke-width="1.95"/>
+            <circle cx="19" cy="19" r="4.05" fill="${lensColor}"/>
+            <circle cx="17.9" cy="17.5" r="0.9" fill="${P.body}"/>
+            <circle cx="25.9" cy="12.5" r="2.15" fill="${P.body}"/>
+            <circle cx="25.9" cy="12.5" r="1.3" fill="${lensColor}"/>`;
+    }
+
     return `
-        <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 38 38">
+        <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${-pad} ${-pad} ${box} ${box}">
             <defs>
-                <filter id="marker-shadow" x="-30%" y="-30%" width="160%" height="160%">
-                    <feDropShadow dx="0" dy="1.2" stdDeviation="1.2" flood-color="${shadow}"/>
+                <filter id="${shadowId}" x="-30%" y="-30%" width="160%" height="160%">
+                    <feDropShadow dx="0" dy="1.3" stdDeviation="1.2" flood-color="${shadow}"/>
                 </filter>
             </defs>
-            <g transform="scale(${scale})">
-                ${focusRing}
-                <circle cx="19" cy="19" r="14" fill="${fill}" stroke="${MAP_MARKER_PALETTE.outline}" stroke-width="2" filter="url(#marker-shadow)"/>
-                <g fill="none" stroke="${MAP_MARKER_PALETTE.outline}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="11.6" y="13.8" width="10.2" height="10.4" rx="2.4"/>
-                    <path d="M21.8 16.8 L26.6 14.6 V23.4 L21.8 21.2 Z"/>
-                    <circle cx="16.4" cy="18.6" r="1.4" fill="${MAP_MARKER_PALETTE.outline}" stroke="none"/>
-                </g>
-            </g>
+            ${halo}
+            <rect x="5.6" y="5.6" width="26.8" height="26.8" rx="7.4" fill="${bodyFill}" stroke="${border}" stroke-width="${borderWidth}" filter="url(#${shadowId})"/>
+            ${lens}
         </svg>
     `.trim();
 }
@@ -10582,10 +10617,8 @@ function createHealthMarkerImage(health, cctv = null, isSelected = false) {
         return markerImageCache.get(variant);
     }
 
-    const fill = failure ? MAP_MARKER_PALETTE.failure : MAP_MARKER_PALETTE.active;
-    const shadow = failure ? MAP_MARKER_PALETTE.failureShadow : MAP_MARKER_PALETTE.activeShadow;
     const size = isSelected ? MAP_MARKER_SELECTED_SIZE : MAP_MARKER_SIZE;
-    const svg = buildHealthMarkerSvg(fill, shadow, isSelected);
+    const svg = buildHealthMarkerSvg(isSelected, failure);
     const image = new kakao.maps.MarkerImage(
         `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
         new kakao.maps.Size(size, size),
@@ -10596,7 +10629,7 @@ function createHealthMarkerImage(health, cctv = null, isSelected = false) {
 }
 
 function getMarkerHealthColor(health, cctv = null) {
-    return isMarkerFailureState(cctv, health) ? MAP_MARKER_PALETTE.failure : MAP_MARKER_PALETTE.active;
+    return isMarkerFailureState(cctv, health) ? MAP_MARKER_PALETTE.failure : MAP_MARKER_PALETTE.body;
 }
 
 function updateSearchMarker(lat, lng) {

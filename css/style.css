@@ -8148,10 +8148,12 @@ body.highway-route-active .map-legend-control { display: none; }
     backdrop-filter: blur(8px);
 }
 .map-legend-toggle-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #16a34a;
+    width: 12px;
+    height: 12px;
+    border-radius: 4px;
+    background:
+        radial-gradient(circle closest-side, #ffffff 0 27%, transparent 29% 41%, #ffffff 43% 55%, transparent 57%),
+        #18212f;
     box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
 }
 .map-legend-body {
@@ -8181,9 +8183,33 @@ body.highway-route-active .map-legend-control { display: none; }
     display: inline-block;
     flex-shrink: 0;
 }
-.legend-swatch.is-ok { background: #16a34a; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.95); }
-.legend-swatch.is-danger { background: #dc2626; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.95); }
-.legend-swatch.is-cluster { background: #16a34a; border-radius: 3px; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.95); }
+/* D안 마커 범례 — 마커와 같은 다크 스쿼클 + 광학 렌즈 링(활성) / 레드 테두리 사선(확정 실패) */
+.legend-swatch.is-ok,
+.legend-swatch.is-danger,
+.legend-swatch.is-cluster {
+    width: 14px;
+    height: 14px;
+    border-radius: 4.5px;
+}
+.legend-swatch.is-ok {
+    background:
+        radial-gradient(circle closest-side, #ffffff 0 27%, transparent 29% 41%, #ffffff 43% 55%, transparent 57%),
+        #18212f;
+    box-shadow: 0 0 0 1.5px #ffffff, 0 1px 3px rgba(15, 23, 42, 0.45);
+}
+.legend-swatch.is-danger {
+    background:
+        linear-gradient(45deg, transparent 43%, #e11d48 44% 56%, transparent 57%),
+        radial-gradient(circle closest-side, #94a3b8 0 27%, transparent 29% 41%, #94a3b8 43% 55%, transparent 57%),
+        #ffffff;
+    box-shadow: 0 0 0 1.5px #e11d48, 0 1px 3px rgba(15, 23, 42, 0.28);
+}
+.legend-swatch.is-cluster {
+    background:
+        radial-gradient(circle closest-side, #34d399 0 32%, transparent 34%),
+        #18212f;
+    box-shadow: 0 0 0 1.5px #ffffff, 0 1px 3px rgba(15, 23, 42, 0.45);
+}
 .map-legend-total { font-size: 13px; font-weight: 800; }
 
 /* 카메라 묶음 — 낱개 카메라(원)와 구분되도록 둥근 네모 */
@@ -8195,8 +8221,8 @@ body.highway-route-active .map-legend-control { display: none; }
     padding: 0 6px;
     border: 2px solid #fff;
     border-radius: 12px;
-    background: #16a34a;
-    color: #fff;
+    background: #18212f;
+    color: #34d399;
     font: inherit;
     font-size: 13px;
     font-weight: 800;
