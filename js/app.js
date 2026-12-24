@@ -10537,8 +10537,14 @@ const MAP_MARKER_PALETTE = {
     outline: '#ffffff',
     selectedRing: '#0ea5e9'
 };
+// 마커 SVG 설계 좌표계(중앙 19,19). viewBox가 렌더 크기로 확대하므로
+// 추가 scale() 변환을 겹치면 안 된다(예전 이중 확대로 포커스 링이 잘렸음).
+const MAP_MARKER_DESIGN_SIZE = 38;
 const MAP_MARKER_SIZE = 40;
-const MAP_MARKER_SELECTED_SIZE = 50;
+const MAP_MARKER_SELECTED_SIZE = 60;
+// 선택 마커는 포커스 링(바깥 반지름 17 + stroke 1.1 = 18.1)과 그림자가
+// SVG 경계에 닿지 않도록 viewBox를 사방 4만큼 넓혀 그린다.
+const MAP_MARKER_SELECTED_PAD = 4;
 
 function isMarkerFailureState(cctv, health) {
     if (health?.tone === 'danger' || health?.status === 'UNSUPPORTED' || health?.status === 'DISPLAY_DANGER') return true;
@@ -10549,26 +10555,26 @@ function isMarkerFailureState(cctv, health) {
 
 function buildHealthMarkerSvg(fill, shadow, isSelected) {
     const size = isSelected ? MAP_MARKER_SELECTED_SIZE : MAP_MARKER_SIZE;
-    const scale = size / 38;
+    const pad = isSelected ? MAP_MARKER_SELECTED_PAD : 0;
+    const box = MAP_MARKER_DESIGN_SIZE + pad * 2;
+    const shadowId = `marker-shadow-${fill.replace(/[^a-z0-9]/gi, '')}`;
     const focusRing = isSelected
         ? `<circle cx="19" cy="19" r="17" fill="none" stroke="${MAP_MARKER_PALETTE.selectedRing}" stroke-width="2.2"/>`
         : '';
     return `
-        <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 38 38">
+        <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${-pad} ${-pad} ${box} ${box}">
             <defs>
-                <filter id="marker-shadow" x="-30%" y="-30%" width="160%" height="160%">
+                <filter id="${shadowId}" x="-30%" y="-30%" width="160%" height="160%">
                     <feDropShadow dx="0" dy="1.2" stdDeviation="1.2" flood-color="${shadow}"/>
                 </filter>
             </defs>
-            <g transform="scale(${scale})">
-                ${focusRing}
-                <circle cx="19" cy="19" r="14" fill="${fill}" stroke="${MAP_MARKER_PALETTE.outline}" stroke-width="2" filter="url(#marker-shadow)"/>
-                <g fill="none" stroke="${MAP_MARKER_PALETTE.outline}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="11.6" y="13.8" width="10.2" height="10.4" rx="2.4"/>
-                    <path d="M21.8 16.8 L26.6 14.6 V23.4 L21.8 21.2 Z"/>
-                    <circle cx="16.4" cy="18.6" r="1.4" fill="${MAP_MARKER_PALETTE.outline}" stroke="none"/>
-                </g>
+            <circle cx="19" cy="19" r="14" fill="${fill}" stroke="${MAP_MARKER_PALETTE.outline}" stroke-width="2" filter="url(#${shadowId})"/>
+            <g fill="none" stroke="${MAP_MARKER_PALETTE.outline}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="11.6" y="13.8" width="10.2" height="10.4" rx="2.4"/>
+                <path d="M21.8 16.8 L26.6 14.6 V23.4 L21.8 21.2 Z"/>
+                <circle cx="16.4" cy="18.6" r="1.4" fill="${MAP_MARKER_PALETTE.outline}" stroke="none"/>
             </g>
+            ${focusRing}
         </svg>
     `.trim();
 }
