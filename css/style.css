@@ -8150,11 +8150,11 @@ body.highway-route-active .map-legend-control { display: none; }
 .map-legend-toggle-dot {
     width: 12px;
     height: 12px;
-    border-radius: 4px;
+    border-radius: 50%;
     background:
-        radial-gradient(circle closest-side, #ffffff 0 27%, transparent 29% 41%, #ffffff 43% 55%, transparent 57%),
-        #18212f;
-    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
+        radial-gradient(circle closest-side, #16a34a 0 30%, transparent 32%),
+        #ffffff;
+    box-shadow: 0 0 0 1.5px #16a34a, 0 1px 3px rgba(15, 23, 42, 0.3);
 }
 .map-legend-body {
     padding: 10px 12px;
@@ -8185,21 +8185,22 @@ body.highway-route-active .map-legend-control { display: none; }
     display: inline-block;
     flex-shrink: 0;
 }
-/* D안 마커 범례 — 마커와 같은 다크 스쿼클 + 광학 렌즈 링(활성) / 레드 테두리 사선(확정 실패) */
+/* D안 마커 범례 — 활성 카메라 = 화이트·그린 원형(그린 닷 렌즈), 클러스터 = 그린 스쿼클 */
 .legend-swatch.is-ok,
 .legend-swatch.is-danger,
 .legend-swatch.is-cluster {
     width: 14px;
     height: 14px;
-    border-radius: 4.5px;
 }
 .legend-swatch.is-ok {
+    border-radius: 50%;
     background:
-        radial-gradient(circle closest-side, #ffffff 0 27%, transparent 29% 41%, #ffffff 43% 55%, transparent 57%),
-        #18212f;
-    box-shadow: 0 0 0 1.5px #ffffff, 0 1px 3px rgba(15, 23, 42, 0.45);
+        radial-gradient(circle closest-side, #16a34a 0 30%, transparent 32%),
+        #ffffff;
+    box-shadow: 0 0 0 1.5px #16a34a, 0 1px 3px rgba(15, 23, 42, 0.3);
 }
 .legend-swatch.is-danger {
+    border-radius: 50%;
     background:
         linear-gradient(45deg, transparent 43%, #e11d48 44% 56%, transparent 57%),
         radial-gradient(circle closest-side, #94a3b8 0 27%, transparent 29% 41%, #94a3b8 43% 55%, transparent 57%),
@@ -8207,10 +8208,9 @@ body.highway-route-active .map-legend-control { display: none; }
     box-shadow: 0 0 0 1.5px #e11d48, 0 1px 3px rgba(15, 23, 42, 0.28);
 }
 .legend-swatch.is-cluster {
-    background:
-        radial-gradient(circle closest-side, #34d399 0 32%, transparent 34%),
-        #18212f;
-    box-shadow: 0 0 0 1.5px #ffffff, 0 1px 3px rgba(15, 23, 42, 0.45);
+    border-radius: 4.5px;
+    background: #16a34a;
+    box-shadow: 0 0 0 1.5px #ffffff, 0 1px 3px rgba(15, 23, 42, 0.4);
 }
 .map-legend-total { font-size: 13px; font-weight: 800; }
 /* 비활성·404 마커 기본 숨김 + 범례 토글 */
@@ -8245,8 +8245,8 @@ body.highway-route-active .map-legend-control { display: none; }
     cursor: pointer;
 }
 .map-legend-checkbox:checked {
-    border-color: #10b981;
-    background: #10b981;
+    border-color: #16a34a;
+    background: #16a34a;
 }
 .map-legend-checkbox:checked::after {
     content: '';
@@ -8260,7 +8260,7 @@ body.highway-route-active .map-legend-control { display: none; }
     transform: rotate(45deg);
 }
 .map-legend-checkbox:focus-visible {
-    outline: 2px solid #34d399;
+    outline: 2px solid #4ade80;
     outline-offset: 2px;
 }
 .map-legend-hidden-note {
@@ -8271,29 +8271,29 @@ body.highway-route-active .map-legend-control { display: none; }
 }
 .map-legend-hidden-note[hidden] { display: none; }
 
-/* 카메라 묶음 — 낱개 카메라(원)와 구분되도록 둥근 네모 */
+/* 카메라 묶음 — 낱개 카메라(화이트·그린 원)와 구분되도록 그린 둥근 네모(스쿼클) + 흰 테두리 + 굵은 흰 숫자 */
 .map-cluster {
     display: grid;
     place-items: center;
     min-width: 40px;
     height: 40px;
     padding: 0 6px;
-    border: 2px solid #fff;
+    border: 2px solid #ffffff;
     border-radius: 12px;
-    background: #18212f;
-    color: #34d399;
+    background: #16a34a;
+    color: #ffffff;
     font: inherit;
     font-size: 13px;
     font-weight: 800;
     line-height: 1;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.45);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.32);
 }
 .map-cluster.is-sm { min-width: 32px; height: 32px; padding: 0 4px; border-radius: 10px; }
-.map-cluster.is-lg { min-width: 46px; height: 46px; font-size: 14px; }
-.map-cluster.is-xl { min-width: 54px; height: 50px; font-size: 15px; }
-.map-cluster:hover { filter: brightness(1.12); }
+.map-cluster.is-lg { min-width: 46px; height: 46px; border-radius: 14px; font-size: 14px; }
+.map-cluster.is-xl { min-width: 54px; height: 50px; border-radius: 16px; font-size: 15px; }
+.map-cluster:hover { filter: brightness(1.08); }
 .map-cluster:focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }
 .legend-swatch.is-ring { background: #38bdf8; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
 .legend-swatch.is-pin { background: #ef4444; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
