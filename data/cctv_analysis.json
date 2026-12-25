@@ -1,19 +1,19 @@
 {
  "schema": "lets_cctv_analysis_v1",
- "generated_at": "2026-12-25T06:03:27.516962+00:00",
+ "generated_at": "2026-12-25T18:44:04.111795+00:00",
  "ok": true,
  "metrics_count": 4,
  "sections": {
   "catalog": {
    "source": "cctv_data.json",
    "records": 21064,
-   "active": 19575,
+   "active": 19640,
    "unique_ids": 21064,
    "duplicate_ids": 0,
    "duplicate_urls": 10,
    "with_coords": 21064,
    "with_address": 553,
-   "with_backup_urls": 1708,
+   "with_backup_urls": 1698,
    "by_source": [
     {
      "key": "UTIC",
@@ -117,63 +117,63 @@
    "playback_kinds": {
     "youtube": 19,
     "direct_stream": 2143,
-    "other_http": 3034,
-    "utic_proxy": 14595,
-    "empty": 1273
+    "other_http": 2724,
+    "utic_proxy": 14591,
+    "empty": 1587
    },
-   "url_placeholder_like": 374
+   "url_placeholder_like": 450
   },
   "playability": {
-   "generated_at": "2026-12-24T23:55:48Z",
+   "generated_at": "2026-12-25T13:59:32Z",
    "domestic_total": 21064,
-   "recently_verified_in_app": 14981,
-   "verified_retention_rate": 0.7112,
-   "native_or_proxy_candidate": 2476,
-   "strict_removed_if_verified_only": 6083,
+   "recently_verified_in_app": 14639,
+   "verified_retention_rate": 0.695,
+   "native_or_proxy_candidate": 2472,
+   "strict_removed_if_verified_only": 6425,
    "verified_by_source_top": [
     {
      "key": "UTIC",
-     "count": 10893
+     "count": 10563
     },
     {
      "key": "GITS",
-     "count": 2682
+     "count": 2708
     },
     {
      "key": "SPATIC",
-     "count": 406
+     "count": 410
     },
     {
      "key": "BUSAN_ITS",
-     "count": 299
+     "count": 297
     },
     {
      "key": "DAEGU",
-     "count": 149
+     "count": 152
     },
     {
      "key": "NTIC",
-     "count": 113
+     "count": 115
     }
    ],
-   "world_total": 1752,
-   "world_strict_in_app_playable": 1739,
-   "world_strict_retention_rate": 0.9926,
+   "world_total": 1757,
+   "world_strict_in_app_playable": 1718,
+   "world_strict_retention_rate": 0.9778,
    "delta_since_previous": {
     "domestic.recently_verified_in_app": 0,
     "domestic.strict_removed_if_verified_only": 0,
     "domestic.total": 0,
-    "world.strict_in_app_playable": -7,
-    "world.strict_removed_if_in_app_only": 7,
+    "world.strict_in_app_playable": 0,
+    "world.strict_removed_if_in_app_only": 0,
     "world.total": 0
    }
   },
   "canary": {
-   "generated_at": "2026-12-25T02:04:23Z",
+   "generated_at": "2026-12-25T11:15:20Z",
    "overall_status": "SERVICE_IMPACT",
    "severity": "danger",
    "cameras_checked": 66,
-   "cameras_failed": 36,
+   "cameras_failed": 34,
    "regions": [
     {
      "region": "daejeon",
@@ -199,26 +199,26 @@
     {
      "region": "jeju",
      "checked": 12,
-     "failed": 8,
-     "failure_rate": 0.6667,
+     "failed": 10,
+     "failure_rate": 0.8333,
      "dominant_failure": "hls_playlist_error"
-    },
-    {
-     "region": "namyangju",
-     "checked": 10,
-     "failed": 3,
-     "failure_rate": 0.3,
-     "dominant_failure": "network_error"
     },
     {
      "region": "guri",
      "checked": 10,
-     "failed": 1,
-     "failure_rate": 0.1,
-     "dominant_failure": "network_error"
+     "failed": 0,
+     "failure_rate": 0.0,
+     "dominant_failure": null
     },
     {
      "region": "highway_seoul",
+     "checked": 10,
+     "failed": 0,
+     "failure_rate": 0.0,
+     "dominant_failure": null
+    },
+    {
+     "region": "namyangju",
      "checked": 10,
      "failed": 0,
      "failure_rate": 0.0,
@@ -237,7 +237,7 @@
   }
  },
  "quality": {
-  "issue_count": 5,
+  "issue_count": 6,
   "issues": [
    {
     "severity": "low",
@@ -250,28 +250,35 @@
     "severity": "high",
     "key": "bad-url",
     "title": "재생주소가 비었거나 형식이 잘못된 카메라",
-    "detail": "1273건 — 재생할 수 없는 목록이에요.",
-    "count": 1273
+    "detail": "1587건 — 재생할 수 없는 목록이에요.",
+    "count": 1587
    },
    {
     "severity": "low",
     "key": "placeholder-url",
     "title": "주소에 빈 값(null·%25)이 섞인 카메라",
-    "detail": "374건 — 원천 데이터의 인코딩 오류로 보여요.",
-    "count": 374
+    "detail": "450건 — 원천 데이터의 인코딩 오류로 보여요.",
+    "count": 450
    },
    {
     "severity": "high",
     "key": "canary",
     "title": "핵심 카나리 재생이 실패하고 있어요",
-    "detail": "카나리 상태 SERVICE_IMPACT(danger) · 검사 66대 중 실패 36대",
+    "detail": "카나리 상태 SERVICE_IMPACT(danger) · 검사 66대 중 실패 34대",
     "count": null
    },
    {
     "severity": "medium",
     "key": "region-fail",
     "title": "절반 이상 실패한 지역이 있어요",
-    "detail": "daejeon 100%, dokdo 100%, jindo 100%, jeju 67%",
+    "detail": "daejeon 100%, dokdo 100%, jindo 100%, jeju 83%",
+    "count": null
+   },
+   {
+    "severity": "medium",
+    "key": "retention",
+    "title": "재생 확인률이 70% 아래예요",
+    "detail": "최근 앱 내 재생 확인 14639/21064 (69.5%)",
     "count": null
    }
   ]
