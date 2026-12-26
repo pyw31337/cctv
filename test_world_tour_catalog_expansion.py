@@ -11,17 +11,32 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import build_world_tour_cams as world  # noqa: E402
 
 VALID_REGIONS = {'Europe', 'Asia', 'North America', 'South America', 'Oceania', 'Africa'}
+# 재생 감사(audit_world_tour_playability)가 '일시 차단·휴면'으로 판정해 숨겨 둔 상태.
+AUDIT_HIDDEN_PLAYBACK_STATUSES = {'source-only', 'unavailable', 'embed_disabled'}
+
+
+def is_audit_hidden(item):
+    """감사가 의도적으로 숨김 유지 중인 항목인지.
+
+    감사는 재생 불가 항목을 지우지 않고 sourceOnly + hiddenSince + 실패 판정(failureKind,
+    nextReviewAt)으로 남겨 두고 다음 감사에서 자동 복구한다. 그런 항목만 재생 불가를 허용한다.
+    """
+    return (
+        bool(item.get('hiddenSince'))
+        and bool(item.get('sourceOnly'))
+        and str(item.get('playbackStatus') or '') in AUDIT_HIDDEN_PLAYBACK_STATUSES
+    )
 
 
 class WorldTourCatalogExpansionTest(unittest.TestCase):
-    def test_catalog_contains_only_directly_playable_valid_entries(self):
+    def test_catalog_exposes_only_playable_or_audit_hidden_entries(self):
         data = json.loads((ROOT / 'data' / 'world_tour_cams.json').read_text(encoding='utf-8'))
         items = data.get('items', [])
         self.assertGreaterEqual(len(items), 1500)
 
         seen_ids = set()
         seen_vids = set()
-        region_counts = {}
+        playable_region_counts = {}
         for item in items:
             cid = item.get('id')
             self.assertTrue(cid, 'Missing camera id')
@@ -42,8 +57,15 @@ class WorldTourCatalogExpansionTest(unittest.TestCase):
 
             region = item.get('region')
             self.assertIn(region, VALID_REGIONS, f'Invalid region for {cid}: {region}')
-            region_counts[region] = region_counts.get(region, 0) + 1
 
+            if is_audit_hidden(item):
+                # 재생 불가로 숨김 유지 중인 항목: 근거(failureKind)와 재검사 예약이 있어야 하며,
+                # 노출 목록·지역 하한 집계에서는 빠진다.
+                self.assertTrue(item.get('failureKind'), f'Hidden item without failure evidence: {cid}')
+                self.assertTrue(item.get('nextReviewAt'), f'Hidden item without next review: {cid}')
+                continue
+
+            # 노출/직접 재생 대상으로 표시된 항목은 반드시 직접 재생 가능하고 유효해야 한다.
             self.assertFalse(item.get('sourceOnly'), f'sourceOnly item in playable catalog: {cid}')
             self.assertEqual(item.get('playbackStatus'), 'verified', f'Unverified item: {cid}')
             self.assertNotEqual(item.get('directPlaybackStatus'), 'source_site_only', f'source_site_only item: {cid}')
@@ -51,10 +73,13 @@ class WorldTourCatalogExpansionTest(unittest.TestCase):
                 item.get('videoId') or item.get('embedUrl') or item.get('playUrl'),
                 f'Missing stream URL for {cid}',
             )
+            playable_region_counts[region] = playable_region_counts.get(region, 0) + 1
 
-        self.assertGreaterEqual(region_counts.get('Asia', 0), 400)
-        self.assertGreaterEqual(region_counts.get('Europe', 0), 600)
-        self.assertGreaterEqual(region_counts.get('North America', 0), 250)
+        # 지역 하한은 실제로 노출·재생되는 항목 기준으로 센다.
+        self.assertGreaterEqual(sum(playable_region_counts.values()), 1500)
+        self.assertGreaterEqual(playable_region_counts.get('Asia', 0), 400)
+        self.assertGreaterEqual(playable_region_counts.get('Europe', 0), 600)
+        self.assertGreaterEqual(playable_region_counts.get('North America', 0), 250)
 
     def test_curated_playable_items_load_and_respect_retired(self):
         curated = world.curated_playable_items()
