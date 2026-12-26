@@ -97,6 +97,36 @@ class WorldTourPlayabilityHistoryTests(unittest.TestCase):
         self.assertEqual(policy["classification"], "transient_delivery")
         self.assertEqual(policy["review_interval_days"], 1)
 
+    def test_embed_recheck_success_overwrites_stale_source_site_only(self):
+        # 한 번 실패해 source_site_only 로 남은 항목도 embed 재검사가 성공하면
+        # 정상 값(trusted_provider_embed)으로 덮어써야 한다.
+        item = {
+            "id": "aurorainfo-skibotn-all-sky", "title": "Skibotn", "sourceType": "aurorainfo",
+            "embedUrl": "https://example.test/embed/widget",
+            "playbackStatus": "source-only", "directPlaybackStatus": "source_site_only",
+            "sourceOnly": True, "sourceOnlyReason": "embed_url_probe_failed",
+        }
+        with patch.object(audit, "probe_embed_url", return_value=(True, "http_200_ok")):
+            recovered = audit.audit_item(dict(item))
+        self.assertEqual(recovered["playbackStatus"], "verified")
+        self.assertFalse(recovered["sourceOnly"])
+        self.assertEqual(recovered["directPlaybackStatus"], "trusted_provider_embed")
+        self.assertNotIn("sourceOnlyReason", recovered)
+
+    def test_embed_recheck_failure_marks_source_site_only(self):
+        item = {
+            "id": "embed-fail", "title": "Embed Fail", "sourceType": "aurorainfo",
+            "embedUrl": "https://example.test/embed/widget",
+            "playbackStatus": "verified", "directPlaybackStatus": "trusted_provider_embed",
+            "sourceOnly": False,
+        }
+        with patch.object(audit, "probe_embed_url", return_value=(False, "URLError: reset")):
+            failed = audit.audit_item(dict(item))
+        self.assertEqual(failed["playbackStatus"], "source-only")
+        self.assertTrue(failed["sourceOnly"])
+        self.assertEqual(failed["directPlaybackStatus"], "source_site_only")
+        self.assertEqual(failed["sourceOnlyReason"], "embed_url_probe_failed")
+
 
 if __name__ == "__main__":
     unittest.main()
