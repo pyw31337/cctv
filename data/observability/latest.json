@@ -1,7 +1,7 @@
 {
   "schema": "lets_observability_v1",
-  "run_id": "cctv-20261225T184403Z",
-  "observed_at": "2026-12-25T18:44:03.969641+00:00",
+  "run_id": "cctv-20261226T055618Z",
+  "observed_at": "2026-12-26T05:56:18.784517+00:00",
   "service_id": "cctv",
   "source": "persisted_cctv_catalog+analysis",
   "stages": {
@@ -16,7 +16,7 @@
       "metrics": 4,
       "quality_issue_count": 6,
       "detail": "카탈로그·재생 가능성·카나리·품질 요약 분석",
-      "last_success_at": "2026-12-25T18:44:03.969641+00:00"
+      "last_success_at": "2026-12-26T05:56:18.784517+00:00"
     },
     "quality": {
       "status": "success",
@@ -29,21 +29,21 @@
   },
   "counts": {
     "records": 21064,
-    "active": 19640,
+    "active": 19643,
     "with_coords": 21064,
     "duplicate_ids": 0,
     "recently_verified_in_app": 14639,
     "verified_retention_rate": 0.695,
     "canary_checked": 66,
-    "canary_failed": 34,
+    "canary_failed": 36,
     "quality_issues": 6
   },
   "artifacts": {
-    "catalog": "7366310b148be402b2636f10d38bf9a951a5b653e901572f70db41f3e3f84101"
+    "catalog": "6bf4ae6fc4ef620835c756a15f815b07eae8326627cffd81e0dc4f5e4a755366"
   },
   "analysis": {
     "schema": "lets_cctv_analysis_v1",
-    "generated_at": "2026-12-25T18:44:04.111795+00:00",
+    "generated_at": "2026-12-26T05:56:18.894373+00:00",
     "metrics_count": 4,
     "quality": {
       "issue_count": 6,
@@ -59,8 +59,8 @@
           "severity": "high",
           "key": "bad-url",
           "title": "재생주소가 비었거나 형식이 잘못된 카메라",
-          "detail": "1587건 — 재생할 수 없는 목록이에요.",
-          "count": 1587
+          "detail": "1050건 — 재생할 수 없는 목록이에요.",
+          "count": 1050
         },
         {
           "severity": "low",
@@ -73,14 +73,14 @@
           "severity": "high",
           "key": "canary",
           "title": "핵심 카나리 재생이 실패하고 있어요",
-          "detail": "카나리 상태 SERVICE_IMPACT(danger) · 검사 66대 중 실패 34대",
+          "detail": "카나리 상태 SERVICE_IMPACT(danger) · 검사 66대 중 실패 36대",
           "count": null
         },
         {
           "severity": "medium",
           "key": "region-fail",
           "title": "절반 이상 실패한 지역이 있어요",
-          "detail": "daejeon 100%, dokdo 100%, jindo 100%, jeju 83%",
+          "detail": "daejeon 100%, dokdo 100%, jeju 100%, jindo 100%",
           "count": null
         },
         {
@@ -96,13 +96,13 @@
       "catalog": {
         "source": "cctv_data.json",
         "records": 21064,
-        "active": 19640,
+        "active": 19643,
         "unique_ids": 21064,
         "duplicate_ids": 0,
         "duplicate_urls": 10,
         "with_coords": 21064,
         "with_address": 553,
-        "with_backup_urls": 1698,
+        "with_backup_urls": 1697,
         "by_source": [
           {
             "key": "UTIC",
@@ -206,14 +206,14 @@
         "playback_kinds": {
           "youtube": 19,
           "direct_stream": 2143,
-          "other_http": 2724,
+          "other_http": 3261,
           "utic_proxy": 14591,
-          "empty": 1587
+          "empty": 1050
         },
         "url_placeholder_like": 450
       },
       "playability": {
-        "generated_at": "2026-12-25T13:59:32Z",
+        "generated_at": "2026-12-25T23:38:19Z",
         "domestic_total": 21064,
         "recently_verified_in_app": 14639,
         "verified_retention_rate": 0.695,
@@ -246,23 +246,23 @@
           }
         ],
         "world_total": 1757,
-        "world_strict_in_app_playable": 1718,
-        "world_strict_retention_rate": 0.9778,
+        "world_strict_in_app_playable": 1731,
+        "world_strict_retention_rate": 0.9852,
         "delta_since_previous": {
           "domestic.recently_verified_in_app": 0,
           "domestic.strict_removed_if_verified_only": 0,
           "domestic.total": 0,
-          "world.strict_in_app_playable": 0,
-          "world.strict_removed_if_in_app_only": 0,
+          "world.strict_in_app_playable": 196,
+          "world.strict_removed_if_in_app_only": -196,
           "world.total": 0
         }
       },
       "canary": {
-        "generated_at": "2026-12-25T11:15:20Z",
+        "generated_at": "2026-12-26T01:57:14Z",
         "overall_status": "SERVICE_IMPACT",
         "severity": "danger",
         "cameras_checked": 66,
-        "cameras_failed": 34,
+        "cameras_failed": 36,
         "regions": [
           {
             "region": "daejeon",
@@ -279,18 +279,18 @@
             "dominant_failure": "auth_or_token"
           },
           {
+            "region": "jeju",
+            "checked": 12,
+            "failed": 12,
+            "failure_rate": 1.0,
+            "dominant_failure": "not_found"
+          },
+          {
             "region": "jindo",
             "checked": 10,
             "failed": 10,
             "failure_rate": 1.0,
             "dominant_failure": "http_error"
-          },
-          {
-            "region": "jeju",
-            "checked": 12,
-            "failed": 10,
-            "failure_rate": 0.8333,
-            "dominant_failure": "hls_playlist_error"
           },
           {
             "region": "guri",
@@ -316,12 +316,12 @@
         ]
       },
       "quality_summary": {
-        "generated_at": "2026-12-24T19:48:50Z",
+        "generated_at": "2026-12-25T23:48:17Z",
         "service_status": "SERVICE_IMPACT",
         "quality_basis": "core_canary_fallback",
         "inventory_total": 21064,
         "checked_ratio": 1.0666,
-        "recent_24h": 6186,
+        "recent_24h": 6166,
         "status_region_count": 31
       }
     }
