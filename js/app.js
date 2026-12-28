@@ -6673,7 +6673,7 @@ function claimDistinctGridSlot(cctv, slotIndex, renderToken) {
     // 이미 차지한 슬롯의 카메라와 스트림 쌍둥이인지도 함께 본다.
     const claimedCctvs = claimed.cctvs || (claimed.cctvs = []);
     const hasStreamTwin = claimedCctvs.some(item => cctvSharesStreamWith(cctv, item));
-    if (!claimed.keys.has(key) && !hasStreamTwin) {
+    if (!claimed.keys.has(key) && !hasStreamTwin && !claimed.ids.has(cctv.id)) {
         claimed.keys.add(key);
         claimed.ids.add(cctv.id);
         claimed.bySlot.set(slotIndex, key);
@@ -7611,7 +7611,7 @@ function initPanelControls() {
     });
 }
 
-function attachStreamToPanel(panel, cctv, cctvIndex, attachOpts = {}) {
+/* Fix 7: attachStreamToPanel은 수동 선택·이전/다음·페일오버 전환이 모두 거치는 마지막 배정 경계인데 중복 검사가 없었다. 마석윗3은 카탈로그 1행(L180076→media/L180009)뿐이라 두 타일은 같은 행의 이중 배정이고, 차량 위치 차이는 두 HLS 플레이어의 라이브 엣지 시간차다. 창현A앞4(1)(L180195→L180007)/(2)(L180196→L180065)는 다른 스트림의 방향 쌍이라 막지 않는다. */ function getOtherPanelCctvs(panel) {     const others = [];     document.querySelectorAll('.video-panel').forEach(other => {         if (other === panel) return;         const video = other.querySelector('video');         const active = video?._activeCctv || getPanelCctv(other) || (other._claimedCctvId ? findCctvById(other._claimedCctvId) : null);         if (active) others.push(active);     });     return others; } function isDuplicateOfOtherPanel(panel, cctv) {     if (!panel || !cctv || !panel.classList?.contains('video-panel')) return false;     const keys = new Set(getCctvReservationKeys(cctv));     let claimedDuplicate = false;     document.querySelectorAll('.video-panel').forEach(other => {         if (other !== panel && other._claimedCctvKeys) other._claimedCctvKeys.forEach(key => { if (keys.has(key)) claimedDuplicate = true; });     });     if (claimedDuplicate) return true;     return getOtherPanelCctvs(panel).some(other => {         if (other.id && cctv.id && other.id === cctv.id) return true;         if (cctvSharesStreamWith(cctv, other)) return true;         const name = normalizeCctvSceneName(cctv.name);         if (name.length >= 2 && name === normalizeCctvSceneName(other.name)) {             const distance = getDistance(Number(cctv.lat), Number(cctv.lng), Number(other.lat), Number(other.lng));             if (Number.isFinite(distance) && distance <= SAME_SCENE_PROXIMITY_KM) return true;         }         return false;     }); } function attachStreamToPanel(panel, cctv, cctvIndex, attachOpts = {}) {     if (isDuplicateOfOtherPanel(panel, cctv)) {         const spareIndex = (state.nearestCctvs || []).findIndex(item => item && item.id !== cctv.id && !isDuplicateOfOtherPanel(panel, item));         console.log(`[Grid] Skip duplicate attach ${cctv.name || cctv.id}; spare index ${spareIndex}`);         if (spareIndex === -1) return;         attachStreamToPanel(panel, state.nearestCctvs[spareIndex], spareIndex, attachOpts);         return;     }
     resetPanelRetryState(panel);
 
     // P0-2: from here on this panel belongs to cctv. (Re-asserted after
