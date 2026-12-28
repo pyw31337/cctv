@@ -6673,7 +6673,7 @@ function claimDistinctGridSlot(cctv, slotIndex, renderToken) {
     // 이미 차지한 슬롯의 카메라와 스트림 쌍둥이인지도 함께 본다.
     const claimedCctvs = claimed.cctvs || (claimed.cctvs = []);
     const hasStreamTwin = claimedCctvs.some(item => cctvSharesStreamWith(cctv, item));
-    if (!claimed.keys.has(key) && !hasStreamTwin) {
+    if (!claimed.keys.has(key) && !hasStreamTwin && !claimed.ids.has(cctv.id)) {
         claimed.keys.add(key);
         claimed.ids.add(cctv.id);
         claimed.bySlot.set(slotIndex, key);
