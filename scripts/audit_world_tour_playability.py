@@ -422,7 +422,9 @@ def audit_item(item: dict) -> dict | None:
             item['playbackStatus'] = 'verified' if ok else 'source-only'
             item['sourceOnly'] = not ok
             if ok:
-                item['directPlaybackStatus'] = item.get('directPlaybackStatus') or 'trusted_provider_embed'
+                # 한 번 실패해 source_site_only 로 남은 항목도 embed 재검사가 성공하면
+                # 정상 값으로 덮어쓴다(기존 값을 우선하면 복구 뒤에도 실패 표시가 남는다).
+                item['directPlaybackStatus'] = 'trusted_provider_embed'
                 item.pop('sourceOnlyReason', None)
             else:
                 item['directPlaybackStatus'] = 'source_site_only'
