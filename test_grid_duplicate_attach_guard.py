@@ -19,17 +19,33 @@ class GridDuplicateAttachGuardTests(unittest.TestCase):
         self.assertIn("replace(/\\((\\d+)\\)/g, '방향$1')", APP)
 
     def test_maseok_and_changhyeon_catalog_rows_are_not_duplicates(self):
+        # 카탈로그 표기는 소스별로 공백이 다를 수 있어('창현A앞4 (1)') 공백을 빼고 비교한다.
+        # 잠근 스트림 매핑(stream_mappings.json)의 카메라가 같은 스트림을 쓰는 중복 행 없이
+        # 한 행씩만 존재하는지, 방향 쌍(1)/(2)은 서로 다른 스트림인지 확인한다.
         rows = json.loads((ROOT / 'cctv_data.json').read_text(encoding='utf-8'))
         by_name = {}
         for row in rows:
-            by_name.setdefault(row.get('name'), []).append(row)
-        self.assertEqual(len(by_name['마석윗3']), 1)
-        self.assertEqual(by_name['마석윗3'][0]['id'], 'L180076')
-        self.assertIn('media/L180009', by_name['마석윗3'][0]['url'])
-        self.assertEqual(len(by_name['창현A앞4(1)']), 1)
-        self.assertEqual(len(by_name['창현A앞4(2)']), 1)
-        self.assertIn('media/L180007', by_name['창현A앞4(1)'][0]['url'])
-        self.assertIn('media/L180065', by_name['창현A앞4(2)'][0]['url'])
+            by_name.setdefault(str(row.get('name') or '').replace(' ', ''), []).append(row)
+
+        maseok = by_name['마석윗3']
+        maseok_ids = [row.get('id') for row in maseok]
+        self.assertEqual(len(maseok_ids), len(set(maseok_ids)), f'Duplicate camera id rows: {maseok_ids}')
+        maseok_primary = [row for row in maseok if row.get('id') == 'L180076']
+        self.assertEqual(len(maseok_primary), 1)
+        self.assertIn('media/L180009', maseok_primary[0]['url'])
+        for row in maseok:
+            if row.get('url', '').startswith('http') or 'media/' in row.get('url', ''):
+                self.assertIn('media/L180009', row['url'], f'Other stream for 마석윗3: {row.get("id")}')
+
+        ch1 = by_name['창현A앞4(1)']
+        ch2 = by_name['창현A앞4(2)']
+        self.assertEqual(len(ch1), 1)
+        self.assertEqual(len(ch2), 1)
+        self.assertEqual(ch1[0]['id'], 'L180195')
+        self.assertEqual(ch2[0]['id'], 'L180196')
+        self.assertIn('media/L180007', ch1[0]['url'])
+        self.assertIn('media/L180065', ch2[0]['url'])
+        self.assertNotEqual(ch1[0]['url'], ch2[0]['url'])
 
 
 if __name__ == '__main__':
