@@ -1281,8 +1281,9 @@ function initWorldTourVideoPlayback() {
     video.addEventListener('error', () => triggerOutageSuggestions('video_element_error'));
 
     if (isWorldTourHlsUrl(streamUrl)) {
-        if (window.Hls && window.Hls.isSupported()) {
-            const hls = new window.Hls({
+        const startWorldTourHls = () => {
+            const Hls = window.Hls;
+            const hls = new Hls({
                 enableWorker: true,
                 lowLatencyMode: true,
                 capLevelToPlayerSize: true,
@@ -1300,19 +1301,19 @@ function initWorldTourVideoPlayback() {
                 fragLoadingMaxRetryTimeout: 6000,
                 abrEwmaDefaultEstimate: _lastKnownBandwidth || 1500000,
             });
-            hls.on(window.Hls.Events.FRAG_LOADED, function () {
+            hls.on(Hls.Events.FRAG_LOADED, function () {
                 if (hls.bandwidthEstimate > 0) {
                     _lastKnownBandwidth = hls.bandwidthEstimate;
                 }
             });
-            hls.on(window.Hls.Events.MANIFEST_PARSED, playSafely);
-            hls.on(window.Hls.Events.ERROR, (event, data) => {
+            hls.on(Hls.Events.MANIFEST_PARSED, playSafely);
+            hls.on(Hls.Events.ERROR, (event, data) => {
                 if (!data?.fatal) return;
-                if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
+                if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
                     switchActiveOracle();
                 }
                 triggerOutageSuggestions(data.details || 'hls_fatal_error');
-                if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && typeof hls.recoverMediaError === 'function') {
+                if (data.type === Hls.ErrorTypes.MEDIA_ERROR && typeof hls.recoverMediaError === 'function') {
                     hls.recoverMediaError();
                     return;
                 }
@@ -1321,12 +1322,28 @@ function initWorldTourVideoPlayback() {
             hls.attachMedia(video);
             hls.loadSource(streamUrl);
             video.hls = hls;
-            return;
-        }
-
-        if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        };
+        const playNativeHls = () => {
             video.src = streamUrl;
             video.addEventListener('loadedmetadata', playSafely, { once: true });
+        };
+        if (window.Hls && window.Hls.isSupported()) {
+            startWorldTourHls();
+            return;
+        }
+        // hls.js 는 첫 화면에서 빼고, 이 재생이 실제로 시작될 때만 불러온다(app.js 의 ensureHls).
+        if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            playNativeHls();
+            return;
+        }
+        if (typeof window.__cctvEnsureHls === 'function') {
+            window.__cctvEnsureHls()
+                .then(() => {
+                    if (!video.isConnected) return;
+                    if (window.Hls && window.Hls.isSupported()) startWorldTourHls();
+                    else playNativeHls();
+                })
+                .catch(playNativeHls);
             return;
         }
     }

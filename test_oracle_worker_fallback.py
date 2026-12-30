@@ -28,11 +28,9 @@ class OracleWorkerFallbackTests(unittest.TestCase):
         app = (Path(__file__).parent / "js" / "app.js").read_text(encoding="utf-8")
         self.assertIn("gitsWorkerTried", app)
         self.assertIn("${WORKER_PROXY_BASE}/gits?id=", app)
-        self.assertIn(
-            "if (window.Hls && Hls.isSupported()) {\n"
-            "                            startGitsHls(fallbackUrl);",
-            app,
-        )
+        # worker 대체 경로도 startGitsHls(fallbackUrl) 로 이어지고, hls.js 는 재생 시점에 ensureHls() 가 불러온다
+        self.assertIn("startGitsHls(fallbackUrl);", app)
+        self.assertIn("function ensureHls()", app)
         self.assertIn("hls.loadSource(streamUrl)", app)
         self.assertIn("${PUBLIC_PROXY_BASE}/utic?${uticSearch}", app)
 

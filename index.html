@@ -108,6 +108,10 @@
 <meta name="twitter:description" content="전국 실시간 영상으로 날씨와 교통 상황을 빠르게 확인하세요.">
 <meta name="twitter:image" content="https://pyw31337.github.io/cctv/og-1200x630.png?v=20261230-29e73d46">
 <link rel="manifest" href="site.webmanifest?v=20261230-29e73d46">
+<!-- 첫 화면 데이터: app.js 의 loadCctvData() 가 부르는 `data/boot.json?v=<buildVersion>` 과 같은 URL 을
+     HTML 파싱 때부터 받아 둔다. app.js 의 fetch 가 이 응답을 그대로 재사용한다(중복 요청 없음).
+     hls.js 는 실제 HLS 재생 때 app.js 의 ensureHls() 가 동적으로 불러온다. -->
+<link rel="preload" as="fetch" href="data/boot.json?v=20261230-29e73d46" crossorigin>
 <!-- /brand:brand-2026-12-07 -->
 </head>
     
@@ -475,7 +479,7 @@
     </div>
 
     <!-- Scripts -->
-    <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+    <!-- hls.js 는 더 이상 여기서 미리 받지 않는다: js/app.js 의 ensureHls() 가 HLS 재생 시점에만 불러온다. -->
     <script defer src="js/runtime-config.js?v=20261230-29e73d46"></script>
     <script defer src="js/app.js?v=20261230-29e73d46"></script>
     <script defer src="js/lds-controls.js"></script>
