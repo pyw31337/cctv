@@ -501,12 +501,12 @@
         (function () {
             /* LDS §27 — 화면의 시각은 한국 표준시(24시간제) + 실제 요일로 표기한다 */
             var KST_DAYS = ['일', '월', '화', '수', '목', '금', '토'];
-            function fmtKst(iso) {
+            function fmtKst(iso) { /* LDS §27 약식 일시 — 26.12.30 (수) 15:50 */
                 var t = Date.parse(iso);
                 if (!isFinite(t)) return String(iso || '');
                 var d = new Date(t + 9 * 3600 * 1000);
                 var p = function (n) { return (n < 10 ? '0' : '') + n; };
-                return d.getUTCFullYear() + '.' + p(d.getUTCMonth() + 1) + '.' + p(d.getUTCDate())
+                return p(d.getUTCFullYear() % 100) + '.' + p(d.getUTCMonth() + 1) + '.' + p(d.getUTCDate())
                     + ' (' + KST_DAYS[d.getUTCDay()] + ') ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
             }
             var HIDE_MS = 150;
