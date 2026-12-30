@@ -4975,7 +4975,20 @@ function formatRelativeTime(timestamp) {
     const diffHours = Math.round(diffMinutes / 60);
     if (diffHours < 24) return `${diffHours}시간 전 점검`;
 
-    return parsed.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return formatKstDateTime(parsed);
+}
+
+/* 날짜·시각 표기 — LDS §27 · docs/DATE_FORMAT.md (렛츠뷰)
+ *   formatKstDateTime(값)  → 26.12.30 (수) 15:50   (약식 일시, KST)
+ *   값: Date · ISO 문자열. 해석 못 하면 원문 그대로. */
+const KST_DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+function formatKstDateTime(value) {
+    if (!value) return '';
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    const k = new Date(date.getTime() + 9 * 3600000);
+    const p = (n) => (n < 10 ? '0' : '') + n;
+    return `${p(k.getUTCFullYear() % 100)}.${p(k.getUTCMonth() + 1)}.${p(k.getUTCDate())} (${KST_DAYS[k.getUTCDay()]}) ${p(k.getUTCHours())}:${p(k.getUTCMinutes())}`;
 }
 
 function parseHealthTimestamp(timestamp) {
@@ -13322,7 +13335,8 @@ function formatHighwayObservedTime(iso) {
     const sameDay = Number(year) === now.getFullYear()
         && Number(month) === now.getMonth() + 1
         && Number(day) === now.getDate();
-    return sameDay ? `${hour}:${minute}` : `${Number(month)}/${Number(day)} ${hour}:${minute}`;
+    // 같은 날은 시각만, 다른 날은 LDS §27 약식 일시(26.12.30 (수) 15:50)로 쓴다.
+    return sameDay ? `${hour}:${minute}` : `${String(year).slice(2)}.${month}.${day} (${KST_DAYS[new Date(Date.UTC(+year, +month - 1, +day)).getUTCDay()]}) ${hour}:${minute}`;
 }
 
 function formatHighwayTrafficText(traffic) {
