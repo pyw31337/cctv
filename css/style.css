@@ -5378,6 +5378,37 @@ body.world-tour-active #pwa-install-prompt {
     letter-spacing: 0.03em;
 }
 
+/* 노선 접두 배지 — "[국도5] 서울…" 같은 이름 앞 태그를 지점명과 분리해 보여 준다.
+   원문 이름(cctv.name)은 검색·필터·노선 조회를 위해 그대로 둔다. */
+.cctv-route-badge {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 1px 7px;
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    border-radius: var(--lds-r-full, 999px);
+    background: var(--lds-accent-soft, rgba(34, 197, 94, 0.16));
+    color: #bbf7d0;
+    font-size: 0.82em;
+    font-weight: 700;
+    line-height: 1.5;
+    letter-spacing: 0.01em;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.cctv-route-badge.is-secondary {
+    border-color: rgba(148, 163, 184, 0.32);
+    background: rgba(148, 163, 184, 0.16);
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+/* gap이 있는 flex 행에서는 배지 자체 margin을 빼서 간격이 두 번 붙지 않게 한다. */
+.cctv-favorite-item .search-result-name .cctv-route-badge,
+.compare-tile-meta .cctv-route-badge {
+    margin-right: 0;
+}
+
 /* ================================================================
    Performance Optimizations
    ================================================================ */
