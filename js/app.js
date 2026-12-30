@@ -439,16 +439,73 @@ function escapeHtml(value) {
     }[char]));
 }
 
+// Catalog status codes (cctv_data.json / boot.json) -> Korean labels for the screen.
+// The raw code stays on the record for filtering/health logic; only display text is mapped.
+const CCTV_STATUS_LABELS = {
+    active: '운영 중',
+    manual_check: '점검 필요',
+    disabled: '운영 중지',
+    maintenance: '점검 중'
+};
+
+function getCctvStatusLabel(cctvOrStatus) {
+    const raw = cctvOrStatus && typeof cctvOrStatus === 'object' ? cctvOrStatus.status : cctvOrStatus;
+    const key = String(raw || '').trim().toLowerCase();
+    if (!key) return '';
+    return CCTV_STATUS_LABELS[key] || '상태 미확인';
+}
+
+// Leading "[국도5] "-style tags in a CCTV name are route/section metadata, not part of the
+// point name. Split them off for display only — the raw cctv.name stays intact so search,
+// source filtering, dedupe and highway lookups keep matching the catalog string.
+// e.g. "[국도5] 서울 홍제IC" => badges: ["국도5"], main: "서울 홍제IC"
+//      "[경부선][부산] 대전터널(부산외부1)" => badges: ["경부선","부산"], main: "대전터널", direction: "부산외부1"
+const CCTV_NAME_SOURCE_TAGS = /^(?:spatic|youtube|nowjeju)$/i;
+
 // Parse a CCTV name into a main location label and a direction hint.
 // e.g. "백양터널(모라방향입구)" => { main: "백양터널", direction: "모라방향입구" }
 function parseCctvLabel(rawName) {
-    const name = String(rawName || '').trim();
-    if (!name) return { main: 'CCTV', direction: '', full: '' };
+    const full = String(rawName || '').trim();
+    if (!full) return { badges: [], badge: '', main: 'CCTV', direction: '', full: '' };
+    const badges = [];
+    let rest = full;
+    for (let i = 0; i < 3; i += 1) {
+        const prefixMatch = rest.match(/^\[([^\[\]]{1,40})\]\s*(.+)$/);
+        if (!prefixMatch) break;
+        const tag = prefixMatch[1].trim();
+        if (!tag || CCTV_NAME_SOURCE_TAGS.test(tag)) break;
+        if (badges[badges.length - 1] !== tag) badges.push(tag);
+        rest = prefixMatch[2].trim();
+    }
+    const name = rest || full;
     const match = name.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
     if (match && match[2]) {
-        return { main: match[1].trim() || name, direction: match[2].trim(), full: name };
+        return { badges, badge: badges[0] || '', main: match[1].trim() || name, direction: match[2].trim(), full };
     }
-    return { main: name, direction: '', full: name };
+    return { badges, badge: badges[0] || '', main: name, direction: '', full };
+}
+
+function renderCctvRouteBadgesHtml(parsed) {
+    if (!parsed || !Array.isArray(parsed.badges) || !parsed.badges.length) return '';
+    return parsed.badges
+        .map((tag, index) => `<span class="cctv-route-badge${index > 0 ? ' is-secondary' : ''}">${escapeHtml(tag)}</span>`)
+        .join('');
+}
+
+function renderCctvDisplayNameHtml(rawName) {
+    const parsed = parseCctvLabel(rawName);
+    const direction = parsed.direction ? ` (${escapeHtml(parsed.direction)})` : '';
+    return `${renderCctvRouteBadgesHtml(parsed)}${escapeHtml(parsed.main)}${direction}`;
+}
+
+function appendCctvBadgeNodes(container, parsed) {
+    if (!container || !parsed || !Array.isArray(parsed.badges)) return;
+    parsed.badges.forEach((tag, index) => {
+        const badge = document.createElement('span');
+        badge.className = `cctv-route-badge${index > 0 ? ' is-secondary' : ''}`;
+        badge.textContent = tag;
+        container.append(badge);
+    });
 }
 
 const REGION_LABELS = {
@@ -1463,7 +1520,7 @@ function scheduleBootRetry() {
 function normalizeCctvPresentation(cctv) {
     const item = { ...cctv };
     item.name = String(item.name || '')
-        .replace(/^\s*\[(?:SPATIC|YOUTUBE)\]\s*/i, '')
+        .replace(/^\s*\[(?:SPATIC|YOUTUBE|NOWJEJU)\]\s*/i, '')
         .trim() || item.name;
     return item;
 }
@@ -2768,6 +2825,7 @@ function renderCctvFavoriteSearchItem(cctv) {
     const sourceMeta = getSourceMeta(cctv);
     const health = getCameraHealthMeta(cctv);
     const confidence = getCameraPlaybackConfidence(cctv, health);
+    const statusLabel = getCctvStatusLabel(cctv);
     const directionHtml = parsed.direction
         ? `<span class="cctv-favorite-direction"> (${escapeHtml(parsed.direction)})</span>`
         : '';
@@ -2776,10 +2834,10 @@ function renderCctvFavoriteSearchItem(cctv) {
             <div class="search-result-info">
                 <div class="search-result-name">
                     <span class="source-dot" style="background:${sourceMeta.color}" aria-hidden="true"></span>
-                    ${escapeHtml(parsed.main)}${directionHtml}
+                    ${renderCctvRouteBadgesHtml(parsed)}${escapeHtml(parsed.main)}${directionHtml}
                     <span class="cctv-status-dot tone-${confidence.tone}" style="display:inline-block; margin-left:6px; vertical-align:middle;" title="${confidence.label} · ${confidence.title}"></span>
                 </div>
-                <div class="search-result-address">${escapeHtml(sourceMeta.label)}</div>
+                <div class="search-result-address">${escapeHtml(sourceMeta.label)}${statusLabel ? ` · ${escapeHtml(statusLabel)}` : ''}</div>
             </div>
             <div class="search-result-actions">
                 <button class="btn-share-search" data-action="share-video" title="공유 링크 복사" aria-label="${parsed.main} 공유 링크 복사">${SEARCH_VIDEO_SHARE_SVG}</button>
@@ -2966,6 +3024,7 @@ function searchDomesticCctvsByName(query, limit = 5) {
     return scored.slice(0, limit).map(({ cctv }) => ({
         place_name: cctv.name,
         address_name: `${getSourceMeta(cctv).label} · CCTV`,
+        statusLabel: getCctvStatusLabel(cctv),
         y: cctv.lat,
         x: cctv.lng,
         isDomesticCctv: true,
@@ -3134,8 +3193,8 @@ function renderSearchResults(data) {
                 <div class="search-result-item cctv-search-result" data-cctv-id="${escapeHtml(place.cctvId)}" data-lat="${escapeHtml(place.y)}" data-lng="${escapeHtml(place.x)}" data-name="${escapeHtml(place.place_name)}" data-address="${escapeHtml(place.address_name || '')}">
                     <div class="search-result-icon">📹</div>
                     <div class="search-result-info">
-                        <div class="search-result-name">${escapeHtml(place.place_name)}</div>
-                        <div class="search-result-address">${escapeHtml(place.address_name || '')}</div>
+                        <div class="search-result-name">${renderCctvDisplayNameHtml(place.place_name)}</div>
+                        <div class="search-result-address">${escapeHtml(place.address_name || '')}${place.statusLabel ? ` · ${escapeHtml(place.statusLabel)}` : ''}</div>
                     </div>
                     <div class="search-result-actions">
                         <button class="btn-share-search" data-action="share-video" title="4분할 영상으로 열기" aria-label="4분할 영상으로 열기">${SEARCH_VIDEO_SHARE_SVG}</button>
@@ -5242,6 +5301,7 @@ function renderSelectTrigger(panel, cctv, fallbackLabel) {
     const fullLabel = cctv?.name || fallbackLabel || 'CCTV 선택';
     const parsed = parseCctvLabel(fullLabel);
     const sourceMeta = getSourceMeta(cctv);
+    const statusLabel = getCctvStatusLabel(cctv);
     trigger.innerHTML = '';
 
     // The data-source dot (SPATIC / UTIC / NTIC) used to sit on the LEFT
@@ -5252,6 +5312,7 @@ function renderSelectTrigger(panel, cctv, fallbackLabel) {
 
     const name = document.createElement('span');
     name.className = 'cctv-select-name';
+    appendCctvBadgeNodes(name, parsed);
     if (parsed.direction) {
         // "장소 (방향)" 형식 — direction은 흐리게 강조
         const mainSpan = document.createElement('span');
@@ -5262,7 +5323,7 @@ function renderSelectTrigger(panel, cctv, fallbackLabel) {
         dirSpan.textContent = ` (${parsed.direction})`;
         name.append(mainSpan, dirSpan);
     } else {
-        name.textContent = parsed.main;
+        name.append(document.createTextNode(parsed.main));
     }
 
     const dot = document.createElement('span');
@@ -5270,8 +5331,8 @@ function renderSelectTrigger(panel, cctv, fallbackLabel) {
     dot.setAttribute('aria-hidden', 'true');
 
     trigger.append(name, dot);
-    trigger.title = `${parsed.full} · ${sourceMeta.label} · ${confidence.label} · ${confidence.title} · ${formatRelativeTime(health.lastUpdated)}`;
-    trigger.setAttribute('aria-label', `${parsed.full}, ${sourceMeta.label}, ${confidence.label}`);
+    trigger.title = `${parsed.full}${statusLabel ? ` · ${statusLabel}` : ''} · ${sourceMeta.label} · ${confidence.label} · ${confidence.title} · ${formatRelativeTime(health.lastUpdated)}`;
+    trigger.setAttribute('aria-label', `${parsed.full}${statusLabel ? `, ${statusLabel}` : ''}, ${sourceMeta.label}, ${confidence.label}`);
     renderPanelTrafficBadge(panel, cctv);
 }
 
@@ -5954,7 +6015,7 @@ function buildOgImageUrl(cctv) {
     const params = new URLSearchParams();
     params.set('id', cctv.id);
     const parsed = parseCctvLabel(cctv.name || '');
-    const title = parsed.direction ? `${parsed.main} (${parsed.direction})` : parsed.main;
+    const title = [parsed.badges.join(' '), parsed.main, parsed.direction ? `(${parsed.direction})` : ''].filter(Boolean).join(' ');
     params.set('title', title);
     const sourceMeta = getSourceMeta(cctv);
     if (cctv.city) params.set('city', cctv.city);
@@ -7482,7 +7543,11 @@ function populateSelectOptions(panel, currentIndex) {
         option.className = `cctv-option confidence-${confidence.tone}` + (i === currentIndex ? ' selected' : '');
         const name = document.createElement('span');
         name.className = 'cctv-option-name';
-        name.textContent = cctv.name || `CCTV ${i + 1}`;
+        const parsedName = parseCctvLabel(cctv.name || `CCTV ${i + 1}`);
+        appendCctvBadgeNodes(name, parsedName);
+        name.append(document.createTextNode(parsedName.main));
+        const statusLabel = getCctvStatusLabel(cctv);
+        const optionNameLabel = `${parsedName.badges.length ? `${parsedName.badges.join(' ')} ` : ''}${parsedName.main}`;
 
         const statusDot = document.createElement('span');
         statusDot.className = `cctv-status-dot tone-${confidence.tone}`;
@@ -7495,8 +7560,8 @@ function populateSelectOptions(panel, currentIndex) {
         // 뒤에 엉뚱한 카메라가 잡히거나 범위를 벗어난다.
         option.dataset.cctvId = cctv.id;
         option.dataset.confidence = confidence.tone;
-        option.title = `${confidence.label} · ${confidence.title} · ${health.longLabel} · ${formatRelativeTime(health.lastUpdated)}`;
-        option.setAttribute('aria-label', `${name.textContent}, ${confidence.label}`);
+        option.title = `${optionNameLabel}${statusLabel ? ` · ${statusLabel}` : ''} · ${confidence.label} · ${confidence.title} · ${health.longLabel} · ${formatRelativeTime(health.lastUpdated)}`;
+        option.setAttribute('aria-label', `${optionNameLabel}${statusLabel ? `, ${statusLabel}` : ''}, ${confidence.label}`);
         optionsContainer.appendChild(option);
     });
 }
@@ -10334,7 +10399,7 @@ function openCompareMode() {
                 <span class="compare-tile-city">${escapeHtml(entry.city)}</span>
                 <span class="compare-tile-meta">
                     <span class="source-dot" style="background:${sourceMeta.color}" aria-hidden="true"></span>
-                    <span>${escapeHtml(parsed.main)}${parsed.direction ? ` (${escapeHtml(parsed.direction)})` : ''}</span>
+                    <span>${renderCctvRouteBadgesHtml(parsed)}${escapeHtml(parsed.main)}${parsed.direction ? ` (${escapeHtml(parsed.direction)})` : ''}</span>
                 </span>
                 <button class="compare-tile-expand" type="button" title="크게 보기" aria-label="${escapeHtml(entry.city)} 카메라 크게 보기">⤢</button>
             </div>
@@ -10616,7 +10681,9 @@ function renderMapMarkers() {
             lat -= (Math.floor(order / 4) * 30 * metersPerPixel) / 110950;
         }
         const health = getCameraDisplayHealthMeta(cctv, getCameraHealthMeta(cctv));
-        const title = `${cctv.name} · ${health.shortLabel}`;
+        const parsedMarker = parseCctvLabel(cctv.name);
+        const markerName = [parsedMarker.badges.join(' '), `${parsedMarker.main}${parsedMarker.direction ? ` (${parsedMarker.direction})` : ''}`].filter(Boolean).join(' · ');
+        const title = `${markerName} · ${health.shortLabel}`;
         const isSelected = state.activeCctvId === cctv.id;
         const look = `${health.tone}|${isMarkerFailureState(cctv, health) ? 'failure' : 'active'}|${isSelected ? 'selected' : 'default'}|${title}`;
         const position = new kakao.maps.LatLng(lat, lng);
@@ -11574,7 +11641,10 @@ function showVideoLayerUrlLoading(cctv) {
     state.activeCctvId = cctv.id;
     renderMapMarkers();
     const titleEl = $('#video-layer-title');
-    if (titleEl) titleEl.textContent = cctv.name || 'CCTV';
+    if (titleEl) {
+        const parsed = parseCctvLabel(cctv.name || 'CCTV');
+        titleEl.innerHTML = `<span class="video-title-main">${renderCctvRouteBadgesHtml(parsed)}${escapeHtml(parsed.main)}${parsed.direction ? `<span class="video-title-direction"> (${escapeHtml(parsed.direction)})</span>` : ''}</span>`;
+    }
     showStreamLoadingIndicator(frame, '영상 주소를 받아오는 중', '주소가 도착하면 자동으로 재생합니다.');
     revealVideoLayer(layer, _ldsLastClickTarget);
     syncUrlState();
@@ -11676,7 +11746,7 @@ function createUnavailableCameraPanel(cctv) {
         <div class="error-message-block unavailable-camera-details">
             <span class="error-message-icon" aria-hidden="true">📡</span>
             <span class="error-message-title">지금은 볼 수 없는 카메라</span>
-            <span class="error-message-body">${escapeHtml(cctv.name || 'CCTV')} 영상은 현재 <strong>${escapeHtml(reason.label)}</strong> 상태입니다</span>
+            <span class="error-message-body">${renderCctvDisplayNameHtml(cctv.name || 'CCTV')} 영상은 현재 <strong>${escapeHtml(reason.label)}</strong> 상태입니다</span>
             <dl class="unavailable-camera-facts">
                 <div><dt>위치</dt><dd>${escapeHtml(locationText)}</dd></div>
                 <div><dt>출처</dt><dd>${escapeHtml(sourceMeta.label)}</dd></div>
@@ -11687,7 +11757,7 @@ function createUnavailableCameraPanel(cctv) {
             ${nearest ? '<button type="button" class="nearest-healthy-btn">이 카메라 기준 가장 가까운 정상 카메라 보기</button>' : ''}
             <button type="button" class="report-btn">문제 제보</button>
         </div>
-        ${nearest ? `<p class="unavailable-camera-nearest">가장 가까운 정상 카메라: ${escapeHtml(nearest.cctv.name || 'CCTV')} (${escapeHtml(nearestMeta.label)} · ${nearestDistance})</p>` : ''}
+        ${nearest ? `<p class="unavailable-camera-nearest">가장 가까운 정상 카메라: ${renderCctvDisplayNameHtml(nearest.cctv.name || 'CCTV')} (${escapeHtml(nearestMeta.label)} · ${nearestDistance})</p>` : ''}
     `;
     const nearestBtn = ph.querySelector('.nearest-healthy-btn');
     if (nearestBtn && nearest) {
@@ -11769,9 +11839,12 @@ function openVideoLayer(cctv, options = {}) {
 
     const parsedTitle = parseCctvLabel(cctv.name);
     const sourceMeta = getSourceMeta(cctv);
+    const statusLabel = getCctvStatusLabel(cctv);
+    const routeBadgesHtml = renderCctvRouteBadgesHtml(parsedTitle);
     const mainTitleHtml = parsedTitle.direction
-        ? `<span class="video-title-main">${escapeHtml(parsedTitle.main)}<span class="video-title-direction"> (${escapeHtml(parsedTitle.direction)})</span></span>`
-        : `<span class="video-title-main">${escapeHtml(parsedTitle.main)}</span>`;
+        ? `<span class="video-title-main">${routeBadgesHtml}${escapeHtml(parsedTitle.main)}<span class="video-title-direction"> (${escapeHtml(parsedTitle.direction)})</span></span>`
+        : `<span class="video-title-main">${routeBadgesHtml}${escapeHtml(parsedTitle.main)}</span>`;
+    titleEl.title = `${parsedTitle.full}${statusLabel ? ` · ${statusLabel}` : ''}`;
 
     titleEl.innerHTML = `
         ${navHtml}
@@ -13110,6 +13183,7 @@ function renderRecentCctvSearchItem(cctv) {
     const sourceMeta = getSourceMeta(cctv);
     const health = getCameraHealthMeta(cctv);
     const confidence = getCameraPlaybackConfidence(cctv, health);
+    const statusLabel = getCctvStatusLabel(cctv);
     const directionHtml = parsed.direction
         ? `<span class="cctv-favorite-direction"> (${escapeHtml(parsed.direction)})</span>`
         : '';
@@ -13118,10 +13192,10 @@ function renderRecentCctvSearchItem(cctv) {
             <div class="search-result-info">
                 <div class="search-result-name">
                     <span class="source-dot" style="background:${sourceMeta.color}" aria-hidden="true"></span>
-                    ${escapeHtml(parsed.main)}${directionHtml}
+                    ${renderCctvRouteBadgesHtml(parsed)}${escapeHtml(parsed.main)}${directionHtml}
                     <span class="cctv-status-dot tone-${confidence.tone}" style="display:inline-block; margin-left:6px; vertical-align:middle;" title="${confidence.label} · ${confidence.title}"></span>
                 </div>
-                <div class="search-result-address">${escapeHtml(sourceMeta.label)}</div>
+                <div class="search-result-address">${escapeHtml(sourceMeta.label)}${statusLabel ? ` · ${escapeHtml(statusLabel)}` : ''}</div>
             </div>
             <div class="search-result-actions">
                 <button class="btn-delete" data-action="delete-recent-cctv" title="삭제">
