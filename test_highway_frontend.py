@@ -121,12 +121,12 @@ class HighwayFrontendTests(unittest.TestCase):
         self.assertIsNone(self.out["cityRoad"])
 
     def test_section_match_shows_worst_direction_with_time(self):
-        self.assertEqual(self.out["sectionBadge"], "정체 · 35km/h (7/21 15:30 기준)")
-        self.assertEqual(self.out["suffixBadge"], "정체 · 35km/h (7/21 15:30 기준)")
-        self.assertEqual(self.out["facilityBadge"], "서행 · 48km/h (7/21 15:30 기준)")
+        self.assertEqual(self.out["sectionBadge"], "정체 · 35km/h (26.07.21 (화) 15:30 기준)")
+        self.assertEqual(self.out["suffixBadge"], "정체 · 35km/h (26.07.21 (화) 15:30 기준)")
+        self.assertEqual(self.out["facilityBadge"], "서행 · 48km/h (26.07.21 (화) 15:30 기준)")
 
     def test_route_level_fallback(self):
-        self.assertEqual(self.out["routeBadge"], "경부선 서행 · 평균 62km/h (7/21 15:30 기준)")
+        self.assertEqual(self.out["routeBadge"], "경부선 서행 · 평균 62km/h (26.07.21 (화) 15:30 기준)")
 
     def test_missing_data_hides_badge(self):
         self.assertEqual(self.out["noData"], "")

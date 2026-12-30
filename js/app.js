@@ -13336,7 +13336,8 @@ function formatHighwayObservedTime(iso) {
         && Number(month) === now.getMonth() + 1
         && Number(day) === now.getDate();
     // 같은 날은 시각만, 다른 날은 LDS §27 약식 일시(26.12.30 (수) 15:50)로 쓴다.
-    return sameDay ? `${hour}:${minute}` : `${String(year).slice(2)}.${month}.${day} (${KST_DAYS[new Date(Date.UTC(+year, +month - 1, +day)).getUTCDay()]}) ${hour}:${minute}`;
+    const DOW = '일월화수목금토';
+    return sameDay ? `${hour}:${minute}` : `${String(year).slice(2)}.${month}.${day} (${DOW[new Date(Date.UTC(+year, +month - 1, +day)).getUTCDay()]}) ${hour}:${minute}`;
 }
 
 function formatHighwayTrafficText(traffic) {
