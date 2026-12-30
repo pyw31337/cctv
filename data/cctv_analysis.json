@@ -1,17 +1,17 @@
 {
  "schema": "lets_cctv_analysis_v1",
- "generated_at": "2026-12-30T06:33:30.556922+00:00",
+ "generated_at": "2026-12-30T19:34:39.243554+00:00",
  "ok": true,
  "metrics_count": 4,
  "sections": {
   "catalog": {
    "source": "cctv_data.json",
-   "records": 21145,
-   "active": 19815,
-   "unique_ids": 21145,
+   "records": 21146,
+   "active": 19822,
+   "unique_ids": 21146,
    "duplicate_ids": 0,
    "duplicate_urls": 10,
-   "with_coords": 21145,
+   "with_coords": 21146,
    "with_address": 553,
    "with_backup_urls": 1706,
    "by_source": [
@@ -21,7 +21,7 @@
     },
     {
      "key": "GITS",
-     "count": 3827
+     "count": 3828
     },
     {
      "key": "SPATIC",
@@ -91,7 +91,7 @@
    "by_region": [
     {
      "key": "미상",
-     "count": 20608
+     "count": 20609
     },
     {
      "key": "서울",
@@ -117,19 +117,19 @@
    "playback_kinds": {
     "youtube": 19,
     "direct_stream": 2147,
-    "other_http": 3294,
+    "other_http": 2966,
     "utic_proxy": 14667,
-    "empty": 1018
+    "empty": 1347
    },
-   "url_placeholder_like": 447
+   "url_placeholder_like": 470
   },
   "playability": {
-   "generated_at": "2026-12-30T06:22:40Z",
-   "domestic_total": 21145,
+   "generated_at": "2026-12-30T14:32:03Z",
+   "domestic_total": 21146,
    "recently_verified_in_app": 14833,
    "verified_retention_rate": 0.7015,
    "native_or_proxy_candidate": 2476,
-   "strict_removed_if_verified_only": 6312,
+   "strict_removed_if_verified_only": 6313,
    "verified_by_source_top": [
     {
      "key": "UTIC",
@@ -156,32 +156,25 @@
      "count": 102
     }
    ],
-   "world_total": 1793,
-   "world_strict_in_app_playable": 1761,
-   "world_strict_retention_rate": 0.9822,
+   "world_total": 1787,
+   "world_strict_in_app_playable": 1764,
+   "world_strict_retention_rate": 0.9871,
    "delta_since_previous": {
-    "domestic.recently_verified_in_app": -126,
-    "domestic.strict_removed_if_verified_only": 126,
-    "domestic.total": 0,
+    "domestic.recently_verified_in_app": 0,
+    "domestic.strict_removed_if_verified_only": 1,
+    "domestic.total": 1,
     "world.strict_in_app_playable": 0,
     "world.strict_removed_if_in_app_only": 0,
     "world.total": 0
    }
   },
   "canary": {
-   "generated_at": "2026-12-30T00:06:11Z",
+   "generated_at": "2026-12-30T17:27:42Z",
    "overall_status": "SERVICE_IMPACT",
    "severity": "danger",
    "cameras_checked": 66,
-   "cameras_failed": 23,
+   "cameras_failed": 31,
    "regions": [
-    {
-     "region": "daejeon",
-     "checked": 12,
-     "failed": 12,
-     "failure_rate": 1.0,
-     "dominant_failure": "network_error"
-    },
     {
      "region": "dokdo",
      "checked": 2,
@@ -190,11 +183,32 @@
      "dominant_failure": "auth_or_token"
     },
     {
+     "region": "daejeon",
+     "checked": 12,
+     "failed": 11,
+     "failure_rate": 0.9167,
+     "dominant_failure": "not_found"
+    },
+    {
+     "region": "jindo",
+     "checked": 10,
+     "failed": 8,
+     "failure_rate": 0.8,
+     "dominant_failure": "network_error"
+    },
+    {
      "region": "jeju",
      "checked": 12,
      "failed": 9,
      "failure_rate": 0.75,
      "dominant_failure": "hls_playlist_error"
+    },
+    {
+     "region": "namyangju",
+     "checked": 10,
+     "failed": 1,
+     "failure_rate": 0.1,
+     "dominant_failure": "network_error"
     },
     {
      "region": "guri",
@@ -205,20 +219,6 @@
     },
     {
      "region": "highway_seoul",
-     "checked": 10,
-     "failed": 0,
-     "failure_rate": 0.0,
-     "dominant_failure": null
-    },
-    {
-     "region": "jindo",
-     "checked": 10,
-     "failed": 0,
-     "failure_rate": 0.0,
-     "dominant_failure": null
-    },
-    {
-     "region": "namyangju",
      "checked": 10,
      "failed": 0,
      "failure_rate": 0.0,
@@ -250,28 +250,28 @@
     "severity": "high",
     "key": "bad-url",
     "title": "재생주소가 비었거나 형식이 잘못된 카메라",
-    "detail": "1018건 — 재생할 수 없는 목록이에요.",
-    "count": 1018
+    "detail": "1347건 — 재생할 수 없는 목록이에요.",
+    "count": 1347
    },
    {
     "severity": "low",
     "key": "placeholder-url",
     "title": "주소에 빈 값(null·%25)이 섞인 카메라",
-    "detail": "447건 — 원천 데이터의 인코딩 오류로 보여요.",
-    "count": 447
+    "detail": "470건 — 원천 데이터의 인코딩 오류로 보여요.",
+    "count": 470
    },
    {
     "severity": "high",
     "key": "canary",
     "title": "핵심 카나리 재생이 실패하고 있어요",
-    "detail": "카나리 상태 SERVICE_IMPACT(danger) · 검사 66대 중 실패 23대",
+    "detail": "카나리 상태 SERVICE_IMPACT(danger) · 검사 66대 중 실패 31대",
     "count": null
    },
    {
     "severity": "medium",
     "key": "region-fail",
     "title": "절반 이상 실패한 지역이 있어요",
-    "detail": "daejeon 100%, dokdo 100%, jeju 75%",
+    "detail": "dokdo 100%, daejeon 92%, jindo 80%, jeju 75%",
     "count": null
    }
   ]
