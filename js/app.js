@@ -69,6 +69,35 @@ const CAMERA_FAILURE_RECENT_MS = 3 * 60 * 60 * 1000;
 // must not stay red because of an old historical sample.
 const CAMERA_QUALITY_DISPLAY_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const APP_BUILD_VERSION = RUNTIME_CONFIG.buildVersion || '20260901-playback1';
+// hls.js(~152KB gzip)는 첫 화면에 필요 없다. 예전에는 index.html 의 <script defer> 가 모든
+// 방문자에게 받아 boot.json·app.js 와 회선을 나눠 썼다. 이제 HLS 재생을 실제로 시작하는
+// ensureHls() 한 번만 불러오고, 그 뒤에는 window.Hls 를 그대로 재사용한다(world-tour.js 도 사용).
+const HLS_JS_URL = RUNTIME_CONFIG.hlsJsUrl || 'https://cdn.jsdelivr.net/npm/hls.js@1';
+let _hlsLoadPromise = null;
+function ensureHls() {
+    if (window.Hls && typeof window.Hls.isSupported === 'function') return Promise.resolve(window.Hls);
+    if (_hlsLoadPromise) return _hlsLoadPromise;
+    _hlsLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = HLS_JS_URL;
+        script.async = true;
+        script.onload = () => {
+            if (window.Hls && typeof window.Hls.isSupported === 'function') {
+                resolve(window.Hls);
+            } else {
+                _hlsLoadPromise = null;
+                reject(new Error('hls.js loaded without window.Hls'));
+            }
+        };
+        script.onerror = () => {
+            _hlsLoadPromise = null;
+            reject(new Error('hls.js failed to load'));
+        };
+        (document.head || document.documentElement).appendChild(script);
+    });
+    return _hlsLoadPromise;
+}
+window.__cctvEnsureHls = ensureHls;
 // These constants were lost in a recent rebase and broke the map: every
 // zoom_changed event called updateNearestCctvs → getCameraHealthMeta →
 // getStoredPlaybackHealthTtl which referenced PLAYBACK_HEALTH_PROBLEM_TTL_MS
@@ -7956,6 +7985,7 @@ function createVideoElement(cctv, sourceIndex = 0) {
         // URL is already prepared at the beginning of the function
         const jejuUrl = url;
 
+        ensureHls().then((Hls) => {
         if (Hls.isSupported()) {
             const hls = new Hls({
                 enableWorker: true,
@@ -8027,6 +8057,10 @@ function createVideoElement(cctv, sourceIndex = 0) {
             video.src = jejuUrl;
             video.onerror = () => triggerFailover(video.parentElement);
         }
+        }).catch(() => {
+            video.src = jejuUrl;
+            video.onerror = () => triggerFailover(video.parentElement);
+        });
         armVideoPlaybackWatchdog(video, cctv, () => triggerFailover(video.parentElement), {
             startupTimeoutMs: JEJU_PLAYBACK_STARTUP_TIMEOUT_MS,
             stallTimeoutMs: PLAYBACK_STALL_TIMEOUT_MS
@@ -8051,7 +8085,13 @@ function createVideoElement(cctv, sourceIndex = 0) {
         video.playsInline = true;
         video.setAttribute('playsinline', '');
         const shouldUseKbsHls = selectedSource === 'KBS' || selectedKind === 'KB' || cctv.source === 'KBS';
-        if (shouldUseKbsHls && window.Hls && Hls.isSupported()) {
+        const startKbNative = () => {
+            video.src = kbUrl;
+            video.onerror = () => triggerFailover(video.parentElement);
+        };
+        if (shouldUseKbsHls) {
+            ensureHls().then((Hls) => {
+            if (!Hls.isSupported()) { startKbNative(); return; }
             const hls = new Hls({
                 enableWorker: true,
                 lowLatencyMode: false,
@@ -8077,9 +8117,9 @@ function createVideoElement(cctv, sourceIndex = 0) {
             bindHlsLiveCheck(hls, video);
             hls.loadSource(kbUrl);
             video.hls = hls;
+            }).catch(startKbNative);
         } else {
-            video.src = kbUrl;
-            video.onerror = () => triggerFailover(video.parentElement);
+            startKbNative();
         }
         armVideoPlaybackWatchdog(video, cctv, () => triggerFailover(video.parentElement));
         return video;
@@ -8173,6 +8213,13 @@ function createVideoElement(cctv, sourceIndex = 0) {
                 video.hls.destroy();
                 video.hls = null;
             }
+            const startGitsNative = () => {
+                if (!video.parentElement) return;
+                video.src = streamUrl;
+                video.onerror = failGits;
+            };
+            ensureHls().then((Hls) => {
+            if (!video.parentElement || !Hls.isSupported()) { startGitsNative(); return; }
             const hls = new Hls({
                 enableWorker: true,
                 lowLatencyMode: true,
@@ -8210,6 +8257,7 @@ function createVideoElement(cctv, sourceIndex = 0) {
             hls.attachMedia(video);
             bindHlsLiveCheck(hls, video);
             hls.loadSource(streamUrl);
+            }).catch(startGitsNative);
         };
         const failGits = async (reason) => {
             if (!gitsStandbyTried && video.parentElement) {
@@ -8218,11 +8266,7 @@ function createVideoElement(cctv, sourceIndex = 0) {
                     const standby = await fetchWithDeadline(`${GITS_PROXY_BASE}/gits?id=${encodeURIComponent(gitsId)}&_t=${Date.now()}`, Z3_RESOLVER_TIMEOUT_MS);
                     if (!standby.ok) throw new Error(`standby GITS resolver HTTP ${standby.status}`);
                     if (!video.parentElement) return;
-                    if (window.Hls && Hls.isSupported()) {
-                        startGitsHls(standby.url);
-                    } else {
-                        video.src = standby.url;
-                    }
+                    startGitsHls(standby.url);
                     // A watchdog-triggered failure has already disarmed the watchdog.
                     if (typeof reason === 'string') armVideoPlaybackWatchdog(video, cctv, failGits);
                     return;
@@ -8238,11 +8282,7 @@ function createVideoElement(cctv, sourceIndex = 0) {
                     const fallbackUrl = (await workerResp.text()).trim();
                     if (!/^https?:\/\//i.test(fallbackUrl)) throw new Error('worker GITS resolver returned no stream URL');
                     if (video.parentElement) {
-                        if (window.Hls && Hls.isSupported()) {
-                            startGitsHls(fallbackUrl);
-                        } else {
-                            video.src = fallbackUrl;
-                        }
+                        startGitsHls(fallbackUrl);
                         return;
                     }
                 } catch (error) {
@@ -8253,12 +8293,7 @@ function createVideoElement(cctv, sourceIndex = 0) {
         };
 
         video.onended = failGits;
-        if (window.Hls && Hls.isSupported()) {
-            startGitsHls(gitsUrl);
-        } else {
-            video.src = gitsUrl;
-            video.onerror = failGits;
-        }
+        startGitsHls(gitsUrl);
         armVideoPlaybackWatchdog(video, cctv, failGits);
 
         return video;
@@ -8418,7 +8453,9 @@ function createVideoElement(cctv, sourceIndex = 0) {
 
                 if (!video.parentElement) return;
 
-                if (Hls.isSupported()) {
+                let Hls = null;
+                try { Hls = await ensureHls(); } catch (hlsLoadError) { console.warn('[UTIC] hls.js load failed:', hlsLoadError); }
+                if (Hls && Hls.isSupported()) {
                     const hls = new Hls({
                         enableWorker: true,
                         lowLatencyMode: true,
@@ -8517,8 +8554,8 @@ function createVideoElement(cctv, sourceIndex = 0) {
         return iframe;
     }
 
-    // HLS streams (Hls.js)
-    if ((isHls || isSecureStream || isProxy || isKnownHlsSource) && Hls.isSupported()) {
+    // HLS streams (Hls.js) — hls.js 는 이 재생이 실제로 시작될 때만 불러온다(ensureHls).
+    if (isHls || isSecureStream || isProxy || isKnownHlsSource) {
         const video = document.createElement('video');
         video.style.cssText = 'width:100%;height:100%;object-fit:cover;object-position:center center;';
         if (is43) video.dataset.aspectRatio = '4:3';
@@ -8527,6 +8564,14 @@ function createVideoElement(cctv, sourceIndex = 0) {
         video.playsInline = true;
         video.setAttribute('playsinline', '');
 
+        const startNativeHls = () => {
+            video.src = url;
+            video.onerror = () => triggerFailover(video.parentElement);
+            armVideoPlaybackWatchdog(video, cctv, () => triggerFailover(video.parentElement));
+        };
+
+        ensureHls().then((Hls) => {
+        if (!video.parentElement || !Hls.isSupported()) { startNativeHls(); return; }
         const isJejuHlsSource = selectedSource === 'JEJU';
         const failFastHlsSource = ['JEJU', 'NOWJEJU'].includes(selectedSource);
         const hlsStartupTimeoutMs = getPlaybackStartupTimeoutMs(cctv, selectedSource, url);
@@ -8640,6 +8685,7 @@ function createVideoElement(cctv, sourceIndex = 0) {
             startupTimeoutMs: hlsStartupTimeoutMs,
             stallTimeoutMs: hlsStallTimeoutMs
         });
+        }).catch(startNativeHls);
         return video;
     }
 
