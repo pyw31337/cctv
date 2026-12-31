@@ -38,6 +38,9 @@ jobs:
       - name: Validate static data hygiene
         run: python scripts/validate_static_data.py
 
+      - name: Validate camera ledger
+        run: python scripts/build_cctv_ledger.py --check
+
       - name: Validate GitHub workflow YAML and shell blocks
         run: python scripts/validate_workflows.py
 

@@ -1,0 +1,19 @@
+{
+  "schema": "lets.ledger_index.v1",
+  "owner": "cctv",
+  "updated_at": "2026-12-31T10:52:06+09:00",
+  "hash_rule": "NFKC -> lowercase -> collapse whitespace; h = (h * 31 + codePoint) % 256; 2-digit lowercase hex",
+  "kinds": {
+    "cctv_camera": {
+      "count": 22912,
+      "indexed_keys": 20358,
+      "buckets": 256,
+      "shard_template": "ledger/name-shards/cctv_camera/{shard}.json",
+      "landing_template": "cctv/?cctv={id}",
+      "sources": {
+        "domestic": 21146,
+        "world": 1766
+      }
+    }
+  }
+}

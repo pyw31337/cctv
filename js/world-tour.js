@@ -1969,10 +1969,17 @@ function renderWorldPage(selectedId, options = {}) {
             if (!visibleCams.length) visibleCams = cams;
         }
 
-        let selected = visibleCams.find(cam => cam.id === selectedId)
+        // 고정 주소로 들어온 카메라 id가 목록에 없으면 다른 카메라를 그 카메라처럼
+        // 보여 주지 않는다(앱이 안내 문구를 띄우고, 여기서는 목록만 보여 준다).
+        const requestedMissing = !!selectedId
+            && !visibleCams.some(cam => cam.id === selectedId)
+            && !cams.some(cam => cam.id === selectedId);
+        if (requestedMissing) state.worldTourViewMode = 'list';
+        let selected = requestedMissing ? null : (visibleCams.find(cam => cam.id === selectedId)
             || cams.find(cam => cam.id === selectedId)
             || visibleCams[0]
-            || cams[0];
+            || cams[0]);
+        if (requestedMissing) selected = { id: '', title: '' };
         if (selected && !visibleCams.includes(selected)) {
             // 공유 링크·검색으로 들어온 카메라가 현재 필터 밖이면 필터를 풀어 준다.
             state.worldTourListCountry = 'All';
@@ -1982,8 +1989,9 @@ function renderWorldPage(selectedId, options = {}) {
             visibleCams = getWorldTourVisibleCams(cams);
             if (!visibleCams.length) visibleCams = cams;
         }
-        if (!selected) selected = visibleCams[0] || cams[0];
-        state.selectedWorldTourId = selected.id;
+        if (!selected && !requestedMissing) selected = visibleCams[0] || cams[0];
+        if (!selected) selected = { id: '', title: '' };
+        state.selectedWorldTourId = selected.id || null;
 
         const mode = normalizeWorldTourViewMode(state.worldTourViewMode);
         const favoriteActive = state.worldTourRegion === WORLD_TOUR_FAVORITE_REGION;
