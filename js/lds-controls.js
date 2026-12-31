@@ -3,9 +3,9 @@
    복사·수정 금지 — 내용은 lets/sdk/legacy-lds-controls-stub.js 와 항상 같아야 합니다. */
 (function () {
   if (window.LDSC && window.LDSC.__v) return;
-  var B = 'https://pyw31337.github.io/lets/', V = '?v=20261220a', d = document, h = d.head || d.documentElement;
-  if (!d.querySelector('link[href*="/lets/css/lds-controls.css"]')) { var l = d.createElement('link'); l.rel = 'stylesheet'; l.href = B + 'css/lds-controls.css' + V; h.appendChild(l); }
-  if (!window.LdsControls && !d.querySelector('script[src*="/lets/js/lds-controls.js"]')) { var s = d.createElement('script'); s.src = B + 'js/lds-controls.js' + V; s.async = true; h.appendChild(s); }
+  var B = 'https://pyw31337.github.io/lets-sdk/', V = '?v=20261220a', d = document, h = d.head || d.documentElement;
+  if (!d.querySelector('link[href*="/lets-sdk/css/lds-controls.css"]')) { var l = d.createElement('link'); l.rel = 'stylesheet'; l.href = B + 'css/lds-controls.css' + V; h.appendChild(l); }
+  if (!window.LdsControls && !d.querySelector('script[src*="/lets-sdk/js/lds-controls.js"]')) { var s = d.createElement('script'); s.src = B + 'js/lds-controls.js' + V; s.async = true; h.appendChild(s); }
   var waiting = null;
   function ctl() {
     if (window.LdsControls) return Promise.resolve(window.LdsControls);
