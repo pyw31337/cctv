@@ -14,6 +14,7 @@ GITS 카메라 (경기도 지능형 교통체계) 1,800+개를 cctv_data.json �
   - 새로 받은 카메라는 갱신하고, 이번 실행에서 누락된 기존 ID는 상태를 바꾸지 않고 보존
   - 결과: 일시적인 토큰 발급 실패로 카탈로그가 축소되지 않음
 """
+import copy
 import json
 import os
 import sys
@@ -47,6 +48,15 @@ def merge_gits_catalog(data, fresh, now_iso):
         normalized["ingested_at"] = now_iso
         normalized.pop("health_reason", None)
         normalized.pop("health_checked_at", None)
+        previous = existing.get(cam_id) or {}
+        # 팝업 수집이 일시적으로 실패해도 같은 카메라의 이전 재생 주소는 보존한다.
+        if not normalized.get("url") and previous.get("name") == normalized.get("name"):
+            if previous.get("url"):
+                normalized["url"] = previous["url"]
+                if previous.get("directUrl"):
+                    normalized.setdefault("directUrl", previous["directUrl"])
+            if not normalized.get("backup_urls") and previous.get("backup_urls"):
+                normalized["backup_urls"] = copy.deepcopy(previous["backup_urls"])
         fresh_by_id[cam_id] = normalized
 
     retained = []

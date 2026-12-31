@@ -1,6 +1,8 @@
 import json
+import re
 import unittest
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).parent
 APP = (ROOT / 'js' / 'app.js').read_text(encoding='utf-8')
@@ -34,8 +36,29 @@ class GridDuplicateAttachGuardTests(unittest.TestCase):
         self.assertEqual(len(maseok_primary), 1)
         self.assertIn('media/L180009', maseok_primary[0]['url'])
         for row in maseok:
-            if row.get('url', '').startswith('http') or 'media/' in row.get('url', ''):
-                self.assertIn('media/L180009', row['url'], f'Other stream for 마석윗3: {row.get("id")}')
+            url = row.get('url', '')
+            if row.get('id') == 'GITS_6692':
+                # GITS 6692의 서명된 주소도 같은 L180009 영상을 전달한다.
+                # 토큰은 수집 때마다 바뀌므로 공급자 ID와 위치로 별칭을 검증한다.
+                self.assertEqual(row.get('source'), 'GITS')
+                self.assertEqual(str(row.get('original_id') or ''), '6692')
+                self.assertAlmostEqual(float(row['lat']), 37.6521466, delta=0.002)
+                self.assertAlmostEqual(float(row['lng']), 127.3159624, delta=0.002)
+                if not url:
+                    continue  # 일시적인 팝업 수집 실패로 주소가 없던 기존 데이터
+                parsed = urlparse(url)
+                native = (
+                    parsed.scheme == 'https'
+                    and parsed.netloc == 'gitsview.gg.go.kr'
+                    and re.match(r'^/6692/[^/]+', parsed.path) is not None
+                )
+                self.assertTrue(
+                    native or url == maseok_primary[0]['url'],
+                    f'Other stream for 마석윗3: {row.get("id")}',
+                )
+                continue
+            if url.startswith('http') or 'media/' in url:
+                self.assertIn('media/L180009', url, f'Other stream for 마석윗3: {row.get("id")}')
 
         ch1 = by_name['창현A앞4(1)']
         ch2 = by_name['창현A앞4(2)']
@@ -46,6 +69,28 @@ class GridDuplicateAttachGuardTests(unittest.TestCase):
         self.assertIn('media/L180007', ch1[0]['url'])
         self.assertIn('media/L180065', ch2[0]['url'])
         self.assertNotEqual(ch1[0]['url'], ch2[0]['url'])
+
+
+    def test_gits_ingest_preserves_url_when_popup_temporarily_fails(self):
+        from scripts.ingest_gits import merge_gits_catalog
+
+        previous_url = 'https://gitsview.gg.go.kr/6692/previous-token'
+        existing = [{
+            'id': 'GITS_6692', 'original_id': '6692', 'name': '마석윗3',
+            'source': 'GITS', 'url': previous_url, 'backup_urls': [],
+        }]
+        missing = {'id': 'GITS_6692', 'original_id': '6692', 'name': '마석윗3', 'source': 'GITS'}
+        merged, _ = merge_gits_catalog(existing, [missing], '2026-12-31T00:00:00Z')
+        self.assertEqual(merged[0]['url'], previous_url)
+        self.assertEqual(merged[0]['status'], 'active')
+
+        fresh_url = 'https://gitsview.gg.go.kr/6692/fresh-token'
+        merged, _ = merge_gits_catalog(existing, [{**missing, 'url': fresh_url}], '2026-12-31T00:00:00Z')
+        self.assertEqual(merged[0]['url'], fresh_url)
+
+        renamed = {**missing, 'name': '다른 카메라'}
+        merged, _ = merge_gits_catalog(existing, [renamed], '2026-12-31T00:00:00Z')
+        self.assertNotIn('url', merged[0])
 
 
 if __name__ == '__main__':
