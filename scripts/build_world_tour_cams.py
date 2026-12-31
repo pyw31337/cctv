@@ -1574,6 +1574,105 @@ def youtube_playability(video_id):
     }
 
 
+def is_explore_source_url(url):
+    host = (urlparse(str(url or '')).hostname or '').lower()
+    return host == 'explore.org' or host.endswith('.explore.org')
+
+
+# Explore.org 와이키키 페이지에는 더 이상 해당 카메라의 영상이 없다.
+# 와이키키 수족관이 직접 송출하는 같은 장소의 라이브 영상을 사용한다.
+EXPLORE_VERIFIED_FALLBACKS = {
+    'waikiki-aquarium-cam': 'WIUg8wzhq1g',
+}
+
+
+def explore_camera_slug(source_url):
+    parts = [part for part in urlparse(str(source_url or '')).path.split('/') if part]
+    return parts[-1] if parts else ''
+
+
+def extract_explore_camera_feed(text, source_url):
+    """Return the YouTube feed owned by this Explore camera and whether the page had feed data.
+
+    Explore pages also contain recommended cameras. The first YouTube URL on a
+    page is therefore not necessarily the camera the URL refers to.
+    """
+    text = text or ''
+    slug = explore_camera_slug(source_url)
+    documents = []
+    chunks = []
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r'self\.__next_f\.push\(', text):
+        try:
+            value, _ = decoder.raw_decode(text, match.end())
+        except ValueError:
+            continue
+        if isinstance(value, list) and len(value) > 1 and isinstance(value[1], str):
+            chunks.append(value[1])
+    if chunks:
+        documents.append(''.join(chunks))
+    documents.append(text)
+
+    feeds = []
+    has_feed_data = False
+
+    # Flight text records are length-prefixed and need not end with a newline,
+    # so locate camera objects directly instead of splitting the flight payload.
+    decoded = {}
+    for document in documents:
+        starts = [m.start() for m in re.finditer(r'\{', document)]
+        if '"large_feed_html"' in document or '"video_id"' in document:
+            has_feed_data = True
+        if not slug:
+            continue
+        pattern = r'"slug"\s*:\s*' + re.escape(json.dumps(slug, ensure_ascii=False))
+        for match in re.finditer(pattern, document):
+            lo = 0
+            hi = len(starts)
+            while lo < hi:
+                mid = (lo + hi) // 2
+                if starts[mid] < match.start():
+                    lo = mid + 1
+                else:
+                    hi = mid
+            for st in reversed(starts[max(0, lo - 300):lo]):
+                cache_key = (id(document), st)
+                if cache_key not in decoded:
+                    try:
+                        decoded[cache_key] = decoder.raw_decode(document, st)
+                    except ValueError:
+                        decoded[cache_key] = (None, st)
+                value, end = decoded[cache_key]
+                if end >= match.end() and isinstance(value, dict):
+                    if value.get('slug') == slug and ('large_feed_html' in value or 'video_id' in value):
+                        feeds.append(value)
+                        break
+
+    for feed in feeds:
+        if feed.get('is_inactive') or feed.get('force_offline'):
+            continue
+        large = feed.get('large_feed_html')
+        if isinstance(large, str) and large:
+            # Only the selected camera's own player is eligible.
+            vid = extract_youtube_id(html.unescape(large))
+            if vid:
+                return {'kind': 'youtube', 'value': vid}, True
+            for hls in extract_hls_urls(large):
+                return {'kind': 'hls', 'value': hls}, True
+        video_id = feed.get('video_id')
+        if isinstance(video_id, str) and re.fullmatch(r'[A-Za-z0-9_-]{11}', video_id) and video_id != 'live_stream':
+            return {'kind': 'youtube', 'value': video_id}, True
+    return None, has_feed_data
+
+
+# 원본 페이지의 추천·타임랩스 영상이 잘못 연결됐던 카메라의 실제 재생 주소.
+VERIFIED_CAMERA_PLAYBACK_OVERRIDES = {
+    'earthcam-12ab64eb241b5a803748293c633cf8e0': ('videoId', 'lcVm-Izrpa0'),
+    'livecamcroatia-hr-kamera-senj-uzivo-park-knjizevnika-i-velebitski-kanal': (
+        'embedUrl', 'https://services.whatsupcams.com/wgt/hr_senj10'),
+}
+
+
 def refresh_source_video_id(item):
     """Refresh rotating YouTube live IDs from the original source page.
 
@@ -1588,6 +1687,28 @@ def refresh_source_video_id(item):
         return item  # 허락 전 제휴 항목은 원본 페이지에서 스트림을 긁어 승격하지 않는다.
     item_id = str(item.get('id') or '')
     fallback_video_id = SOURCE_VIDEO_ID_FALLBACKS.get(item_id)
+    override = VERIFIED_CAMERA_PLAYBACK_OVERRIDES.get(item_id)
+    if override:
+        field, value = override
+        if item.get(field) == value:
+            return item
+        old_id = item.pop('videoId', None)
+        if old_id:
+            item['previousVideoId'] = old_id
+        item[field] = value
+        item['sourceRefreshedAt'] = utc_now().isoformat()
+        item['sourceOnly'] = False
+        item.pop('sourceOnlyReason', None)
+        item.pop('sourceRefreshError', None)
+        if field == 'videoId':
+            item['playbackStatus'] = 'unchecked'
+            item['directPlaybackStatus'] = 'promoted_youtube'
+        else:
+            for key in ('youtubePlayabilityStatus', 'youtubePlayabilityReason'):
+                item.pop(key, None)
+            item['playbackStatus'] = 'verified'
+            item['directPlaybackStatus'] = 'trusted_provider_embed'
+        return item
     try:
         page = fetch_text(source_url, timeout=12, cache=False)
     except Exception as error:
@@ -1600,6 +1721,41 @@ def refresh_source_video_id(item):
             item['sourceRefreshedAt'] = utc_now().isoformat()
             item.pop('sourceOnlyReason', None)
         return item
+    if is_explore_source_url(source_url):
+        item.pop('sourceRefreshError', None)
+        feed, has_feed_data = extract_explore_camera_feed(page, source_url)
+        if feed and feed['kind'] == 'hls':
+            fresh_hls = feed['value']
+            if item.get('playUrl') != fresh_hls:
+                item['previousPlayUrl'] = item.get('playUrl')
+            item['playUrl'] = fresh_hls
+            item['sourceRefreshedAt'] = utc_now().isoformat()
+            item['playbackStatus'] = 'verified'
+            item['directPlaybackStatus'] = 'direct_hls'
+            item['sourceOnly'] = False
+            item.pop('sourceOnlyReason', None)
+            return item
+        fresh_id = feed['value'] if feed else None
+        fallback = EXPLORE_VERIFIED_FALLBACKS.get(explore_camera_slug(source_url))
+        if not fresh_id and fallback:
+            fresh_id = fallback
+        if fresh_id:
+            if fresh_id != item.get('videoId'):
+                if item.get('videoId'):
+                    item['previousVideoId'] = item['videoId']
+                    if '/vi/' + str(item['videoId']) + '/' in str(item.get('thumbnailUrl') or ''):
+                        item['thumbnailUrl'] = f'https://i.ytimg.com/vi/{fresh_id}/hqdefault.jpg'
+                item['videoId'] = fresh_id
+                item['sourceRefreshedAt'] = utc_now().isoformat()
+                item['playbackStatus'] = 'unchecked'
+                item['sourceOnly'] = False
+                item['directPlaybackStatus'] = 'promoted_youtube'
+                item.pop('sourceOnlyReason', None)
+            return item
+        # Preserve an existing stream when this response has no matching camera;
+        # never substitute a recommended camera from the same page.
+        return item
+
     source_type = str(item.get('sourceType') or '').lower()
     hls_url = extract_preferred_hls_url(page, source_type)
     if hls_url:
@@ -5102,7 +5258,15 @@ def enrich_source_only_embeds(items, limit=WORLD_TOUR_SOURCE_ENRICH_LIMIT):
             page = fetch_text(item['sourceUrl'], timeout=8)
         except Exception:
             continue
-        video_id = extract_youtube_id(page)
+        if is_explore_source_url(item['sourceUrl']):
+            feed, _ = extract_explore_camera_feed(page, item['sourceUrl'])
+            video_id = feed['value'] if feed and feed['kind'] == 'youtube' else None
+            if not video_id:
+                video_id = EXPLORE_VERIFIED_FALLBACKS.get(explore_camera_slug(item['sourceUrl']))
+            if not video_id:
+                continue
+        else:
+            video_id = extract_youtube_id(page)
         if video_id:
             item['videoId'] = video_id
             item['playbackStatus'] = 'unchecked'
@@ -5179,6 +5343,20 @@ def validate_youtube_item(item):
         item['stabilityScore'] = max(75, int(float(item.get('priority') or 60)))
         if playability.get('isLive'):
             item['status'] = 'is_live'
+        return item
+
+    if status == 'LIVE_STREAM_OFFLINE':
+        # YouTube가 명시적으로 방송 중단을 알린 경우. 기록은 보존하고 다음 감사에서 복구한다.
+        now = utc_now()
+        item['playbackStatus'] = 'unavailable'
+        item['directPlaybackStatus'] = 'source_site_only'
+        item['sourceOnly'] = True
+        item['sourceOnlyReason'] = 'youtube_live_stream_offline'
+        item['stabilityScore'] = min(65, int(float(item.get('priority') or 60)))
+        item['failureKind'] = 'temporary'
+        item['failureCause'] = 'stream_offline'
+        item.setdefault('hiddenSince', now.isoformat())
+        item['nextReviewAt'] = (now + dt.timedelta(days=1)).isoformat()
         return item
 
     if status in {'UNPLAYABLE', 'LOGIN_REQUIRED', 'AGE_CHECK_REQUIRED'} or YOUTUBE_UNPLAYABLE_REASON.search(reason):

@@ -6454,6 +6454,9 @@ function cctvNamesSharePlaceToken(a, b) {
 
 function cctvSharesStreamWith(a, b) {
     if (!a || !b || a.id === b.id) return false;
+    if (((a.id === 'L180076' && b.id === 'GITS_6692') || (a.id === 'GITS_6692' && b.id === 'L180076'))
+        && String(a.name || '').replace(/\s+/g, '') === '마석윗3'
+        && String(b.name || '').replace(/\s+/g, '') === '마석윗3') return true;
     const numA = getCctvStreamNumber(a);
     if (!numA || numA !== getCctvStreamNumber(b)) return false;
     const latA = Number(a.lat);
@@ -6479,6 +6482,11 @@ function findStreamTwinInSelected(cctv, selected) {
 
 function getCctvSceneKey(cctv) {
     if (!cctv) return '';
+    // GITS 6692와 UTIC L180076은 좌표 기록이 달라도 같은 L180009 영상이다.
+    if ((cctv.id === 'L180076' || cctv.id === 'GITS_6692')
+        && String(cctv.name || '').replace(/\s+/g, '') === '마석윗3') {
+        return 'scene-alias:maseok-upper3:L180009';
+    }
     if (typeof cctv === 'object') {
         const cached = cctvSceneKeyCache.get(cctv);
         if (cached !== undefined) return cached;
