@@ -60,6 +60,10 @@ jobs:
         run: |
           python scripts/validate_static_data.py cctv_data.json
           python scripts/split_cctv_data.py
+          # 서비스 간 원장 연결 규격: 배포되는 카메라 목록과 같은 내용으로
+          # ledger/index.json · 이름 샤드 · 퇴출 ID 목록을 다시 만든다.
+          python scripts/build_cctv_ledger.py
+          python scripts/build_cctv_ledger.py --check
           mkdir -p _site
           # 수집 조사용으로 저장한 외부 사이트 원본 화면 15개는 배포하지 않는다 — 남의 광고·분석·사이트 스크립트가
           # 우리 도메인(pyw31337.github.io, 모든 서비스 공용)에서 실행되면 다른 서비스의 로그인 저장소까지 닿을 수 있다.
@@ -103,6 +107,8 @@ jobs:
           test -d _site/js
           test -d _site/css
           test -f _site/data/cctv_core.json
+          test -f _site/ledger/index.json
+          test -f _site/ledger/name-shards/cctv_camera/00.json
           grep -q "js/app.js?v=${VERSION}" _site/index.html
           grep -q "const buildVersion = '${VERSION}';" _site/js/runtime-config.js
           grep -q "CACHE_VERSION = 'v${VERSION}';" _site/sw.js

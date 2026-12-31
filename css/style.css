@@ -8702,3 +8702,30 @@ body.highway-route-active .map-legend-control { display: none; }
         max-height: min(86vh, 460px);
     }
 }
+
+/* 카메라 고정 주소(?cctv=<id>)로 들어왔는데 카메라를 찾지 못했을 때의 안내 */
+.camera-permalink-notice {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--bottom-bar-space, 148px) + 16px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%) translateY(12px);
+    z-index: 3100;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(59, 130, 246, 0.36);
+    color: #f8fafc;
+    font-size: 13px;
+    line-height: 1.45;
+    text-align: center;
+    overflow-wrap: anywhere;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+}
+.camera-permalink-notice.active {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}

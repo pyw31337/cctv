@@ -771,6 +771,10 @@ const state = {
     mapInitialized: false,
     searchMarker: null, // Reference to the red marker
     initialSelectionId: null,
+    // 고정 주소 ?cctv=<id> 로 연 카메라. 이 카메라의 상세는 스트림이 끊겨도
+    // 주변의 다른 카메라로 자동 전환하지 않는다(주소가 가리키는 카메라를 유지).
+    permalinkCctvId: null,
+    pendingPermalinkWorldId: null,
     initialWorldTourId: null,
     initialWorldTourViewMode: 'video',
     activeCctvId: null,
@@ -960,7 +964,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const initialCctv = findCctvById(state.initialSelectionId);
         if (initialCctv) {
             openVideoLayer(initialCctv);
+            state.permalinkCctvId = initialCctv.id;
+        } else {
+            // 국내 목록에 없으면 세계 카메라 고정 주소이거나, 퇴출·미등록 ID다.
+            await resolveCameraPermalink(state.initialSelectionId);
         }
+    } else if (state.pendingPermalinkWorldId) {
+        await verifyWorldTourPermalink(state.pendingPermalinkWorldId);
     }
 
     console.log('Initialization Complete.');
@@ -1745,6 +1755,7 @@ function restoreInitialViewState() {
 
     if (worldTourId || mode === 'world' || hashMode === 'world') {
         state.initialWorldTourId = worldTourId;
+        if (worldTourId && !cctvId) state.pendingPermalinkWorldId = worldTourId;
         state.initialWorldTourViewMode = ['map', 'video', 'list'].includes(worldTourViewMode)
             ? worldTourViewMode
             : 'video';
@@ -5796,6 +5807,93 @@ function findCctvById(cctvId) {
     return state.cctvById.get(cctvId) || null;
 }
 
+// === 카메라 고정 주소 (서비스 간 원장 연결 규격: cctv/?cctv=<id>) ===
+// 국내 카메라는 단독 상세(영상 레이어)를, 세계 카메라는 세계 탭의 해당 카메라
+// 영상을 연다. 카메라 id 기준이라 이름 변경·정렬 변경·데이터 갱신에도 유지된다.
+const CAMERA_LEDGER_RETIRED_URL = 'ledger/retired-ids.json';
+
+function showCameraPermalinkNotice(message) {
+    let notice = document.getElementById('camera-permalink-notice');
+    if (!notice) {
+        notice = document.createElement('div');
+        notice.id = 'camera-permalink-notice';
+        notice.className = 'camera-permalink-notice';
+        notice.setAttribute('role', 'status');
+        notice.setAttribute('aria-live', 'polite');
+        document.body.appendChild(notice);
+    }
+    notice.textContent = message;
+    notice.classList.add('active');
+    clearTimeout(notice._hideTimer);
+    notice._hideTimer = setTimeout(() => notice.classList.remove('active'), 8000);
+}
+
+async function fetchLedgerIdSet(url) {
+    try {
+        const response = await fetch(`${url}?v=${APP_BUILD_VERSION}`, { cache: 'force-cache' });
+        if (!response.ok) return null;
+        const payload = await response.json();
+        const ids = Array.isArray(payload) ? payload : payload?.ids;
+        return Array.isArray(ids) ? new Set(ids.map(String)) : null;
+    } catch {
+        return null;
+    }
+}
+
+async function explainMissingCameraPermalink(cctvId) {
+    const retired = await fetchLedgerIdSet(CAMERA_LEDGER_RETIRED_URL);
+    if (retired && retired.has(String(cctvId))) {
+        showCameraPermalinkNotice('이 카메라는 현재 제공되지 않습니다. 주변 카메라 영상을 보여 드립니다.');
+        return 'retired';
+    }
+    showCameraPermalinkNotice('요청한 카메라를 찾을 수 없습니다. 주소의 카메라 ID를 확인해 주세요.');
+    return 'unknown';
+}
+
+async function openWorldTourPermalink(worldId) {
+    state.pendingWorldOptions = { selectedId: worldId, viewMode: 'video' };
+    if (state.mode !== 'world') {
+        switchMode('world');
+    } else {
+        const pending = state.pendingWorldOptions;
+        state.pendingWorldOptions = null;
+        openWorldPage({ ...pending, keepSelected: true });
+    }
+}
+
+async function verifyWorldTourPermalink(worldId) {
+    let cams = [];
+    try {
+        cams = await loadWorldTourCams();
+    } catch {
+        return;
+    }
+    if (!cams.some(cam => String(cam.id) === String(worldId))) {
+        await explainMissingCameraPermalink(worldId);
+    }
+}
+
+async function resolveCameraPermalink(cctvId) {
+    const domestic = findCctvById(cctvId);
+    if (domestic) {
+        state.permalinkCctvId = domestic.id;
+        openVideoLayer(domestic);
+        return 'domestic';
+    }
+    let cams = [];
+    try {
+        cams = await loadWorldTourCams();
+    } catch {
+        cams = [];
+    }
+    const world = cams.find(cam => String(cam.id) === String(cctvId));
+    if (world) {
+        await openWorldTourPermalink(world.id);
+        return 'world';
+    }
+    return explainMissingCameraPermalink(cctvId);
+}
+
 function buildShareUrl(cctv) {
     const params = new URLSearchParams();
     params.set('lat', state.center.lat.toFixed(6));
@@ -9143,7 +9241,11 @@ function handleStreamFailover(wrapper, cctv, nextIndex) {
         // If this camera is pinned in this slot by user, do not auto-failover to an arbitrary camera
         const slotIndex = Number(panel?.dataset.slotIndex ?? -1);
         const pinnedId = slotIndex >= 0 ? getPinnedSlotCamera(slotIndex) : null;
-        if (pinnedId && pinnedId === cctv.id) {
+        const permalinkPinned = !panel
+            && !!state.permalinkCctvId
+            && state.permalinkCctvId === cctv.id
+            && !!(wrapper.closest && (wrapper.closest('#video-layer') || wrapper.id === 'video-frame'));
+        if ((pinnedId && pinnedId === cctv.id) || permalinkPinned) {
             console.log(`[Auto-Failover] Camera ${cctv.name} is pinned in slot ${slotIndex}; preserving user pin.`);
             const errPh = createErrorPlaceholder({
                 message: '고정된 카메라 연결 불안정',
@@ -12070,6 +12172,7 @@ function closeVideoLayer() {
     layer.classList.remove('active');
     layer.classList.remove('is-unavailable-camera');
     state.activeCctvId = null;
+    state.permalinkCctvId = null;
     renderMapMarkers();
     syncUrlState();
 }

@@ -18,3 +18,6 @@ The Mac mini playback-address launchd job runs `ops/refresh-playback-addresses.s
 
 ### 2026-11-30 playback collector assignment
 The Mac mini or configured operations host stays the primary local collector. The GitHub fallback at `:17` every third hour UTC skips the upstream request and commit when the published map is less than 45 minutes old and populated. Manual dispatch still forces a refresh. If the guard must be rolled back, revert the fallback workflow change while leaving the local owner's schedule in place.
+
+### 2026-12-31 camera ledger (cross-service ledger link contract)
+Deploy Pages regenerates `ledger/index.json`, `ledger/name-shards/cctv_camera/*.json` and `ledger/retired-ids.json` with `scripts/build_cctv_ledger.py` right after `scripts/split_cctv_data.py`, so the published ledger always matches the deployed camera catalogue. No trigger, schedule, secret or permission changed. Quality Gate runs `scripts/build_cctv_ledger.py --check` so a committed ledger that drifted from the camera data fails the PR. `retired-ids.json` carries forward ids that were in the previously committed ledger and disappeared, so it must stay committed.
